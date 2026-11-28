@@ -1,0 +1,19 @@
+{
+  "name": "runback",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RUNBACK: The City Remembers — one-thumb three-lane endless runner through the Harborline district.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host --port 4173",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "three": "0.169.0"
+  },
+  "devDependencies": {
+    "vite": "5.4.10"
+  }
+}

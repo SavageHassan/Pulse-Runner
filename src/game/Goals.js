@@ -1,0 +1,97 @@
+import { Rng } from '../core/Rng.js';
+
+/**
+ * Local daily / weekly challenges. Entirely offline: the "day" is the device's
+ * local date, the challenge set is derived from that date with a seeded RNG, so
+ * no server is needed and the same device shows the same goals all day.
+ */
+const DEFS = [
+  { id: 'distance', verb: 'Run {v} m in a single run', field: 'distance', tiers: [400, 700, 1100, 1600] },
+  { id: 'capsules', verb: 'Collect {v} capsules in a single run', field: 'capsules', tiers: [25, 40, 60, 85] },
+  { id: 'score', verb: 'Score {v} in a single run', field: 'score', tiers: [2500, 5000, 9000, 14000] },
+  { id: 'risk', verb: 'Take the risk route {v} times', field: 'riskForks', tiers: [2, 4, 6, 9] },
+  { id: 'nearmiss', verb: 'Earn {v} near misses in a single run', field: 'nearMisses', tiers: [6, 12, 20, 30] },
+  { id: 'noStumble', verb: 'Run {v} m without a single stumble', field: 'cleanDistance', tiers: [250, 450, 700, 1000] },
+  { id: 'ghost', verb: 'Finish {v} m ahead of your ghost', field: 'ghostLead', tiers: [50, 120, 220, 350] },
+  { id: 'runs', verb: 'Finish {v} runs', field: 'runsDelta', tiers: [3, 5, 8, 12], cumulative: true }
+];
+
+export function dayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+export function weekKey(d = new Date()) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((t - yearStart) / 86400000 + 1) / 7);
+  return `${t.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+function hash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+
+function makeSet(key, count, tierBias) {
+  const rng = new Rng(hash(key));
+  const pool = [...DEFS];
+  const out = [];
+  for (let i = 0; i < count && pool.length; i++) {
+    const def = pool.splice(Math.floor(rng.next() * pool.length), 1)[0];
+    const tier = Math.min(def.tiers.length - 1, Math.max(0, tierBias + (rng.chance(0.4) ? 1 : 0)));
+    const target = def.tiers[tier];
+    out.push({
+      key: `${def.id}:${target}`,
+      defId: def.id,
+      field: def.field,
+      cumulative: !!def.cumulative,
+      text: def.verb.replace('{v}', target.toLocaleString()),
+      target,
+      progress: 0,
+      done: false,
+      reward: 150 * (tier + 1)
+    });
+  }
+  return out;
+}
+
+export class Goals {
+  constructor(profile) {
+    this.profile = profile;
+    this.refresh();
+  }
+
+  /** Rolls new sets when the local day/week changes; preserves progress otherwise. */
+  refresh(now = new Date()) {
+    const g = this.profile.goals;
+    const dk = dayKey(now), wk = weekKey(now);
+    if (g.dailyKey !== dk || !Array.isArray(g.daily) || g.daily.length === 0) {
+      g.dailyKey = dk;
+      g.daily = makeSet(`d:${dk}`, 3, 0);
+    }
+    if (g.weeklyKey !== wk || !Array.isArray(g.weekly) || g.weekly.length === 0) {
+      g.weeklyKey = wk;
+      g.weekly = makeSet(`w:${wk}`, 2, 2);
+    }
+    return this.all;
+  }
+
+  get all() { return [...this.profile.goals.daily, ...this.profile.goals.weekly]; }
+
+  /**
+   * Apply a finished run. `runStats` fields map to goal `field` names.
+   * Returns the goals newly completed by this run.
+   */
+  applyRun(runStats) {
+    const completed = [];
+    for (const goal of this.all) {
+      if (goal.done) continue;
+      const v = Number(runStats[goal.field]) || 0;
+      goal.progress = goal.cumulative ? (goal.progress || 0) + v : Math.max(goal.progress || 0, v);
+      if (goal.progress >= goal.target) { goal.done = true; completed.push(goal); }
+    }
+    return completed;
+  }
+}

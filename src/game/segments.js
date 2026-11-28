@@ -1,0 +1,177 @@
+/**
+ * Authored segment templates for the Harborline district.
+ *
+ * A template is a grid of ROWS_PER_SEGMENT rows x 3 lanes. One character per
+ * lane, read left lane -> right lane. Rows are spaced CONFIG ROW_SPACING apart
+ * along +Z (row 0 is the entry edge of the segment).
+ *
+ *   '.'  empty, run straight through
+ *   '*'  capsule spark (collectible, safe)
+ *   '#'  lane blocker        -> change lane
+ *   '_'  low barrier         -> jump
+ *   '='  overhead bar        -> slide
+ *   '~'  deck gap            -> jump (edge is marked)
+ *   'T'  tram / moving hazard lane -> treated as blocked while occupied
+ *
+ * Authoring contract (enforced by validator.js, not by trust):
+ *   - row 0 and row 1 always offer at least one action-free lane, so a player
+ *     who just landed, changed route, or came through a camera effect is safe.
+ *   - every template must be solvable at the slowest AND fastest speed of the
+ *     bands it is tagged for.
+ */
+export const CHARS = { EMPTY: '.', COIN: '*', BLOCK: '#', LOW: '_', OVER: '=', GAP: '~', TRAM: 'T' };
+
+/** What a lane cell demands of the player. */
+export function cellRequirement(ch) {
+  switch (ch) {
+    case CHARS.BLOCK: return 'blocked';
+    case CHARS.TRAM: return 'blocked';
+    case CHARS.LOW: return 'air';
+    case CHARS.GAP: return 'air';
+    case CHARS.OVER: return 'slide';
+    default: return 'free';
+  }
+}
+
+const T = (id, beats, bands, rows, extra = {}) => ({
+  id, beats, bands, rows, weight: 1, teaches: [], reward: 1, ...extra
+});
+
+export const TEMPLATES = [
+  // ------------------------------------------------------- band 0: teaching --
+  T('m-open-a', ['market', 'flooded'], [0, 1], [
+    '.*.', '...', '.*.', '...', '*..', '...', '..*', '...'
+  ], { weight: 2, teaches: ['run'], tags: ['calm'] }),
+
+  T('m-open-b', ['market', 'flooded', 'seawall'], [0, 1, 2], [
+    '...', '.*.', '.*.', '...', '...', '*.*', '...', '...'
+  ], { weight: 2, tags: ['calm'] }),
+
+  T('m-block-intro', ['market'], [0, 1], [
+    '...', '...', '#..', '.*.', '...', '..#', '.*.', '...'
+  ], { teaches: ['blocker'], weight: 2 }),
+
+  T('m-block-pair', ['market', 'flooded'], [0, 1, 2], [
+    '...', '.*.', '#..', '...', '..#', '.*.', '#..', '...'
+  ], { teaches: ['blocker'] }),
+
+  T('m-low-intro', ['market'], [0, 1], [
+    '...', '...', '._.', '.*.', '...', '_._', '...', '...'
+  ], { teaches: ['jump'], weight: 2 }),
+
+  T('m-over-intro', ['market'], [0, 1], [
+    '...', '...', '.=.', '...', '...', '=.=', '.*.', '...'
+  ], { teaches: ['slide'], weight: 2 }),
+
+  // ------------------------------------------- band 1: two ideas at a time --
+  T('m-weave', ['market', 'flooded'], [1, 2], [
+    '...', '.*.', '#.#', '...', '.#.', '*.*', '#..', '...'
+  ], { teaches: ['blocker'], reward: 1.1 }),
+
+  T('m-low-then-block', ['market', 'flooded'], [1, 2], [
+    '...', '...', '._.', '.*.', '#..', '...', '..#', '...'
+  ]),
+
+  T('m-over-then-block', ['market', 'viaduct'], [1, 2], [
+    '...', '...', '.=.', '...', '..#', '.*.', '#..', '...'
+  ]),
+
+  T('f-stall-run', ['flooded'], [1, 2], [
+    '...', '.*.', '=..', '...', '..=', '.*.', '.=.', '...'
+  ], { teaches: ['slide'] }),
+
+  // ------------------------------------------------- band 2: gaps and lines --
+  T('f-gap-intro', ['flooded'], [2], [
+    '...', '...', '.~.', '.*.', '...', '~.~', '...', '...'
+  ], { teaches: ['gap'], weight: 2 }),
+
+  T('f-gap-line', ['flooded', 'seawall'], [2, 3], [
+    '...', '.*.', '~~~', '.*.', '...', '.#.', '*.*', '...'
+  ], { teaches: ['gap'], reward: 1.2 }),
+
+  T('f-full-jump', ['flooded', 'seawall'], [2, 3], [
+    '...', '...', '___', '.*.', '...', '..#', '.*.', '...'
+  ], { reward: 1.2 }),
+
+  T('f-full-slide', ['flooded', 'viaduct'], [2, 3], [
+    '...', '...', '===', '.*.', '#..', '...', '...', '...'
+  ], { reward: 1.2 }),
+
+  T('f-zigzag', ['flooded', 'market'], [2, 3], [
+    '...', '.*.', '#.#', '.*.', '.#.', '...', '#.#', '...'
+  ]),
+
+  // ------------------------------------------- band 3: viaduct, trams, mixes --
+  T('v-columns', ['viaduct'], [2, 3], [
+    '...', '.*.', '#..', '..#', '...', '#..', '.*.', '...'
+  ], { tags: ['viaduct'] }),
+
+  T('v-tram-left', ['viaduct'], [3, 4], [
+    '...', '...', 'T..', '...', 'T..', '.*.', '...', '...'
+  ], { tags: ['moving'], teaches: ['tram'], reward: 1.3 }),
+
+  T('v-tram-right', ['viaduct'], [3, 4], [
+    '...', '...', '..T', '...', '..T', '.*.', '...', '...'
+  ], { tags: ['moving'], reward: 1.3 }),
+
+  T('v-mix-a', ['viaduct', 'seawall'], [3, 4], [
+    '...', '...', '.=.', '...', '#.#', '.*.', '._.', '...'
+  ], { reward: 1.25 }),
+
+  T('v-mix-b', ['viaduct', 'seawall'], [3, 4], [
+    '...', '.*.', '_._', '...', '..=', '...', '#..', '...'
+  ], { reward: 1.25 }),
+
+  // --------------------------------------- band 4: seawall and surge pressure --
+  T('s-climb-a', ['seawall'], [3, 4], [
+    '...', '...', '#..', '.*.', '.~.', '...', '..#', '...'
+  ], { tags: ['seawall'] }),
+
+  T('s-climb-b', ['seawall', 'surge'], [4], [
+    '...', '...', '===', '...', '.#.', '*.*', '___', '...'
+  ], { reward: 1.4 }),
+
+  T('s-spray', ['seawall', 'surge'], [3, 4], [
+    '...', '.*.', '#.#', '...', '.=.', '...', '~..', '...'
+  ], { reward: 1.3 }),
+
+  T('x-surge-run', ['surge'], [4], [
+    '...', '...', '~~~', '...', '...', '===', '.*.', '...'
+  ], { tags: ['setpiece'], reward: 1.5 }),
+
+  T('x-surge-escape', ['surge'], [4], [
+    '...', '.*.', '#..', '...', '..#', '...', '._.', '...'
+  ], { tags: ['setpiece'], reward: 1.4 })
+];
+
+/**
+ * Risk-route variants: denser patterns with visibly bigger payouts. They are
+ * only offered when the player steers into the risk side of a fork.
+ */
+export const RISK_TEMPLATES = [
+  T('r-market-dense', ['market', 'flooded'], [0, 1, 2, 3, 4], [
+    '...', '.*.', '#.#', '*.*', '.#.', '*.*', '#.#', '...'
+  ], { reward: 2.0, tags: ['risk'] }),
+  T('r-gap-ladder', ['flooded', 'seawall', 'surge'], [1, 2, 3, 4], [
+    '...', '.*.', '~.~', '.*.', '.~.', '*.*', '~.~', '...'
+  ], { reward: 2.2, tags: ['risk'] }),
+  T('r-low-ladder', ['market', 'flooded', 'viaduct'], [1, 2, 3, 4], [
+    '...', '.*.', '_._', '*.*', '._.', '*.*', '_._', '...'
+  ], { reward: 2.1, tags: ['risk'] }),
+  T('r-over-ladder', ['viaduct', 'seawall'], [1, 2, 3, 4], [
+    '...', '.*.', '=.=', '*.*', '.=.', '*.*', '=.=', '...'
+  ], { reward: 2.1, tags: ['risk'] }),
+  T('r-tram-dash', ['viaduct', 'surge'], [2, 3, 4], [
+    '...', '.*.', 'T.T', '*.*', '...', 'T.T', '*.*', '...'
+  ], { reward: 2.4, tags: ['risk', 'moving'] })
+];
+
+/**
+ * The guaranteed-safe fallback. Selected whenever generation or validation
+ * cannot produce a usable pattern. It is deliberately dull: no obstacle at all.
+ */
+export const FALLBACK_TEMPLATE = T('safe-fallback', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
+  '...', '.*.', '...', '.*.', '...', '.*.', '...', '...'
+], { tags: ['fallback'], weight: 0 });
+
+export function allTemplates() { return [...TEMPLATES, ...RISK_TEMPLATES, FALLBACK_TEMPLATE]; }

@@ -1,0 +1,181 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { log } from '../core/Log.js';
+
+/**
+ * Screen-space finishing pass.
+ *
+ * This is most of the difference between "engine primitives on a grey plane"
+ * and something that reads as a photographed place: restrained bloom on the
+ * amber lamps and capsules, a cinematic grade (lift/contrast/saturation and a
+ * warm-cool split), a vignette, and a very small chromatic fringe at the edges.
+ *
+ * Deliberately restrained per the art brief: bloom threshold stays high so only
+ * genuine light sources glow, and nothing here reduces hazard contrast.
+ */
+
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uVignette: { value: 0.26 },
+    uContrast: { value: 1.05 },
+    uSaturation: { value: 1.45 },
+    uLift: { value: new THREE.Color(0x0d0a07) },
+    uWarm: { value: new THREE.Color(0xffeeda) },
+    uCool: { value: new THREE.Color(0xd2dde4) },
+    uFringe: { value: 0.0016 },
+    uFlash: { value: 0.0 },
+    uFlashColor: { value: new THREE.Color(0xff6a3d) },
+    uSpeed: { value: 0.0 },
+    uTime: { value: 0 },
+    uLines: { value: 0.0 }
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+  `,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform float uVignette, uContrast, uSaturation, uFringe, uFlash, uSpeed;
+    uniform float uTime, uLines;
+    uniform vec3 uLift, uWarm, uCool, uFlashColor;
+    varying vec2 vUv;
+
+    void main() {
+      vec2 c = vUv - 0.5;
+      float r2 = dot(c, c);
+
+      // Chromatic fringe grows towards the edges and with speed. Tiny on
+      // purpose — enough to soften the "rendered boxes" feel, never enough to
+      // blur an obstacle edge near the centre where the player is reading.
+      float fr = uFringe * (1.0 + uSpeed * 2.0);
+      vec3 col;
+      col.r = texture2D(tDiffuse, vUv + c * fr).r;
+      col.g = texture2D(tDiffuse, vUv).g;
+      col.b = texture2D(tDiffuse, vUv - c * fr).b;
+
+      // Split tone: warm highlights, cool shadows. Pulled halfway back to
+      // white so it tints the image instead of draining it — an earlier pass
+      // multiplied by a saturated blue and turned the warm concrete green.
+      float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      vec3 tint = mix(mix(uCool, uWarm, smoothstep(0.2, 0.8, lum)), vec3(1.0), 0.45);
+      col *= tint;
+
+      col = (col - 0.5) * uContrast + 0.5;
+      col = mix(vec3(lum), col, uSaturation);
+      col += uLift * (1.0 - smoothstep(0.0, 0.45, lum));
+
+      // Speed streaks: radial, edges only, and proportional to pace. They sell
+      // velocity without touching the centre of the screen where the player is
+      // reading the lanes.
+      if (uLines > 0.001) {
+        float ang = atan(c.y, c.x);
+        float streak = smoothstep(0.86, 1.0, sin(ang * 52.0 + sin(ang * 7.0) * 2.0));
+        float mask = smoothstep(0.10, 0.30, r2) * uLines;
+        col += vec3(1.0, 0.97, 0.92) * streak * mask * 0.22;
+      }
+
+      // vignette
+      col *= 1.0 - uVignette * smoothstep(0.26, 1.15, r2);
+
+      // damage / surge flash, strongest at the edges so the centre stays readable
+      col = mix(col, uFlashColor, uFlash * smoothstep(0.02, 0.6, r2));
+
+      gl_FragColor = vec4(max(col, 0.0), 1.0);
+    }
+  `
+};
+
+export class PostFX {
+  constructor(renderer, scene, camera, quality) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.enabled = false;
+    this.quality = quality;
+    try {
+      // Outlines are drawn as inverted-hull geometry (see Outline.js), not in
+      // screen space. A depth texture attached to the composer's ping-pong
+      // targets ends up sampled while the same texture is attached to the
+      // bound framebuffer, which is a feedback loop: GL_INVALID_OPERATION and
+      // a black screen.
+      this.composer = new EffectComposer(renderer);
+      this.renderPass = new RenderPass(scene, camera);
+      this.composer.addPass(this.renderPass);
+
+      // radius 0.6, threshold 0.92: only genuine emitters (lamps, capsules, the
+      // lighthouse) bloom — a low threshold made the whole street glow milky.
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.55, 0.95);
+      this.composer.addPass(this.bloom);
+
+      this.grade = new ShaderPass(GradeShader);
+      this.composer.addPass(this.grade);
+
+      this.output = new OutputPass();
+      this.composer.addPass(this.output);
+
+      this.smaa = null;
+      this.enabled = true;
+      this.setQuality(quality);
+    } catch (err) {
+      // A device without float render targets still gets the game, just flat.
+      log.warn('post-processing unavailable — rendering without it', err?.message);
+      this.enabled = false;
+    }
+  }
+
+  setQuality(q) {
+    this.quality = q;
+    if (!this.enabled) return;
+    this.bloom.strength = q.bloom ?? 0.5;
+    this.bloom.enabled = (q.bloom ?? 0) > 0;
+    this.grade.uniforms.uFringe.value = q.fringe ?? 0.0016;
+    if (q.smaa && !this.smaa) {
+      this.smaa = new SMAAPass(1, 1);
+      // keep SMAA before the output pass
+      this.composer.insertPass(this.smaa, this.composer.passes.length - 1);
+      this.setSize(this._w || 1, this._h || 1);
+    } else if (!q.smaa && this.smaa) {
+      this.smaa.enabled = false;
+    } else if (q.smaa && this.smaa) {
+      this.smaa.enabled = true;
+    }
+  }
+
+  setSize(w, h) {
+    this._w = w; this._h = h;
+    if (!this.enabled) return;
+    const dpr = this.renderer.getPixelRatio();
+    this.composer.setSize(w, h);
+    // Quarter-res bloom on the lower tiers: it is a blur, so nobody can see
+    // the difference, and it is the most expensive pass in this stack.
+    const bs = this.quality?.bloomScale ?? 0.5;
+    this.bloom.setSize(Math.max(1, w * dpr * bs), Math.max(1, h * dpr * bs));
+    this.smaa?.setSize(w * dpr, h * dpr);
+  }
+
+  /** Per-frame grade inputs: 0..1 speed, 0..1 hit flash. */
+  update(dt, { speed = 0, flash = 0, flashColor, lines = null } = {}) {
+    if (!this.enabled) return;
+    const u = this.grade.uniforms;
+    u.uTime.value += dt;
+    u.uSpeed.value += (speed - u.uSpeed.value) * Math.min(1, dt * 3);
+    u.uFlash.value = flash;
+    // Streaks only open up in the top third of the speed range.
+    const wantLines = lines != null ? lines : Math.max(0, (u.uSpeed.value - 0.55) / 0.45);
+    u.uLines.value += (wantLines - u.uLines.value) * Math.min(1, dt * 4);
+    if (flashColor) u.uFlashColor.value.setHex(flashColor);
+  }
+
+  render() {
+    if (this.enabled) this.composer.render();
+    else this.renderer.render(this.scene, this.camera);
+  }
+
+  dispose() { this.composer?.dispose?.(); }
+}

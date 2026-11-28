@@ -1,0 +1,134 @@
+import { CONFIG, beatForDistance, bandForDistance } from '../core/Config.js';
+import { Rng } from '../core/Rng.js';
+import { TEMPLATES, RISK_TEMPLATES, FALLBACK_TEMPLATE } from './segments.js';
+import { validateTemplate, validateSeam } from './validator.js';
+
+/**
+ * Seeded segment director.
+ *
+ * Chooses authored templates by district beat + difficulty band, schedules
+ * forks, honours the player's fork choice, and validates both the template and
+ * the seam with the previous segment at the speed the player will actually be
+ * travelling. Anything that fails validation is dropped and the next candidate
+ * is tried; if nothing passes, the known-safe fallback is used. The player can
+ * therefore never meet an impossible pattern, even if authored data is wrong.
+ */
+export class Generator {
+  constructor(seed = 1) {
+    this.seed = seed >>> 0;
+    this.reset(seed);
+  }
+
+  reset(seed = this.seed) {
+    this.seed = seed >>> 0;
+    this.rng = new Rng(this.seed);
+    this.index = 0;
+    this.prevRows = null;
+    this.prevId = null;
+    this.riskRemaining = 0;
+    this.pendingForkChoice = null;
+    this.recentIds = [];
+    this.taught = new Set();
+    this.stats = { generated: 0, rejectedTemplate: 0, rejectedSeam: 0, fallbacks: 0, forks: 0, risk: 0, safe: 0 };
+  }
+
+  /** Called by the game when the runner crosses a fork decision line. */
+  chooseRoute(kind) {
+    this.pendingForkChoice = kind === 'risk' ? 'risk' : 'safe';
+    if (kind === 'risk') { this.riskRemaining = CONFIG.track.riskRouteSegments; this.stats.risk++; }
+    else { this.riskRemaining = 0; this.stats.safe++; }
+  }
+
+  /** True when the segment about to be produced is a fork decision segment. */
+  isForkIndex(i) {
+    const every = Math.max(2, CONFIG.track.forkEverySegments);
+    return i > 1 && i % every === 0;
+  }
+
+  /**
+   * Produce the next segment description.
+   * @param {{distance:number, speed:number}} ctx
+   */
+  next(ctx) {
+    const distance = Math.max(0, ctx.distance || 0);
+    const speed = Math.min(CONFIG.run.maxSpeed, Math.max(CONFIG.run.startSpeed, ctx.speed || CONFIG.run.startSpeed));
+    const beat = beatForDistance(distance);
+    const band = bandForDistance(distance, beat);
+    const isFork = this.isForkIndex(this.index);
+    const risk = this.riskRemaining > 0;
+
+    let chosen = null;
+    let reason = null;
+
+    if (isFork) {
+      // Fork segments are intentionally readable: a calm authored template so
+      // the signposts and the choice are never competing with a hazard.
+      chosen = FALLBACK_TEMPLATE;
+      this.stats.forks++;
+    } else {
+      const pool = this.candidates(beat, band, risk);
+      // Try up to 6 weighted draws, validating each; fall through to fallback.
+      for (let attempt = 0; attempt < 6 && !chosen; attempt++) {
+        if (pool.length === 0) break;
+        const pick = this.rng.weighted(pool);
+        const vt = validateTemplate(pick, [speed, Math.min(CONFIG.run.maxSpeed, speed + 3)]);
+        if (!vt.ok) { this.stats.rejectedTemplate++; reason = vt.reason; remove(pool, pick); continue; }
+        if (this.prevRows) {
+          const vs = validateSeam(this.prevRows, pick.rows, speed);
+          if (!vs.ok) { this.stats.rejectedSeam++; reason = vs.reason; remove(pool, pick); continue; }
+        }
+        chosen = pick;
+      }
+      if (!chosen) { chosen = FALLBACK_TEMPLATE; this.stats.fallbacks++; }
+    }
+
+    // A teaching template is only "spent" once; afterwards its ideas may recur
+    // in combination templates.
+    for (const t of chosen.teaches || []) this.taught.add(t);
+
+    this.recentIds.push(chosen.id);
+    if (this.recentIds.length > 4) this.recentIds.shift();
+    this.prevRows = chosen.rows;
+    this.prevId = chosen.id;
+    this.index++;
+    this.stats.generated++;
+    if (risk && !isFork) this.riskRemaining--;
+
+    return {
+      index: this.index - 1,
+      template: chosen,
+      rows: chosen.rows,
+      beat,
+      band,
+      risk,
+      isFork,
+      reward: (chosen.reward || 1) * (risk ? CONFIG.run.riskRouteBonus : 1),
+      usedFallback: chosen.id === FALLBACK_TEMPLATE.id && !isFork,
+      rejectReason: reason
+    };
+  }
+
+  candidates(beat, band, risk) {
+    const source = risk ? RISK_TEMPLATES : TEMPLATES;
+    let pool = source.filter((t) => t.beats.includes(beat.id) && t.bands.includes(band));
+    // Relax beat first, then band, rather than ever returning nothing.
+    if (pool.length === 0) pool = source.filter((t) => t.bands.includes(band));
+    if (pool.length === 0) pool = source.filter((t) => t.beats.includes(beat.id));
+    if (pool.length === 0) pool = [...source];
+
+    // Teaching order: while an idea is untaught, prefer the template that
+    // teaches it and hold back templates that combine untaught ideas.
+    const untaught = pool.filter((t) => (t.teaches || []).some((k) => !this.taught.has(k)));
+    if (band <= 1 && untaught.length) pool = untaught;
+
+    // Avoid immediate repeats so variety reads as authored, not random.
+    const fresh = pool.filter((t) => !this.recentIds.includes(t.id));
+    if (fresh.length >= 2) pool = fresh;
+    return pool.map((t) => ({ ...t, weight: t.weight ?? 1 }));
+  }
+}
+
+function remove(arr, item) {
+  const i = arr.findIndex((x) => x.id === item.id);
+  if (i >= 0) arr.splice(i, 1);
+}
