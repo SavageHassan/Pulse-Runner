@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from './Materials.js';
+import { getLahoreAssets } from './LahoreTextures.js';
 
 /**
  * Modular Harborline construction kit.
@@ -83,64 +84,127 @@ function chevrons() {
 
 // =========================================================== obstacles =====
 
+const flatMats = new Map();
+function flatMat(hex, opts = {}) {
+  const k = `${hex}_${opts.emissive || 0}_${opts.roughness ?? 0.6}`;
+  if (!flatMats.has(k)) {
+    flatMats.set(k, new THREE.MeshStandardMaterial({
+      color: hex,
+      roughness: opts.roughness ?? 0.6,
+      metalness: opts.metalness ?? 0.12,
+      emissive: opts.emissive ? hex : 0x000000,
+      emissiveIntensity: opts.emissive || 0
+    }));
+  }
+  return flatMats.get(k);
+}
+
+/**
+ * Authentic Pakistani street blockers (dodge left/right):
+ *  - Androon Food Street: Fruit / Chai / Samosa Thela (vendor pushcart)
+ *  - Anarkali & Liberty: Parked Green-Yellow Auto-Rickshaw with Truck-Art stripes
+ *  - Canal Road & Gulberg: Street Vendor Kiosk / Roadblock Stall
+ */
 export function buildBlocker(M, beat) {
   const g = new THREE.Group();
-  if (beat === 'viaduct' || beat === 'surge') {
-    // maintenance barrier: steel frame + hazard panel
-    g.add(mesh(box(1.9, 1.5, 0.28), chevrons(), { y: 0.75 }));
-    g.add(mesh(box(0.14, 1.0, 0.14), M.steel, { x: -0.85, y: 0.5 }));
-    g.add(mesh(box(0.14, 1.0, 0.14), M.steel, { x: 0.85, y: 0.5 }));
-    g.add(mesh(sphere(0.1, 8), M.amberLamp, { y: 1.62, cast: false }));
-  } else if (beat === 'flooded' || beat === 'seawall') {
-    // sandbag stack
-    for (let r = 0; r < 3; r++) {
-      const n = 3 - r;
-      for (let i = 0; i < n; i++) {
-        g.add(mesh(box(0.62, 0.3, 0.5), r % 2 ? M.concreteDark : M.concrete, {
-          x: (i - (n - 1) / 2) * 0.64, y: 0.16 + r * 0.3, z: (r % 2 ? 0.04 : -0.04), rz: (i - 1) * 0.04
-        }));
+  const assets = getLahoreAssets();
+  if (beat === 'flooded' || beat === 'seawall') {
+    // Sculpted Parked Pakistani Auto-Rickshaw with 512px Truck-Art painted body!
+    g.add(mesh(box(1.58, 0.84, 2.30), assets.truckArt, { y: 0.68 }));
+    // Curved green nose fairing & chrome handlebar mudguard
+    g.add(mesh(box(1.22, 0.72, 0.62), flatMat(0x0f8a4b), { y: 0.66, z: -1.25 }));
+    g.add(mesh(box(0.55, 0.16, 0.55), flatMat(0xffc72c), { y: 0.52, z: -1.48 }));
+    // Ribbed dark curved canopy + golden Truck-Art crown (Taj)
+    g.add(mesh(box(1.50, 0.74, 1.92), flatMat(0x1e293b), { y: 1.44, z: 0.12 }));
+    g.add(mesh(cyl(0.68, 0.68, 1.88, 10), flatMat(0x1e293b), { y: 1.76, z: 0.12, rx: Math.PI / 2 }));
+    g.add(mesh(box(1.32, 0.22, 0.28), flatMat(0xffc72c), { y: 2.02, z: -0.68 }));
+    g.add(mesh(box(0.76, 0.18, 0.20), flatMat(0xe11d74), { y: 2.18, z: -0.68 }));
+    // Glossy windshield & bright headlight facing runner
+    g.add(mesh(box(1.26, 0.54, 0.10), M.glass, { y: 1.38, z: -0.88, cast: false }));
+    g.add(mesh(sphere(0.16, 10), M.amberLamp, { y: 0.82, z: -1.56, cast: false }));
+    // 3 tyres with golden rims
+    g.add(mesh(cyl(0.28, 0.28, 0.18, 10), M.rubber, { x: 0, y: 0.28, z: -1.38, rz: Math.PI / 2 }));
+    g.add(mesh(cyl(0.30, 0.30, 0.20, 10), M.rubber, { x: -0.78, y: 0.30, z: 0.72, rz: Math.PI / 2 }));
+    g.add(mesh(cyl(0.30, 0.30, 0.20, 10), M.rubber, { x: 0.78, y: 0.30, z: 0.72, rz: Math.PI / 2 }));
+    g.add(mesh(box(1.66, 0.16, 0.14), chevrons(), { y: 0.24, z: -1.56 }));
+  } else if (beat === 'viaduct' || beat === 'surge') {
+    // Painted Truck-Art Lahore Street Vendor Kiosk
+    g.add(mesh(box(1.90, 1.08, 1.48), assets.truckArt, { y: 0.60 }));
+    g.add(mesh(box(1.98, 0.16, 1.56), flatMat(0xffc72c), { y: 1.16 }));
+    g.add(mesh(box(1.92, 0.20, 0.16), chevrons(), { y: 0.20, z: -0.78 }));
+    g.add(mesh(cyl(0.05, 0.05, 1.2, 8), M.steel, { x: -0.88, y: 1.72, z: -0.64 }));
+    g.add(mesh(cyl(0.05, 0.05, 1.2, 8), M.steel, { x: 0.88, y: 1.72, z: -0.64 }));
+    g.add(mesh(box(2.12, 0.14, 1.70), assets.awnings[0], { y: 2.32, rx: -0.10 }));
+    g.add(mesh(sphere(0.13, 8), M.amberLamp, { y: 2.12, z: -0.64, cast: false }));
+    g.add(mesh(cyl(0.16, 0.20, 0.44, 10), flatMat(0xffc72c, { roughness: 0.25, metalness: 0.7 }), { x: -0.45, y: 1.44 }));
+    g.add(mesh(box(0.58, 0.28, 0.48), flatMat(0xe11d48), { x: 0.36, y: 1.36 }));
+  } else {
+    // Sculpted Androon Food Street Fruit & Chai Thela (Pushcart with spoked wheels & mangoes!)
+    g.add(mesh(box(1.86, 0.22, 1.58), M.woodDark, { y: 0.64 }));
+    g.add(mesh(box(1.76, 0.28, 1.46), M.wood, { y: 0.86 }));
+    // Pushcart wooden handles extending out the back
+    g.add(mesh(cyl(0.04, 0.04, 0.8, 6), M.woodDark, { x: -0.75, y: 0.76, z: 1.05, rx: Math.PI / 2 }));
+    g.add(mesh(cyl(0.04, 0.04, 0.8, 6), M.woodDark, { x: 0.75, y: 0.76, z: 1.05, rx: Math.PI / 2 }));
+    // Large wooden spoked wheels (outer rim + hub + cross spokes)
+    const wheelRim = new THREE.TorusGeometry(0.36, 0.045, 6, 14);
+    for (const sx of [-0.94, 0.94]) {
+      for (const sz of [-0.48, 0.48]) {
+        g.add(mesh(wheelRim, M.woodDark, { x: sx, y: 0.38, z: sz, ry: Math.PI / 2 }));
+        g.add(mesh(box(0.05, 0.68, 0.05), M.wood, { x: sx, y: 0.38, z: sz }));
+        g.add(mesh(box(0.05, 0.05, 0.68), M.wood, { x: sx, y: 0.38, z: sz }));
       }
     }
-    g.add(mesh(box(1.9, 0.14, 0.3), M.hazLow, { y: 1.02 }));
-  } else {
-    // market: stacked crates + a strapped bundle
-    g.add(mesh(box(0.9, 0.9, 0.9), M.wood, { x: -0.45, y: 0.45 }));
-    g.add(mesh(box(0.9, 0.9, 0.9), M.woodDark, { x: 0.45, y: 0.45, ry: 0.12 }));
-    g.add(mesh(box(0.8, 0.7, 0.8), M.wood, { x: -0.3, y: 1.25, ry: -0.18 }));
-    g.add(mesh(box(1.86, 0.2, 0.22), chevrons(), { y: 0.12, z: 0.5 }));
-    g.add(mesh(box(1.0, 0.1, 0.95), M.canvasTeal, { x: 0.45, y: 0.95 }));
+    // Pyramids of vibrant Pakistani mangoes, oranges & watermelons + gleaming brass samovar!
+    const mangoMat = flatMat(0xffb703, { roughness: 0.4 });
+    const orangeMat = flatMat(0xfb5607, { roughness: 0.45 });
+    const melonMat = flatMat(0x16a34a, { roughness: 0.45 });
+    for (const [x, y, z] of [[-0.55, 1.12, -0.3], [-0.35, 1.12, -0.3], [-0.45, 1.28, -0.3]]) {
+      g.add(mesh(sphere(0.16, 8), mangoMat, { x, y, z }));
+    }
+    for (const [x, y, z] of [[-0.02, 1.12, -0.25], [0.16, 1.12, -0.25], [0.07, 1.27, -0.25]]) {
+      g.add(mesh(sphere(0.15, 8), orangeMat, { x, y, z }));
+    }
+    g.add(mesh(sphere(0.24, 9), melonMat, { x: 0.56, y: 1.16, z: -0.22 }));
+    g.add(mesh(cyl(0.16, 0.22, 0.52, 10), flatMat(0xffc83d, { roughness: 0.22, metalness: 0.78 }), { x: 0.40, y: 1.28, z: 0.38 }));
+    // Vibrant striped scalloped bazaar umbrella + warm bulb
+    g.add(mesh(cyl(0.045, 0.045, 1.75, 8), M.steel, { y: 1.62 }));
+    g.add(mesh(cyl(0.12, 1.28, 0.48, 10), assets.awnings[0], { y: 2.45 }));
+    g.add(mesh(sphere(0.12, 8), M.amberLamp, { y: 2.14, z: -0.45, cast: false }));
+    g.add(mesh(box(1.88, 0.18, 0.16), chevrons(), { y: 0.22, z: -0.84 }));
   }
+  g.scale.set(1.12, 1.16, 1.05);
   g.userData.kind = 'blocker';
   return g;
 }
 
 export function buildLowBarrier(M, beat) {
   const g = new THREE.Group();
-  // Knee height on the courier: clearly something you hurdle, never duck.
-  g.add(mesh(box(2.0, 0.42, 0.36), beat === 'market' ? M.wood : M.concreteDark, { y: 0.21 }));
-  g.add(mesh(box(2.06, 0.12, 0.44), M.hazLow, { y: 0.47 }));          // bright cap = jump
-  g.add(mesh(box(2.06, 0.1, 0.1), chevrons(), { y: 0.06, z: 0.24 }));
-  g.add(mesh(box(0.12, 0.26, 0.12), M.steel, { x: -0.95, y: 0.13, z: 0.25 }));
-  g.add(mesh(box(0.12, 0.26, 0.12), M.steel, { x: 0.95, y: 0.13, z: 0.25 }));
+  g.add(mesh(box(2.08, 0.42, 0.28), chevrons(), { y: 0.50 }));
+  g.add(mesh(box(2.14, 0.15, 0.36), M.hazLow, { y: 0.76 }));
+  g.add(mesh(box(0.14, 0.78, 0.38), M.metalDark, { x: -0.88, y: 0.39 }));
+  g.add(mesh(box(0.14, 0.78, 0.38), M.metalDark, { x: 0.88, y: 0.39 }));
+  const coneMat = flatMat(0xff5e1a, { roughness: 0.4 });
+  const stripeMat = flatMat(0xffffff, { roughness: 0.4 });
+  for (const sx of [-0.96, 0.96]) {
+    g.add(mesh(cyl(0.05, 0.19, 0.50, 10), coneMat, { x: sx, y: 0.25, z: -0.28 }));
+    g.add(mesh(cyl(0.09, 0.13, 0.10, 10), stripeMat, { x: sx, y: 0.30, z: -0.28 }));
+  }
   g.userData.kind = 'low';
   return g;
 }
 
 export function buildOverhead(M, beat) {
   const g = new THREE.Group();
-  // Bar height is set from the courier, not picked by eye. The courier runs
-  // at ~1.45 m and its slide pose drops under ~0.7 m, so the underside of the
-  // bar sits at 1.00 m: unmistakably below head height, so you cannot run
-  // through it, and comfortably above the slide, so you always fit under it.
-  const y = 1.15;
-  g.add(mesh(box(2.3, 0.3, 0.3), M.hazOver, { y }));                   // the bar you slide under
-  g.add(mesh(box(2.4, 0.1, 0.42), chevrons(), { y: y - 0.2 }));
-  g.add(mesh(box(0.18, 1.15, 0.18), M.metal, { x: -1.1, y: 0.57 }));
-  g.add(mesh(box(0.18, 1.15, 0.18), M.metal, { x: 1.1, y: 0.57 }));
-  g.add(mesh(sphere(0.09, 8), M.amberLamp, { x: -1.1, y: 1.38, cast: false }));
-  g.add(mesh(sphere(0.09, 8), M.amberLamp, { x: 1.1, y: 1.38, cast: false }));
-  if (beat === 'market' || beat === 'flooded') {
-    g.add(mesh(box(2.2, 0.06, 1.0), M.canvasStripe, { y: y + 0.4, rx: -0.12, cast: false }));
+  const assets = getLahoreAssets();
+  const y = 1.38;
+  g.add(mesh(box(2.34, 0.40, 0.34), M.hazOver, { y }));
+  g.add(mesh(box(2.42, 0.12, 0.44), chevrons(), { y: y - 0.22 }));
+  g.add(mesh(cyl(0.09, 0.10, 2.35, 8), flatMat(0x0f766e), { x: -1.14, y: 1.18 }));
+  g.add(mesh(cyl(0.09, 0.10, 2.35, 8), flatMat(0x0f766e), { x: 1.14, y: 1.18 }));
+  // Vibrant striped bazaar canopy overhead
+  g.add(mesh(box(2.58, 0.10, 1.25), assets.awnings[1], { y: y + 0.72, rx: -0.16, cast: false }));
+  for (const x of [-1.14, 0, 1.14]) {
+    g.add(mesh(sphere(0.12, 8), M.amberLamp, { x, y: y + 0.28, z: -0.24, cast: false }));
   }
   g.userData.kind = 'over';
   return g;
@@ -175,12 +239,16 @@ export function buildTram(M) {
 
 export function buildCapsule(M) {
   const g = new THREE.Group();
-  const core = mesh(cyl(0.11, 0.11, 0.3, 8), M.capsule, { rx: Math.PI / 2, cast: false });
-  g.add(core);
-  const ring = mesh(new THREE.TorusGeometry(0.21, 0.02, 6, 14), M.seaGlass, { cast: false });
-  g.add(ring);
+  const assets = getLahoreAssets();
+  // Gleaming Subway Surfers-style embossed golden coin!
+  const coin = new THREE.Group();
+  const faceMat = assets.coinFace || assets.goldCoin;
+  const disc = mesh(cyl(0.16, 0.16, 0.048, 18), [assets.goldCoin, faceMat, faceMat], { rx: Math.PI / 2, cast: false });
+  const rim = mesh(new THREE.TorusGeometry(0.16, 0.022, 8, 18), assets.goldCoin, { cast: false });
+  coin.add(disc, rim);
+  g.add(coin);
   g.userData.kind = 'capsule';
-  g.userData.spin = [core, ring];
+  g.userData.spin = [coin];
   return g;
 }
 
@@ -271,7 +339,7 @@ export function buildWarningLamp(M) {
   g.add(mesh(box(0.1, 1.5, 0.1), M.metal, { y: 0.75 }));
   const lamp = mesh(sphere(0.13, 8), M.amberLamp, { y: 1.6, cast: false });
   g.add(lamp);
-  g.userData.lamp = lamp;
+  lamp.name = 'warnLamp';
   return g;
 }
 
@@ -285,34 +353,162 @@ export function buildCableSpan(M, width = 10, sag = 0.5) {
   return mesh(geo, M.metalDark, { cast: false, receive: false });
 }
 
-export function buildShopfront(M, rng, h = 5.5) {
+export function buildShopfront(M, rng, h = 6.8) {
   const g = new THREE.Group();
-  const w = 3.4 + rng.next() * 1.6;
-  const body = M.building[Math.floor(rng.next() * M.building.length)];
-  // Buildings do not cast shadows. They line both sides of a narrow street, so
-  // with a low sun they put the entire playable deck in shade and the track
-  // stopped being readable. Props and the courier still cast, which is what
-  // actually grounds things.
-  g.add(mesh(box(w, h, 3.2), body, { y: h / 2, cast: false }));
-  g.add(mesh(box(w + 0.3, 0.4, 3.4), M.tile, { y: h + 0.2, cast: false }));
-  // lit shopfront glass
-  g.add(mesh(box(w * 0.74, 1.9, 0.12), M.windows, { y: 1.3, z: 1.66, cast: false }));
-  g.add(mesh(box(w * 0.82, 0.42, 0.2), M.shopfront[Math.floor(rng.next() * M.shopfront.length)], { y: 2.5, z: 1.66, cast: false }));
-  // hanging sign board, projecting over the street
-  if (rng.chance(0.65)) {
-    const sign = mesh(box(0.9, 0.62, 0.08), M.sign, { x: (rng.next() - 0.5) * w * 0.5, y: 3.0, z: 2.25, ry: Math.PI / 2, cast: false });
-    g.add(sign);
-    g.add(mesh(box(0.05, 0.05, 0.75), M.metalDark, { x: sign.position.x, y: 3.35, z: 1.95, cast: false }));
+  const assets = getLahoreAssets();
+  const w = 4.0 + rng.next() * 1.8;
+  const facadeMat = assets.facades[Math.floor(rng.next() * assets.facades.length)];
+  const trimMat = flatMat(0x7a341d, { roughness: 0.7 });
+  const woodMat = flatMat(0x522a16, { roughness: 0.72 });
+  const marbleMat = flatMat(0xfdf6e9, { roughness: 0.45 });
+
+  // Main multi-story Mughal Haveli building with painted arched-window facade!
+  g.add(mesh(box(w, h, 3.6), facadeMat, { y: h / 2, cast: false }));
+  // Ornate Mughal cornice & rooftop parapet
+  g.add(mesh(box(w + 0.32, 0.38, 3.8), trimMat, { y: h + 0.19, cast: false }));
+
+  // Sculpted rooftop Mughal dome (Chhatri) on alternating buildings!
+  if (rng.chance(0.55)) {
+    g.add(mesh(cyl(0.95, 1.05, 0.55, 10), trimMat, { y: h + 0.65, z: 0.6, cast: false }));
+    g.add(mesh(sphere(1.05, 12), marbleMat, { y: h + 1.25, z: 0.6, cast: false }));
+    g.add(mesh(cyl(0.05, 0.14, 0.7, 6), flatMat(0xffc83d, { emissive: 0.6 }), { y: h + 2.35, z: 0.6, cast: false }));
   }
-  // upper windows + shutters
-  for (let i = 0; i < 2; i++) {
-    g.add(mesh(box(0.8, 1.0, 0.1), M.windows, { x: -w / 4 + i * (w / 2), y: 3.7, z: 1.63, cast: false }));
-    g.add(mesh(box(0.92, 0.14, 0.16), M.metal, { x: -w / 4 + i * (w / 2), y: 4.3, z: 1.64, cast: false }));
+
+  // Vibrant scalloped striped bazaar awning projecting over the sidewalk
+  const awnMat = assets.awnings[Math.floor(rng.next() * assets.awnings.length)];
+  g.add(mesh(box(w * 0.92, 0.12, 1.35), awnMat, { y: 2.72, z: 2.32, rx: 0.28, cast: false }));
+
+  // Hand-painted Lahore Bazaar shop signboard ("LAHORE CHAI", "FOOD STREET", "ANARKALI", "DESI SWEETS")
+  const signMat = assets.signs[Math.floor(rng.next() * assets.signs.length)];
+  g.add(mesh(box(w * 0.86, 0.92, 0.18), signMat, { y: 3.45, z: 1.92, cast: false }));
+
+  // Carved wooden Mughal Jharoka balcony overhanging the upper floor
+  g.add(mesh(box(w * 0.54, 1.45, 0.68), woodMat, { y: 5.15, z: 2.02, cast: false }));
+  g.add(mesh(box(w * 0.42, 0.86, 0.12), M.windows, { y: 5.18, z: 2.38, cast: false }));
+  g.add(mesh(box(w * 0.64, 0.22, 0.86), trimMat, { y: 5.98, z: 2.04, cast: false }));
+
+  // Glowing warm hanging lantern beneath awning
+  g.add(mesh(sphere(0.15, 8), M.amberLamp, { x: (rng.next() - 0.5) * w * 0.45, y: 2.32, z: 2.65, cast: false }));
+  return g;
+}
+
+/** Lush green neem / banyan tree for Canal Road. */
+export function buildCanalTree(M, rng) {
+  const g = new THREE.Group();
+  const h = 3.2 + rng.next() * 1.4;
+  g.add(mesh(cyl(0.24, 0.38, h, 8), flatMat(0x5c3d28, { roughness: 0.9 }), { y: h / 2, cast: false }));
+  const leafColors = [0x1f7a44, 0x288c4e, 0x186637];
+  const c1 = flatMat(leafColors[Math.floor(rng.next() * leafColors.length)], { roughness: 0.85 });
+  const c2 = flatMat(0x34a85a, { roughness: 0.85 });
+  g.add(mesh(sphere(1.85, 10), c1, { y: h + 1.1, cast: false }));
+  g.add(mesh(sphere(1.35, 9), c2, { x: 1.0, y: h + 0.6, z: 0.5, cast: false }));
+  g.add(mesh(sphere(1.25, 9), c1, { x: -0.95, y: h + 0.8, z: -0.45, cast: false }));
+  return g;
+}
+
+/** Iconic yellow-and-green Lahore Canal Road pedestrian footbridge arching over the street. */
+export function buildFootbridge(M) {
+  const g = new THREE.Group();
+  const green = flatMat(0x15803d, { roughness: 0.5, metalness: 0.25 });
+  const gold = flatMat(0xfacc15, { roughness: 0.4, metalness: 0.25 });
+  const span = 14.5;
+  // Side support piers
+  for (const sx of [-1, 1]) {
+    g.add(mesh(box(0.95, 5.8, 1.3), green, { x: sx * (span / 2), y: 2.9, cast: false }));
+    g.add(mesh(box(1.15, 0.45, 1.45), gold, { x: sx * (span / 2), y: 5.5, cast: false }));
   }
-  // rooftop clutter breaks the flat skyline
-  if (rng.chance(0.6)) g.add(mesh(box(0.8, 0.6, 0.8), M.metal, { x: (rng.next() - 0.5) * w * 0.5, y: h + 0.6, cast: false }));
-  if (rng.chance(0.5)) g.add(mesh(cyl(0.12, 0.12, 1.4, 7), M.metalDark, { x: (rng.next() - 0.5) * w * 0.6, y: h + 1.0, cast: false }));
-  if (rng.chance(0.5)) g.add(mesh(box(w * 0.5, 0.08, 0.5), M.canvasTeal, { y: 3.1, z: 1.8, cast: false }));
+  // Overhead walkway deck & bright yellow-green steel truss railing
+  g.add(mesh(box(span + 1.2, 0.42, 2.2), green, { y: 5.55, cast: false }));
+  g.add(mesh(box(span + 1.2, 0.22, 2.3), gold, { y: 5.95, cast: false }));
+  g.add(mesh(box(span + 1.2, 0.16, 2.25), green, { y: 6.85, cast: false }));
+  // Glowing bridge lights
+  for (const x of [-4, 0, 4]) {
+    g.add(mesh(sphere(0.16, 8), M.amberLamp, { x, y: 5.25, z: -1.1, cast: false }));
+  }
+  return g;
+}
+
+/** Modern glowing neon café building for Gulberg / MM Alam Night Strip. */
+export function buildNeonCafe(M, rng) {
+  const g = new THREE.Group();
+  const assets = getLahoreAssets();
+  const w = 4.6 + rng.next() * 1.8;
+  const h = 7.6 + rng.next() * 2.4;
+  const cafeMat = assets.neonCafes[Math.floor(rng.next() * assets.neonCafes.length)];
+  g.add(mesh(box(w, h, 3.8), cafeMat, { y: h / 2, cast: false }));
+  const neonPalette = [0xf43f5e, 0x22d3ee, 0xfbbf24, 0xa855f7];
+  const neonMat = flatMat(neonPalette[Math.floor(rng.next() * neonPalette.length)], { emissive: 2.4, roughness: 0.2 });
+  g.add(mesh(box(w + 0.2, 0.22, 4.0), neonMat, { y: h + 0.11, cast: false }));
+  return g;
+}
+
+/** Stylish roadside palm tree for Gulberg / Liberty boulevards. */
+export function buildPalmTree(M, rng) {
+  const g = new THREE.Group();
+  const h = 5.0 + rng.next() * 1.4;
+  g.add(mesh(cyl(0.16, 0.28, h, 8), flatMat(0x6b4c35, { roughness: 0.9 }), { y: h / 2, cast: false }));
+  const frondMat = flatMat(0x1e7f4c, { roughness: 0.8 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const frond = mesh(box(0.42, 0.08, 2.2), frondMat, {
+      x: Math.sin(a) * 1.0, y: h + 0.15, z: Math.cos(a) * 1.0, rx: 0.32, ry: a, cast: false
+    });
+    g.add(frond);
+  }
+  return g;
+}
+
+/** Iconic Badshahi Mosque silhouette for the Lahore horizon (3 marble domes + 4 red minarets). */
+export function buildBadshahiMosque(M) {
+  const g = new THREE.Group();
+  const redStone = flatMat(0x9f3c2d, { roughness: 0.85 });
+  const marble = flatMat(0xf5efe6, { roughness: 0.45 });
+  const gold = flatMat(0xffc83d, { emissive: 0.6, roughness: 0.3 });
+
+  // Main sandstone sanctuary plinth & facade
+  g.add(mesh(box(52, 16, 22), redStone, { y: 8, cast: false }));
+  g.add(mesh(box(18, 22, 23), redStone, { y: 11, cast: false }));
+  // Three iconic bulbous white marble domes
+  g.add(mesh(sphere(9.5, 14), marble, { y: 24, cast: false }));
+  g.add(mesh(cyl(0.35, 0.8, 5, 8), gold, { y: 34, cast: false }));
+  for (const sx of [-16, 16]) {
+    g.add(mesh(sphere(6.2, 12), marble, { x: sx, y: 20, cast: false }));
+    g.add(mesh(cyl(0.25, 0.6, 3.5, 8), gold, { x: sx, y: 27, cast: false }));
+  }
+  // Four corner sandstone minarets with marble cupolas
+  for (const sx of [-32, 32]) {
+    for (const sz of [-12, 12]) {
+      g.add(mesh(cyl(1.8, 2.6, 44, 10), redStone, { x: sx, y: 22, z: sz, cast: false }));
+      g.add(mesh(sphere(2.4, 10), marble, { x: sx, y: 45, z: sz, cast: false }));
+      g.add(mesh(cyl(0.2, 0.5, 3, 6), gold, { x: sx, y: 48, z: sz, cast: false }));
+    }
+  }
+  return g;
+}
+
+/** Iconic Minar-e-Pakistan tower for the Lahore skyline. */
+export function buildMinarEPakistan(M) {
+  const g = new THREE.Group();
+  const stone = flatMat(0xe5ddd0, { roughness: 0.65 });
+  const petal = flatMat(0xc4b8a4, { roughness: 0.7 });
+  const lamp = flatMat(0xffd15c, { emissive: 1.5, roughness: 0.2 });
+
+  g.add(mesh(cyl(9, 13, 6, 10), petal, { y: 3, cast: false }));
+  g.add(mesh(cyl(4.5, 8.5, 12, 10), stone, { y: 12, cast: false }));
+  g.add(mesh(cyl(2.2, 4.2, 38, 10), stone, { y: 37, cast: false }));
+  g.add(mesh(sphere(3.0, 10), stone, { y: 57, cast: false }));
+  g.add(mesh(cyl(0.3, 0.8, 7, 8), lamp, { y: 62, cast: false }));
+  return g;
+}
+
+/** Colourful floating Basant Kite (Patang) with tail. */
+export function buildBasantKite(M, hex = 0xff4d6d) {
+  const g = new THREE.Group();
+  const mat = flatMat(hex, { emissive: 0.45, roughness: 0.5 });
+  const diamond = mesh(box(1.1, 1.1, 0.05), mat, { rz: Math.PI / 4, cast: false });
+  const tail = mesh(box(0.14, 1.5, 0.04), flatMat(0xfacc15, { emissive: 0.35 }), { y: -1.35, cast: false });
+  g.add(diamond, tail);
+  g.userData.wings = [diamond, tail];
   return g;
 }
 
@@ -359,7 +555,7 @@ export function buildLighthouse(M) {
   const lamp = mesh(cyl(1.5, 1.5, 2.4, 10), M.amberLamp, { y: 24.4, cast: false });
   g.add(lamp);
   g.add(mesh(cyl(0.3, 1.8, 2.4, 10), M.metalDark, { y: 26.6, cast: false }));
-  g.userData.lamp = lamp;
+  lamp.name = 'warnLamp';
   return g;
 }
 
@@ -491,31 +687,75 @@ export function buildSurgeWall(M) {
  */
 export function buildPowerup(M, kind = 'magnet') {
   const g = new THREE.Group();
-  const spec = {
-    magnet: { geo: () => new THREE.TorusGeometry(0.26, 0.085, 10, 18), color: 0x8fd3c7 },
-    shield: { geo: () => new THREE.OctahedronGeometry(0.34, 0), color: 0x9fd0ff },
-    boost: { geo: () => new THREE.ConeGeometry(0.26, 0.6, 10), color: 0xffb24d },
-    double: { geo: () => new THREE.IcosahedronGeometry(0.3, 0), color: 0xffd400 }
-  }[kind] || { geo: () => new THREE.OctahedronGeometry(0.3, 0), color: 0xffffff };
+  const core = new THREE.Group();
 
-  const mat = new THREE.MeshStandardMaterial({
-    color: spec.color, emissive: spec.color, emissiveIntensity: 1.6, roughness: 0.25, metalness: 0.2
+  const colors = {
+    magnet: 0xef4444, jetpack: 0x38bdf8, sneakers: 0xa3e635,
+    shield: 0x60a5fa, boost: 0xffb24d, rickshaw: 0x22c55e, double: 0xffd400
+  };
+  const col = colors[kind] || 0xffd400;
+  const glowMat = (hex, intensity = 1.4) => new THREE.MeshStandardMaterial({
+    color: hex, emissive: hex, emissiveIntensity: intensity, roughness: 0.25, metalness: 0.35
   });
-  const core = new THREE.Mesh(spec.geo(), mat);
-  if (kind === 'boost') core.rotation.x = -Math.PI / 2;
-  core.castShadow = false;
+
+  if (kind === 'magnet') {
+    // Iconic Red & Silver U-shaped Horseshoe Magnet!
+    const arch = mesh(new THREE.TorusGeometry(0.32, 0.11, 10, 18, Math.PI), glowMat(0xef4444, 1.1), { y: 0.08, cast: false });
+    const legL = mesh(box(0.20, 0.30, 0.20), glowMat(0xef4444, 1.0), { x: -0.32, y: -0.08, cast: false });
+    const legR = mesh(box(0.20, 0.30, 0.20), glowMat(0xef4444, 1.0), { x: 0.32, y: -0.08, cast: false });
+    const tipL = mesh(box(0.22, 0.14, 0.22), glowMat(0xe2e8f0, 1.2), { x: -0.32, y: -0.26, cast: false });
+    const tipR = mesh(box(0.22, 0.14, 0.22), glowMat(0xe2e8f0, 1.2), { x: 0.32, y: -0.26, cast: false });
+    core.add(arch, legL, legR, tipL, tipR);
+  } else if (kind === 'jetpack') {
+    // Twin Emerald & Gold Rocket Jetpack with orange flame cones!
+    for (const sx of [-0.18, 0.18]) {
+      core.add(mesh(cyl(0.12, 0.13, 0.56, 10), glowMat(0x0ea5e9, 1.1), { x: sx, y: 0.05, cast: false }));
+      core.add(mesh(sphere(0.13, 8), glowMat(0xfacc15, 1.4), { x: sx, y: 0.33, cast: false }));
+      core.add(mesh(new THREE.ConeGeometry(0.11, 0.30, 8), glowMat(0xf97316, 2.0), { x: sx, y: -0.34, rx: Math.PI, cast: false }));
+    }
+    core.add(mesh(box(0.42, 0.16, 0.16), glowMat(0xfacc15, 1.0), { y: 0.08, cast: false }));
+  } else if (kind === 'sneakers') {
+    // Oversized Neon-Lime & White High-Top Super Sneakers!
+    core.add(mesh(box(0.32, 0.26, 0.62), glowMat(0x84cc16, 1.2), { y: 0.04, cast: false }));
+    core.add(mesh(box(0.36, 0.12, 0.66), glowMat(0xffffff, 1.2), { y: -0.14, cast: false }));
+    core.add(mesh(box(0.30, 0.28, 0.30), glowMat(0xa3e635, 1.2), { y: 0.24, z: -0.14, cast: false }));
+    core.add(mesh(box(0.46, 0.12, 0.22), glowMat(0xfacc15, 1.5), { y: 0.24, z: -0.14, cast: false }));
+  } else if (kind === 'rickshaw') {
+    // Miniature Glowing Green & Gold Auto-Rickshaw!
+    core.add(mesh(box(0.56, 0.32, 0.72), glowMat(0x16a34a, 1.2), { y: -0.02, cast: false }));
+    core.add(mesh(box(0.52, 0.28, 0.54), glowMat(0xfacc15, 1.4), { y: 0.24, z: 0.04, cast: false }));
+    core.add(mesh(sphere(0.12, 8), glowMat(0xfff3b0, 2.0), { y: 0.02, z: -0.38, cast: false }));
+  } else if (kind === 'shield') {
+    // Glowing Cyan Energy Shield Emblem!
+    core.add(mesh(new THREE.OctahedronGeometry(0.42, 0), glowMat(0x38bdf8, 1.4), { cast: false }));
+    core.add(mesh(new THREE.TorusGeometry(0.46, 0.055, 8, 18), glowMat(0xe0f2fe, 1.8), { cast: false }));
+  } else if (kind === 'boost') {
+    // Golden Lahore Express Lightning Chevron!
+    core.add(mesh(new THREE.ConeGeometry(0.32, 0.72, 6), glowMat(0xffb24d, 1.5), { rx: -Math.PI / 2, cast: false }));
+    core.add(mesh(new THREE.TorusGeometry(0.44, 0.05, 8, 16), glowMat(0xfef08a, 1.6), { cast: false }));
+  } else {
+    // Gleaming 2X Golden Star Medallion!
+    core.add(mesh(new THREE.IcosahedronGeometry(0.38, 0), glowMat(0xffd400, 1.5), { cast: false }));
+    core.add(mesh(new THREE.TorusGeometry(0.48, 0.05, 8, 18), glowMat(0xfffbeb, 1.6), { cast: false }));
+  }
+
   g.add(core);
-
-  // containment ring so every power-up shares a family silhouette
-  const ring = mesh(new THREE.TorusGeometry(0.46, 0.022, 6, 22), mat, { rx: Math.PI / 2, cast: false });
+  // Bright spinning Subway Surfers pickup halo ring + vertical glowing beam!
+  const ringMat = glowMat(col, 1.8);
+  const ring = mesh(new THREE.TorusGeometry(0.62, 0.04, 8, 22), ringMat, { rx: Math.PI / 2, y: -0.35, cast: false });
   g.add(ring);
-  const halo = new THREE.Mesh(
-    new THREE.SphereGeometry(0.55, 10, 8),
-    new THREE.MeshBasicMaterial({ color: spec.color, transparent: true, opacity: 0.1, depthWrite: false })
-  );
-  g.add(halo);
-
-  g.userData = { kind, core, ring, halo, mat };
+  // Radiant Subway Surfers golden starburst light-rays behind every power-up so it pops from 40m away!
+  const burst = new THREE.Group();
+  const rayMat = new THREE.MeshBasicMaterial({ color: 0xffe04a, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
+  for (let i = 0; i < 6; i++) {
+    const ray = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 1.55), rayMat);
+    ray.rotation.z = (i * Math.PI) / 6;
+    burst.add(ray);
+  }
+  burst.position.set(0, 0.06, 0.12);
+  g.add(burst);
+  g.scale.setScalar(0.92);
+  g.userData = { kind, core, ring, burst, mat: ringMat };
   return g;
 }
 
@@ -523,5 +763,6 @@ export const KIT = {
   buildBlocker, buildLowBarrier, buildOverhead, buildGapEdge, buildTram, buildCapsule,
   buildSurgeWall, buildPowerup,
   buildAwning, buildStall, buildCrates, buildBollard, buildBicycle, buildPuddle, buildSandbags,
-  buildColumn, buildWarningLamp, buildCableSpan, buildShopfront, buildMidBuilding, buildGull, buildLighthouse
+  buildColumn, buildWarningLamp, buildCableSpan, buildShopfront, buildMidBuilding, buildGull, buildLighthouse,
+  buildCanalTree, buildFootbridge, buildNeonCafe, buildPalmTree, buildBadshahiMosque, buildMinarEPakistan, buildBasantKite
 };

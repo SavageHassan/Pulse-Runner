@@ -1,5 +1,11 @@
 import { t, applyStaticStrings } from './i18n.js';
-import { COSMETICS, cosmeticById, unlockProgress } from '../game/Cosmetics.js';
+import { COSMETICS, cosmeticById, characterMeta, unlockProgress } from '../game/Cosmetics.js';
+import { POWERUPS, POWERUP_IDS } from '../game/Powerups.js';
+import { dayKey } from '../game/Goals.js';
+import { ART_ASSETS } from '../world/ArtAssets.js';
+import { MENU_ART } from '../world/MenuArt.js';
+import { STORY_PANELS } from '../world/StoryArt.js';
+import { LAHORE_NODES, LAHORE_NODE_LIST, renderLahoreMiniMap, renderFullLahoreMap } from '../world/LahoreMap.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -14,7 +20,7 @@ export class UI {
     this.screens = {
       home: $('screen-home'), tutorial: $('screen-tutorial'), pause: $('screen-pause'),
       results: $('screen-results'), settings: $('screen-settings'),
-      cosmetics: $('screen-cosmetics'), goals: $('screen-goals'), story: $('screen-story')
+      cosmetics: $('screen-cosmetics'), goals: $('screen-goals'), story: $('screen-story'), map: $('screen-map'), cutscene: $('screen-cutscene'), shop: $('screen-shop'), daily: $('screen-daily')
     };
     this.hud = $('hud');
     this.el = {
@@ -24,7 +30,7 @@ export class UI {
       surgeRail: $('surge-rail'), surgeFill: $('surge-fill'), surgeGap: $('surge-gap'),
       surgeEdge: $('surge-edge'), puRow: $('pu-row'),
       dashBtn: $('btn-dash'), dashCount: $('dash-count'), dashRing: $('dash-ring'),
-      homeBest: $('home-best'), homeFar: $('home-far'), homeRuns: $('home-runs'), homeNotice: $('home-notice')
+      homeCoins: $('home-coins'), homeBest: $('home-best'), homeFar: $('home-far'), homeRuns: $('home-runs'), homeNotice: $('home-notice'), rush: $('hud-rush')
     };
     this.current = 'home';
     this.settingsReturn = 'home';
@@ -40,6 +46,7 @@ export class UI {
     };
     click('btn-play', () => this.bus.emit('ui:play'));
     click('btn-story', () => this.show('story'));
+    click('btn-map', () => { if (window.__game?._openCityMap) window.__game._openCityMap(); else this.bus.emit('ui:map'); });
     click('btn-story-back', () => this.show('home'));
     click('btn-story-run', () => this.bus.emit('ui:play'));
     click('btn-tutorial', () => this.bus.emit('ui:tutorial'));
@@ -55,6 +62,26 @@ export class UI {
       dash.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
     }
     click('btn-resume', () => this.bus.emit('ui:resume'));
+    click('btn-pause-restart', () => this.bus.emit('ui:play'));
+    click('btn-revive', () => this.bus.emit('ui:revive'));
+    click('btn-shop', () => { this.bus.emit('ui:openShop'); this.show('shop'); });
+    click('btn-shop-back', () => this.show('home'));
+    click('btn-daily', () => { this.bus.emit('ui:openDaily'); this.show('daily'); });
+    click('btn-daily-back', () => this.show('home'));
+    click('btn-daily-claim', () => this.bus.emit('ui:claimDaily'));
+    click('btn-tap-stage', () => this.bus.emit('ui:play'));
+    click('btn-top-revives', () => { this.bus.emit('ui:openShop'); this.show('shop'); });
+    click('btn-top-coins', () => { this.bus.emit('ui:openShop'); this.show('shop'); });
+    click('btn-top-missions', () => this.show('goals'));
+    click('btn-daily-nav', () => { this.bus.emit('ui:openDaily'); this.show('daily'); });
+    click('btn-districts', () => this.show('story'));
+    // Inject Nano Banana transparent 3D graffiti logo & 4 illustrated bottom nav tiles!
+    const setImg = (id, src) => { const el = $(id); if (el && src) el.src = src; };
+    setImg('nb-logo-img', MENU_ART.logo);
+    setImg('nb-nav-missions', MENU_ART.missions);
+    setImg('nb-nav-runners', MENU_ART.runners);
+    setImg('nb-nav-shop', MENU_ART.shop);
+    setImg('nb-nav-rewards', MENU_ART.rewards);
     click('btn-quit', () => this.bus.emit('ui:quit'));
     click('btn-retry', () => this.bus.emit('ui:play'));
     click('btn-home', () => this.bus.emit('ui:home'));
@@ -83,6 +110,7 @@ export class UI {
   showGame() {
     for (const el of Object.values(this.screens)) if (el) el.hidden = true;
     this.hud.hidden = false;
+    if (!document.getElementById('lahore-minimap')?.innerHTML) this.updateMiniMap('junction', new Set(['junction']));
     this.current = null;
     this.bus.emit('ui:screen', null);
   }
@@ -102,20 +130,14 @@ export class UI {
     this.el.ghostText.textContent = `${ahead ? '+' : ''}${deltaMetres.toFixed(0)} m`;
     this.el.ghost.style.color = ahead ? 'var(--seaglass)' : '#ffd0c6';
   }
-  setForkPrompt(on) { this.el.fork.hidden = !on; }
+  setSurge() {}
 
-  /**
-   * Chase meter. `meter` is remaining cushion (1 = safe), `threat` rises as
-   * the Surge closes and also drives the dark water creeping up the screen,
-   * which is what sells the chase before the wall itself is in frame.
-   */
-  setSurge(state) {
-    if (!state) { this.el.surgeRail.hidden = true; this.el.surgeEdge.style.opacity = '0'; return; }
-    this.el.surgeRail.hidden = false;
-    this.el.surgeFill.style.width = `${Math.round(state.meter * 100)}%`;
-    this.el.surgeGap.textContent = `${Math.round(state.gap)}m`;
-    this.el.surgeRail.classList.toggle('near', state.threat > 0.45);
-    this.el.surgeEdge.style.opacity = String(Math.min(0.72, state.threat * 0.85));
+  setForkPrompt(dist, leftName, rightName, isThreeWay = false) {
+    const el = this.el.fork;
+    if (!el) return;
+    if (dist == null || dist === false || dist > 44 || dist < 0) { el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML = `<span class="fork-sign">↰ ${leftName || 'LEFT'}</span> <span class="fork-mid">${isThreeWay ? '↑ STRAIGHT' : 'TURN ' + dist + 'm'}</span> <span class="fork-sign">${rightName || 'RIGHT'} ↱</span>`;
   }
 
   /**
@@ -169,6 +191,68 @@ export class UI {
     }
   }
 
+
+
+
+  showCityMap(selectedId, discovered, onPick) {
+    let cur = selectedId || 'junction';
+    const draw = () => {
+      const wrap = $('full-map-wrap');
+      if (wrap) {
+        wrap.innerHTML = renderFullLahoreMap(cur, discovered);
+        wrap.querySelectorAll('.map-node').forEach((g) => {
+          g.addEventListener('click', () => {
+            cur = g.getAttribute('data-node');
+            onPick?.(cur, false);
+            draw();
+          });
+        });
+      }
+      const n = LAHORE_NODES[cur] || LAHORE_NODES.junction;
+      if ($('map-progress')) $('map-progress').textContent = `Explored ${discovered?.size || 1} / ${LAHORE_NODE_LIST.length} Lahore Roads & Chowks • Tap any Chowk to start there!`;
+      if ($('map-sel-name')) $('map-sel-name').textContent = n.name;
+      if ($('map-sel-branches')) $('map-sel-branches').textContent = `↰ ${LAHORE_NODES[n.left]?.short || ''}   |   ${LAHORE_NODES[n.right]?.short || ''} ↱`;
+    };
+    const closeBtn = document.querySelector('#screen-map [data-back]');
+    if (closeBtn) closeBtn.onclick = () => this.show('home');
+    const runBtn = $('btn-map-run');
+    if (runBtn) runBtn.onclick = () => { this.show(null); onPick?.(cur, true); };
+    draw();
+    this.show('map');
+  }
+
+  updateMiniMap(nodeId, visited, heading = 0) {
+    const el = document.getElementById('lahore-minimap');
+    if (el) el.innerHTML = renderLahoreMiniMap(nodeId, visited, heading);
+  }
+
+  arcadePop(text, kind = 'good') {
+    const box = document.getElementById('arcade-popups');
+    if (!box) return;
+    const d = document.createElement('div');
+    d.className = `arcade-pop ${kind}`;
+    d.textContent = text;
+    box.appendChild(d);
+    while (box.children.length > 4) box.firstChild.remove();
+    setTimeout(() => d.remove(), 950);
+  }
+
+  setCombo(mult, streak) {
+    const el = document.getElementById('hud-combo');
+    if (!el) return;
+    if (mult > 1) {
+      el.hidden = false;
+      el.textContent = `⚡ ×${mult} (${streak})`;
+    } else {
+      el.hidden = true;
+    }
+  }
+
+  setSpeedLines(on) {
+    const el = document.getElementById('speed-lines');
+    if (el) el.hidden = !on;
+  }
+
   toast(text, kind = 'good') {
     const d = document.createElement('div');
     d.className = `toast ${kind}`;
@@ -187,6 +271,17 @@ export class UI {
   // --------------------------------------------------------------- home ----
   setHome(profile, notices = []) {
     this.el.homeBest.textContent = Math.floor(profile.stats.bestScore).toLocaleString();
+    if (this.el.homeCoins) this.el.homeCoins.textContent = Math.floor(profile.coins || 0).toLocaleString();
+    const revEl = $('home-revives');
+    if (revEl) revEl.textContent = profile.revives ?? 2;
+    const allG = [...(profile.goals?.daily || []), ...(profile.goals?.weekly || [])];
+    const doneG = allG.filter((g) => g.done).length;
+    const mBar = $('home-mission-bar');
+    const mTxt = $('home-mission-text');
+    if (mBar && allG.length) mBar.style.width = `${Math.max(12, Math.round((doneG / allG.length) * 100))}%`;
+    if (mTxt) mTxt.textContent = `${doneG}/${allG.length || 5}`;
+    const dDot = $('daily-dot');
+    if (dDot) dDot.hidden = (profile.dailyReward?.lastDay === dayKey());
     this.el.homeFar.textContent = `${Math.floor(profile.stats.farthest)}m`;
     this.el.homeRuns.textContent = profile.stats.runs;
     this.el.homeNotice.textContent = notices.join(' ');
@@ -238,9 +333,77 @@ export class UI {
     }
   }
 
+  playCutscene(onDone) {
+    let idx = 0;
+    let timer = null;
+    const finish = () => {
+      clearTimeout(timer);
+      this._csOnDone = null;
+      if (this.screens.cutscene) this.screens.cutscene.hidden = true;
+      onDone?.();
+    };
+    const render = () => {
+      const p = STORY_PANELS[idx];
+      if (!p) { finish(); return; }
+      const img = $('cs-img');
+      if (img) img.src = p.img;
+      if ($('cs-badge')) $('cs-badge').textContent = p.badge;
+      if ($('cs-speaker')) $('cs-speaker').textContent = p.speaker;
+      if ($('cs-line')) $('cs-line').textContent = p.line;
+      for (let i = 0; i < 3; i++) {
+        const d = $(`cs-d${i}`);
+        if (d) d.classList.toggle('on', i === idx);
+      }
+      if ($('btn-cs-next')) $('btn-cs-next').textContent = idx === STORY_PANELS.length - 1 ? 'RUN! 🏃' : 'NEXT ▶';
+      clearTimeout(timer);
+      timer = setTimeout(() => { idx++; render(); }, 3200);
+    };
+    const skip = $('btn-cs-skip');
+    const next = $('btn-cs-next');
+    if (skip) skip.onclick = () => { this.bus.emit('sfx', 'ui'); finish(); };
+    if (next) next.onclick = () => { this.bus.emit('sfx', 'ui'); idx++; render(); };
+    this.show('cutscene');
+    render();
+  }
+
+  showOfficerCallout(msg, who = 'RAILWAY OFFICER') {
+    const el = $('officer-callout');
+    if (!el) return;
+    if ($('callout-img') && ART_ASSETS.officerPortrait) $('callout-img').src = ART_ASSETS.officerPortrait;
+    if ($('callout-who')) $('callout-who').textContent = who;
+    if ($('callout-msg')) $('callout-msg').textContent = msg;
+    el.hidden = false;
+    clearTimeout(this._calloutTimer);
+    this._calloutTimer = setTimeout(() => { el.hidden = true; }, 3200);
+  }
+
+  showIntroBanner(text) {
+    const el = $('intro-banner');
+    const tx = $('intro-banner-text');
+    if (!el || !tx) return;
+    const offImg = ART_ASSETS.officerPortrait ? `<img src="${ART_ASSETS.officerPortrait}" alt="Officer" style="width:44px;height:44px;border-radius:12px;border:2px solid #facc15;object-fit:cover;flex:0 0 44px">` : '';
+    tx.innerHTML = `<span style="display:flex;align-items:center;gap:10px">${offImg}<span>${text}</span></span>`;
+    el.hidden = false;
+    clearTimeout(this._introTimer);
+    this._introTimer = setTimeout(() => { el.hidden = true; }, 3400);
+    const skip = $('btn-skip-intro');
+    if (skip && !skip._wired) {
+      skip._wired = true;
+      skip.addEventListener('click', () => { el.hidden = true; });
+    }
+  }
+
+  setRush(pct, active) {
+    const el = this.el.rush;
+    if (!el) return;
+    el.classList.toggle('active', !!active);
+    el.textContent = active ? '🔥 LAHORE RUSH 2X!' : `🔥 RUSH ${Math.floor(pct)}%`;
+  }
+
   // --------------------------------------------------------- cosmetics -----
-  renderCosmetics(profile, onSelect) {
+  renderCosmetics(profile, onSelect, onBuy) {
     const grid = $('cosmetic-grid');
+    if (!grid) return;
     grid.textContent = '';
     for (const c of COSMETICS) {
       const owned = profile.cosmetics.owned.includes(c.id);
@@ -256,23 +419,128 @@ export class UI {
         sw.appendChild(i);
       }
       const b = document.createElement('b');
-      b.textContent = c.name;
-      const s = document.createElement('small');
-      if (owned) s.textContent = c.blurb;
-      else {
-        const p = unlockProgress(c, profile.stats);
-        s.textContent = `${c.unlock.label} — ${Math.floor(p.have).toLocaleString()} / ${p.need.toLocaleString()}`;
+      b.textContent = `${c.name}${sel ? ' ✓' : ''}`;
+      const role = document.createElement('small');
+      role.style.color = '#fde047';
+      const meta = characterMeta(c.id);
+      role.textContent = meta.role || '';
+      const s2 = document.createElement('small');
+      if (owned) {
+        s2.textContent = sel ? 'Equipped — ' + c.blurb : 'Tap to equip — ' + c.blurb;
+      } else {
+        const canBuy = meta.price > 0 && (profile.coins || 0) >= meta.price;
+        s2.textContent = canBuy
+          ? `Tap to unlock for 🪙 ${meta.price.toLocaleString()} coins!`
+          : `🪙 ${meta.price.toLocaleString()} coins (or ${c.unlock.label})`;
       }
-      card.append(b, sw, s);
-      card.setAttribute('aria-label', `${c.name}${owned ? '' : ' (locked)'}`);
-      if (owned) card.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onSelect(c.id); });
+      if (ART_ASSETS.rumiPortrait && (c.id === 'harbor-standard' || c.id === 'storm-courier')) {
+        const av = document.createElement('img');
+        av.src = ART_ASSETS.rumiPortrait;
+        av.alt = c.name;
+        av.style.cssText = 'width:68px;height:68px;border-radius:14px;border:2.5px solid #facc15;object-fit:cover;margin:0 auto 4px;display:block';
+        card.append(av);
+      }
+      card.append(b, role, sw, s2);
+      card.addEventListener('click', () => {
+        this.bus.emit('sfx', 'ui');
+        if (owned) onSelect(c.id);
+        else if (onBuy) onBuy(c.id);
+      });
       grid.appendChild(card);
     }
   }
 
+  // -------------------------------------------------------------- shop -----
+  renderShop(profile, onUpgrade, onBuyRevive) {
+    const coinsEl = $('shop-coins');
+    if (coinsEl) coinsEl.textContent = Math.floor(profile.coins || 0).toLocaleString();
+    const grid = $('shop-grid');
+    if (!grid) return;
+    grid.textContent = '';
+
+    // Revive token pack card
+    const revCard = document.createElement('div');
+    revCard.className = 'shop-card';
+    revCard.innerHTML = `<b>⚡ Revive Token (Owned: ${profile.revives || 0})</b><small>Continue running right where you fell with brief invulnerability.</small>`;
+    const revBtn = document.createElement('button');
+    revBtn.className = 'btn btn-primary';
+    revBtn.type = 'button';
+    revBtn.style.minHeight = '40px';
+    revBtn.style.fontSize = '13px';
+    revBtn.textContent = 'Buy 1 Revive — 🪙 150';
+    revBtn.disabled = (profile.coins || 0) < 150;
+    revBtn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onBuyRevive(); });
+    revCard.appendChild(revBtn);
+    grid.appendChild(revCard);
+
+    // 7 Power-Up Upgrade cards (Lv 1 -> Lv 5)
+    for (const id of POWERUP_IDS) {
+      const def = POWERUPS[id];
+      const lv = profile.upgrades?.[id] || 1;
+      const cost = lv * 200;
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+      const art = id === 'rickshaw' && ART_ASSETS.rickshawPortrait ? `<img src="${ART_ASSETS.rickshawPortrait}" alt="Rickshaw" style="width:52px;height:52px;border-radius:10px;object-fit:cover;float:right;margin-left:8px;border:2px solid #facc15">` : '';
+      card.innerHTML = `${art}<b>${def.glyph} ${def.name} (Lv ${lv}/5)</b><small>${def.blurb}</small>`;
+      const btn = document.createElement('button');
+      btn.className = lv >= 5 ? 'btn btn-quiet' : 'btn btn-primary';
+      btn.type = 'button';
+      btn.style.minHeight = '40px';
+      btn.style.fontSize = '13px';
+      btn.textContent = lv >= 5 ? 'MAX LEVEL ✓' : `Upgrade to Lv ${lv + 1} — 🪙 ${cost}`;
+      btn.disabled = lv >= 5 || (profile.coins || 0) < cost;
+      btn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onUpgrade(id, cost); });
+      card.appendChild(btn);
+      grid.appendChild(card);
+    }
+  }
+
+  // ------------------------------------------------------------- daily -----
+  renderDaily(profile, onClaim) {
+    const REWARDS = [
+      { day: 1, label: '🪙 150 Coins', coins: 150 },
+      { day: 2, label: '🪙 250 Coins', coins: 250 },
+      { day: 3, label: '⚡ +1 Revive', revives: 1 },
+      { day: 4, label: '🪙 400 Coins', coins: 400 },
+      { day: 5, label: '🪙 500 Coins', coins: 500 },
+      { day: 6, label: '⚡ +2 Revives', revives: 2 },
+      { day: 7, label: '🪙 1,000 Coins', coins: 1000 }
+    ];
+    const today = dayKey();
+    const dr = profile.dailyReward || { lastDay: null, streak: 0 };
+    const claimedToday = dr.lastDay === today;
+    const nextDay = claimedToday ? dr.streak : ((dr.streak % 7) + 1);
+
+    const grid = $('daily-grid');
+    if (grid) {
+      grid.textContent = '';
+      for (const r of REWARDS) {
+        const div = document.createElement('div');
+        const isClaimed = r.day <= dr.streak && (claimedToday || r.day < nextDay);
+        const isToday = !claimedToday && r.day === nextDay;
+        div.className = `daily-card${isClaimed ? ' claimed' : ''}${isToday ? ' today' : ''}`;
+        div.innerHTML = `<b>Day ${r.day}${isClaimed ? ' ✓' : ''}</b><small>${r.label}</small>`;
+        grid.appendChild(div);
+      }
+    }
+    const btn = $('btn-daily-claim');
+    const sub = $('daily-sub');
+    if (btn) {
+      btn.disabled = claimedToday;
+      btn.textContent = claimedToday ? 'Already Claimed Today ✓' : `Claim Day ${nextDay} Reward`;
+    }
+    if (sub) {
+      sub.textContent = claimedToday
+        ? `Streak: ${dr.streak} day(s). Come back tomorrow for your next bonus!`
+        : `Day ${nextDay} reward is ready to claim!`;
+    }
+  }
+
   // ------------------------------------------------------------- goals -----
-  renderGoals(goals) {
+  renderGoals(goals, onClaim) {
+    const claimed = new Set(goals.profile.claimedGoals || []);
     const draw = (listEl, items) => {
+      if (!listEl) return;
       listEl.textContent = '';
       if (!items.length) {
         const li = document.createElement('li');
@@ -292,13 +560,30 @@ export class UI {
         val.textContent = g.done ? '✓' : `${Math.floor(g.progress).toLocaleString()}/${g.target.toLocaleString()}`;
         head.append(name, val);
         const small = document.createElement('small');
-        small.textContent = `+${g.reward} score bonus`;
+        small.textContent = `Reward: 🪙 +${g.reward} coins`;
         const bar = document.createElement('div');
         bar.className = 'bar';
         const fill = document.createElement('i');
         fill.style.width = `${Math.min(100, (g.progress / g.target) * 100)}%`;
         bar.appendChild(fill);
         li.append(head, small, bar);
+
+        if (g.done && !claimed.has(g.key) && onClaim) {
+          const btn = document.createElement('button');
+          btn.className = 'btn btn-primary';
+          btn.type = 'button';
+          btn.style.minHeight = '36px';
+          btn.style.fontSize = '12px';
+          btn.style.marginTop = '6px';
+          btn.textContent = `Claim 🪙 +${g.reward} Coins`;
+          btn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onClaim(g); });
+          li.appendChild(btn);
+        } else if (g.done && claimed.has(g.key)) {
+          const tag = document.createElement('small');
+          tag.style.color = '#4ade80';
+          tag.textContent = 'Reward Claimed ✓';
+          li.appendChild(tag);
+        }
         listEl.appendChild(li);
       }
     };

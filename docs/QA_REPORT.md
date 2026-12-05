@@ -465,6 +465,43 @@ one mesh per material at build time, the way `RailKit` already merges the deck
 and the Surge foam. That is the next task, and it should be done before any
 more scenery is added, or each new district will multiply the same problem.
 
+## 4h. Eighth pass: Lahore retheme (integrated from a Gemini-produced tree)
+
+Applied wholesale rather than hand-merged: the incoming tree was a complete,
+working project, so re-deriving 33 files by hand would have risked more than it
+caught. What was checked before taking it:
+
+- **55/55 tests pass** (6 new ones, covering the new DirectionSystem).
+- **Production build succeeds.**
+- **Played through** menu, story card, a full run and the results screen at a
+  phone viewport, plus a soak to 207 m, with **no console errors**.
+- **Model licensing checked**: the sculpted models are CC0 (Quaternius via Poly
+  Pizza; Kenney). ATTRIBUTION.md was corrected — it still claimed the
+  code-built courier was what shipped and that Three.js was the only
+  third-party runtime asset, and neither is true any more.
+
+### Measured regression: bundle size
+
+| | Before | After |
+| --- | --- | --- |
+| Main JS chunk | 0.67 MB | **5.93 MB** |
+| Gzipped | 0.16 MB | **2.40 MB** |
+
+Each sculpted model is stored twice: as a file under `public/` and base64-baked
+into a `Baked*.js` module, so `ModelRegistry` can fall back when there is no
+network. The baked copies are *statically* imported, so they land in the main
+chunk and are downloaded and parsed on every load — including the normal case
+where the file copy loads fine and the baked one is never used.
+
+The fix is to import the baked modules dynamically, so Vite splits them into
+chunks fetched only on fallback. It was **not done here**: there are four
+import sites and one (`LahoreCrowd.js`) consumes the blob synchronously, so the
+change ripples into async flow rather than being a swap. It is a contained
+piece of work, but it is a re-architecture of working code, not a one-liner.
+
+This sits alongside the draw-call finding in 4g; both are load/runtime budget
+problems and are best done together.
+
 ## 5. Known issues and limitations
 
 **Open issues**

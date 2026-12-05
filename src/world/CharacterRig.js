@@ -4,6 +4,7 @@ import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { addOutline } from './Outline.js';
 import { cosmeticById } from '../game/Cosmetics.js';
 import { log } from '../core/Log.js';
+import { BAKED_PLAYER_GLB_B64 } from './BakedPlayerGlb.js';
 
 /**
  * Skinned character rig.
@@ -34,6 +35,7 @@ import { log } from '../core/Log.js';
  * naming all resolve without editing code.
  */
 const PLAYER_URL = './models/characters/player.glb';
+const CDN_PLAYER_URL = 'https://static.poly.pizza/bcd66ec5-5e81-4901-a222-47abc875fe2a.glb';
 const MODEL_URL = './models/RobotExpressive.glb';
 
 /**
@@ -99,17 +101,43 @@ async function modelExists(url) {
 export function loadCharacterModel() {
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
-    if (!(await modelExists(PLAYER_URL))) {
-      log.info(`no custom character at ${PLAYER_URL} — using the built-in courier`);
-      return null;
+    if (BAKED_PLAYER_GLB_B64) {
+      try {
+        const bin = atob(BAKED_PLAYER_GLB_B64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const gltf = await new Promise((resolve, reject) => {
+          new GLTFLoader().parse(bytes.buffer, '', resolve, reject);
+        });
+        if (gltf?.scene) {
+          gltf._source = 'baked-hoodie';
+          gltf._calibrated = false;
+          log.info('character', 'baked CC0 Hoodie Character loaded', { clips: gltf.animations?.length || 0 });
+          return gltf;
+        }
+      } catch (e) {
+        log.warn('character', 'baked GLB parse failed', { err: e?.message });
+      }
     }
-    const custom = await tryLoad(PLAYER_URL, 10000);
-    if (custom) {
-      log.info('using dropped-in character', {
-        clips: custom.animations.map((a) => a.name).join(', ') || '(none)'
+    // 1. Try local repo model first (works in Vite dev & production server)
+    if (await modelExists(PLAYER_URL)) {
+      const local = await tryLoad(PLAYER_URL, 10000);
+      if (local) {
+        log.info('using local rigged GLB character', {
+          clips: local.animations.map((a) => a.name).join(', ') || '(none)'
+        });
+        return local;
+      }
+    }
+    // 2. Fallback to CC0 Quaternius GLB on public CORS CDN (works in standalone single-file Canvas!)
+    const remote = await tryLoad(CDN_PLAYER_URL, 12000);
+    if (remote) {
+      log.info('using CC0 rigged GLB character from CDN', {
+        clips: remote.animations.map((a) => a.name).join(', ') || '(none)'
       });
+      return remote;
     }
-    return custom;
+    return null;
   })();
   return loadPromise;
 }
@@ -270,6 +298,7 @@ export class CharacterRig {
     // Ground the feet: measure the skinned bounds in the idle pose and drop
     // the model so its lowest point sits on y = 0. Done after the mixer exists
     // so the measurement reflects a real pose, not the bind pose.
+    this._normalizeHeight(pursuer ? 1.72 : 1.62);
     this._ground();
 
     this.current = null;
@@ -278,13 +307,13 @@ export class CharacterRig {
     this.lean = 0;
     this._play(this.CLIP.idle, 0);
 
-    if (!ghost) this._attachPack(cosmeticById(cosmeticId));
+    if (!ghost) { this._buildJetpackGear(); }
     this.setCosmetic(cosmeticId);
     if (pursuer) this._makePursuer();
     if (ghost) this._makeGhost();
     // The ghost is deliberately un-outlined: an ink edge would give it a hard
     // silhouette and it must never read as solid.
-    if (!ghost) addOutline(this.model, { ratio: pursuer ? 0.05 : 0.04 });
+    // Crisp skinned shading without blobby silhouette outline
 
     // Skinned meshes have unreliable bounds under animation; culling them by
     // the original box makes limbs pop out of view at the screen edge.
@@ -304,6 +333,127 @@ export class CharacterRig {
   }
 
   /** Sit the character on the ground plane in its current pose. */
+  _normalizeHeight(targetH) {
+    this.mixer.update(0);
+    this.model.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(this.model);
+    const h = box.max.y - box.min.y;
+    if (h > 0.1 && Number.isFinite(h)) {
+      const k = targetH / h;
+      this.model.scale.multiplyScalar(k);
+    }
+  }
+
+  _buildJetpackGear() {
+    const g = new THREE.Group();
+    const tankMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.45 });
+    const capMat = new THREE.MeshStandardMaterial({ color: 0xffd166, roughness: 0.25, metalness: 0.65 });
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xff9f1c });
+    const innerMat = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
+    this._jpFlames = [];
+    for (const sx of [-0.15, 0.15]) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.075, 0.36, 12), tankMat);
+      tank.position.set(sx * 0.85, 1.02, -0.20);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 8), capMat);
+      cap.position.set(sx * 0.85, 1.20, -0.20);
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 0.10, 10), capMat);
+      nozzle.position.set(sx * 0.85, 0.81, -0.20);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.13, 1.05, 10), flameMat);
+      flame.rotation.x = Math.PI;
+      flame.position.set(sx * 0.85, 0.28, -0.20);
+      const core = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.36, 8), innerMat);
+      core.rotation.x = Math.PI;
+      core.position.set(sx * 0.85, 0.58, -0.20);
+      g.add(tank, cap, nozzle, flame, core);
+      this._jpFlames.push(flame, core);
+    }
+    g.visible = false;
+    this.tilt.add(g);
+    this.jetpackGear = g;
+
+    // Smooth translucent glossy Street Shield aura (no wireframe!)
+    const sh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.96, 20, 14),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.45, transparent: true, opacity: 0.20, roughness: 0.15, depthWrite: false })
+    );
+    sh.position.set(0, 0.88, 0);
+    sh.visible = false;
+    this.tilt.add(sh);
+    this.shieldBubble = sh;
+
+    // Sculpted Subway Surfers Hoverboard (tapered deck + gold neon stripe + glowing cyan under-thrusters!)
+    const board = new THREE.Group();
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0284c7, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.4 });
+    const trimMat = new THREE.MeshBasicMaterial({ color: 0xffe04a });
+    const thrusterMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 });
+    const bodyDeck = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.07, 1.24), deckMat);
+    const nose = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.07, 14), deckMat);
+    nose.position.set(0, 0, 0.62);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.07, 14), deckMat);
+    tail.position.set(0, 0, -0.62);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 1.44), trimMat);
+    const glowF = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.06, 12), thrusterMat);
+    glowF.position.set(0, -0.06, 0.40);
+    const glowB = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.06, 12), thrusterMat);
+    glowB.position.set(0, -0.06, -0.40);
+    board.add(bodyDeck, nose, tail, stripe, glowF, glowB);
+    board.position.set(0, -0.04, 0);
+    board.visible = false;
+    this.tilt.add(board);
+    this.rushBoard = board;
+
+    // Real Subway Surfers Handheld Red-and-Silver U-Shaped Coin Magnet held beside Rumi's right hand!
+    const mag = new THREE.Group();
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xb91c1c, emissiveIntensity: 0.4, roughness: 0.3 });
+    const tipMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x94a3b8, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.6 });
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.045, 8, 16, Math.PI), redMat);
+    arc.rotation.x = -Math.PI / 2;
+    const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.15), redMat); leg1.position.set(-0.15, 0, 0.08);
+    const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.15), redMat); leg2.position.set(0.15, 0, 0.08);
+    const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.07), tipMat); t1.position.set(-0.15, 0, 0.18);
+    const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.085, 0.07), tipMat); t2.position.set(0.15, 0, 0.18);
+    const pulse = new THREE.Mesh(
+      new THREE.RingGeometry(0.12, 0.17, 16),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+    );
+    pulse.position.set(0, 0, 0.26);
+    pulse.name = 'magPulse';
+    mag.add(arc, leg1, leg2, t1, t2, pulse);
+    mag.position.set(-0.42, 1.05, 0.28);
+    mag.visible = false;
+    this.tilt.add(mag);
+    // Real 3D Subway Surfers Red & Silver U-Shaped Coin Magnet hovering beside Rumi's shoulder!
+    const magG = new THREE.Group();
+    const mRed = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.5, roughness: 0.25 });
+    const mSil = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, emissive: 0xe2e8f0, emissiveIntensity: 0.4, roughness: 0.2, metalness: 0.7 });
+    const mArch = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.065, 10, 16, Math.PI), mRed);
+    mArch.position.y = 0.05;
+    const mLegL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.12), mRed); mLegL.position.set(-0.19, -0.05, 0);
+    const mLegR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.18, 0.12), mRed); mLegR.position.set(0.19, -0.05, 0);
+    const mTipL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.13), mSil); mTipL.position.set(-0.19, -0.16, 0);
+    const mTipR = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.13), mSil); mTipR.position.set(0.19, -0.16, 0);
+    magG.add(mArch, mLegL, mLegR, mTipL, mTipR);
+    magG.position.set(0.46, 1.38, 0.12);
+    magG.visible = false;
+    this.tilt.add(magG);
+    this.magnetAura = magG;
+
+    // Real 3D Oversized Glowing Neon-Lime & Gold Super Sneakers on Rumi's feet!
+    const shoesG = new THREE.Group();
+    const sLime = new THREE.MeshStandardMaterial({ color: 0x84cc16, emissive: 0x65a30d, emissiveIntensity: 0.55, roughness: 0.3 });
+    const sWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfef08a, emissiveIntensity: 0.35, roughness: 0.3 });
+    for (const sx of [-0.16, 0.16]) {
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.44), sLime);
+      upper.position.set(sx, 0.14, 0.06);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.08, 0.48), sWhite);
+      sole.position.set(sx, 0.04, 0.06);
+      shoesG.add(upper, sole);
+    }
+    shoesG.visible = false;
+    this.tilt.add(shoesG);
+    this.sneakersGear = shoesG;
+  }
+
   _ground() {
     const idle = this.actions[this.CLIP.idle];
     if (idle) { idle.reset().play(); this.mixer.update(0.001); }
@@ -347,6 +497,21 @@ export class CharacterRig {
 
     const pack = new THREE.Group();
     const inv = 1 / (this.model.scale.x || 1);
+    const kiteG = new THREE.Group();
+    const kiteMat = new THREE.MeshStandardMaterial({
+      color: 0xffd23f, emissive: 0xff9f1c, emissiveIntensity: 0.45, roughness: 0.25, side: THREE.DoubleSide
+    });
+    const diamond = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.03), kiteMat);
+    diamond.rotation.z = Math.PI / 4;
+    const t1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.02), new THREE.MeshStandardMaterial({ color: 0xff3b6b, roughness: 0.4 }));
+    t1.position.set(-0.07, -0.32, -0.02); t1.rotation.z = 0.22;
+    const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.32, 0.02), new THREE.MeshStandardMaterial({ color: 0x00d2ff, roughness: 0.4 }));
+    t2.position.set(0.07, -0.30, -0.02); t2.rotation.z = -0.22;
+    kiteG.add(diamond, t1, t2);
+    kiteG.position.set(0, 0.24, -0.14);
+    kiteG.rotation.x = -0.16;
+    pack.add(kiteG);
+    this.shahiKite = kiteG;
     pack.scale.setScalar(inv * 0.9);
     pack.position.set(0, 0.1, -0.52);
 
@@ -410,6 +575,18 @@ export class CharacterRig {
   setCosmetic(id) {
     if (this.ghost || this.pursuer) return;
     const c = cosmeticById(id);
+    this.model.traverse((node) => {
+      if (!node.isMesh || !node.material) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      for (const m of mats) {
+        if (!m || !m.color) continue;
+        if (m.name === 'Purple') { m.color.setHex(c.jacket); m.roughness = 0.52; }
+        else if (m.name === 'LightBlue') { m.color.setHex(c.trousers); m.roughness = 0.72; }
+        else if (m.name === 'White') { m.color.setHex(0xffffff); m.roughness = 0.45; }
+        else if (m.name === 'Skin') { m.color.setHex(0xe5a87a); m.roughness = 0.6; }
+        else if (m.name === 'Hair') { m.color.setHex(0x1b1512); m.roughness = 0.65; }
+      }
+    });
     // Main = body panels, Grey = frame, Black = joints.
     this.mats.Main?.color.setHex(c.jacket);
     this.mats.Grey?.color.setHex(c.trousers);
@@ -453,36 +630,57 @@ export class CharacterRig {
 
     // lane lean on the procedural layer, so it composes with any clip
     this.lean += ((s.lean || 0) - this.lean) * Math.min(1, dt * 12);
-    this.root.rotation.z = -this.lean * 0.26;
-    this.tilt.rotation.y = this.lean * 0.22;
+    this.root.rotation.z = this.lean * (s.jetpack ? 0.36 : 0.22);
+    this.tilt.rotation.y = this.lean * 0.24;
 
     let tiltX = 0;
     let dropY = 0;
 
     switch (mode) {
       case 'run': {
-        // Clip cadence follows real speed so the feet do not skate.
-        this._play(this.CLIP.run, 0.15, { timeScale: THREE.MathUtils.clamp(speed / 14, 0.75, 2.1) });
-        tiltX = 0.06;
+        if (s.rickshaw || s.boost) {
+          // Real Subway Surfers Hoverboard Sideways Surfing Stance: planted sideways on the hovering board, carving smoothly!
+          this._play(this.CLIP.idle, 0.08, { timeScale: 0.45 });
+          this.tilt.rotation.y = 0.58 + this.lean * 0.35;
+          tiltX = 0.14;
+          dropY = 0.24 + Math.sin(performance.now() * 0.009) * 0.05;
+        } else {
+          this._play(this.CLIP.run, 0.10, { timeScale: THREE.MathUtils.clamp(speed / 7.2, 1.85, 3.6) });
+          tiltX = 0.06;
+        }
         break;
       }
       case 'air': {
-        this._play(this.CLIP.jump, 0.08, { once: true, timeScale: 1.25 });
-        tiltX = (s.vy ?? 0) > 0 ? 0.16 : -0.06;
+        if (s.jetpack) {
+          this._play(this.CLIP.idle, 0.10, { timeScale: 0.5 });
+          // Horizontal mid-air hovering Superman pose facing forward down the course!
+          tiltX = 1.18;
+          dropY = 0.35 + Math.sin(performance.now() * 0.008) * 0.12;
+        } else {
+          if (this.CLIP.matched?.jump) {
+            this._play(this.CLIP.jump, 0.06, { once: true, timeScale: 1.25 });
+          } else {
+            this._play(this.CLIP.run, 0.06, { timeScale: 0.48 });
+          }
+          tiltX = (s.vy ?? 0) > 0 ? 0.22 : -0.10;
+        }
         break;
       }
       case 'slide': {
-        // Use a real slide clip when the model has one; otherwise hold a
-        // slowed run and lay the character back procedurally.
-        if (this.CLIP.matched?.slide) this._play(this.CLIP.slide, 0.08, { timeScale: 1 });
-        else this._play(this.CLIP.run, 0.08, { timeScale: 0.35 });
-        const k = Math.min(1, this.stateT * 9);
-        tiltX = -1.15 * k;
-        dropY = -0.62 * k;
+        if (this.CLIP.matched?.slide) {
+          this._play(this.CLIP.slide, 0.06, { once: true, timeScale: 1.65 });
+          tiltX = 0;
+          dropY = 0;
+        } else {
+          this._play(this.CLIP.run, 0.08, { timeScale: 0.35 });
+          const k = Math.min(1, this.stateT * 9);
+          tiltX = -1.15 * k;
+          dropY = -0.62 * k;
+        }
         break;
       }
       case 'stumble': {
-        this._play(this.CLIP.walk, 0.08, { timeScale: 2.2 });
+        this._play(this.actions['CharacterArmature|HitRecieve'] ? 'CharacterArmature|HitRecieve' : this.CLIP.walk, 0.06, { timeScale: 1.6 });
         tiltX = 0.42;
         this.root.rotation.z += Math.sin(this.stateT * 26) * 0.14;
         break;
@@ -492,7 +690,7 @@ export class CharacterRig {
         break;
       }
       case 'glance': {
-        this._play(this.CLIP.run, 0.15, { timeScale: THREE.MathUtils.clamp(speed / 14, 0.75, 2.1) });
+        this._play(this.CLIP.run, 0.10, { timeScale: THREE.MathUtils.clamp(speed / 7.2, 1.85, 3.6) });
         this.tilt.rotation.y = (Math.sign(s.lean || 1) || 1) * 0.45 * Math.min(1, this.stateT * 5);
         break;
       }
@@ -510,6 +708,61 @@ export class CharacterRig {
     this.tilt.rotation.x += (tiltX - this.tilt.rotation.x) * Math.min(1, dt * 14);
     this.tilt.position.y += (dropY - this.tilt.position.y) * Math.min(1, dt * 14);
 
+    if (this.jetpackGear) {
+      this.jetpackGear.visible = !!s.jetpack;
+      if (s.jetpack && this._jpFlames) {
+        const f = 0.85 + Math.sin(performance.now() * 0.045) * 0.25;
+        for (const fl of this._jpFlames) fl.scale.set(1, f, 1);
+      }
+    }
+    if (this.shieldBubble) {
+      this.shieldBubble.visible = !!s.shield;
+      if (s.shield) this.shieldBubble.rotation.y += dt * 1.8;
+    }
+    if (this.rushBoard) {
+      const riding = !!s.rickshaw && !s.jetpack;
+      this.rushBoard.visible = riding;
+      if (riding) {
+        this.rushBoard.position.y = 0.14 + Math.sin(performance.now() * 0.012) * 0.04;
+        this.rushBoard.rotation.z = this.lean * 0.24;
+        if (this._boardFlames) {
+          const bf = 0.8 + Math.sin(performance.now() * 0.05) * 0.28;
+          for (const fl of this._boardFlames) fl.scale.set(1, bf, 1);
+        }
+      }
+    }
+    if (this.boostAura) {
+      this.boostAura.visible = !!s.boost && !s.jetpack;
+      if (this.boostAura.visible && this._boostRings) {
+        const t = performance.now() * 0.016;
+        this._boostRings.forEach((r, i) => {
+          r.rotation.z = t * (i % 2 === 0 ? 1 : -1);
+          r.scale.setScalar(0.92 + Math.sin(t * 1.5 + i) * 0.10);
+        });
+      }
+    }
+    if (this.magnetAura) {
+      this.magnetAura.visible = !!s.magnet;
+      if (s.magnet) {
+        const t = performance.now() * 0.01;
+        this.magnetAura.position.y = 1.04 + Math.sin(t * 0.9) * 0.05;
+        const p = this.magnetAura.getObjectByName('magPulse');
+        if (p) {
+          const k = (t * 0.35) % 1;
+          p.scale.setScalar(0.6 + k * 1.4);
+          p.material.opacity = (1 - k) * 0.85;
+        }
+      }
+    }
+    if (this.sneakersGear) this.sneakersGear.visible = !!s.sneakers;
+    if (this.magnetAura && s.magnet) {
+      this.magnetAura.rotation.y += dt * 3.8;
+      this.magnetAura.position.y = 1.38 + Math.sin(performance.now() * 0.01) * 0.08;
+    }
+    if (this.rushBoard && (s.rickshaw || s.boost) && !s.jetpack) {
+      this.tilt.rotation.y = 0.48 + this.lean * 0.25;
+      this.tilt.position.y = Math.max(this.tilt.position.y, 0.14);
+    }
     this.mixer.update(dt);
 
     if (this.blob) {

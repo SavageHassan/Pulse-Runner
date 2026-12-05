@@ -209,3 +209,489 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;animation-iteration-count:1 !important}}
 @media (min-aspect-ratio:1/1){ .brand{margin-top:2vh} .screen-body{width:min(620px,92%)} }
+
+
+/* =========================================================================
+   SUBWAY SURFERS-STYLE OPEN 3D ARCADE HOME MENU & GLOSSY BUTTONS
+   ========================================================================= */
+.screen-home{
+  background:
+    linear-gradient(180deg, rgba(28,55,90,.38) 0%, rgba(28,55,90,0) 24%, rgba(28,55,90,0) 72%, rgba(16,24,44,.75) 100%) !important;
+  display:flex !important;
+  flex-direction:column !important;
+  align-items:stretch !important;
+  justify-content:space-between !important;
+  padding:0 !important;
+}
+
+/* 1. Sleek Slate-Blue Top Currency & Settings Header Bar */
+.ss-header{
+  width:100%;
+  background:linear-gradient(180deg, rgba(42,76,115,.94), rgba(26,52,84,.90));
+  border-bottom:3px solid rgba(15,28,52,.75);
+  box-shadow:0 4px 12px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.28);
+  padding:calc(8px + var(--safe-t)) calc(12px + var(--safe-r)) 8px calc(12px + var(--safe-l));
+  z-index:20;
+}
+.ss-header-inner{
+  max-width:660px;margin:0 auto;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.ss-currencies{display:flex;align-items:center;gap:10px}
+.ss-curr-pill{
+  appearance:none;cursor:pointer;
+  display:flex;align-items:center;gap:7px;
+  padding:4px 5px 4px 8px;border-radius:12px;
+  background:rgba(16,33,56,.82);
+  border:2px solid rgba(130,185,235,.45);
+  color:#fff;font:900 16px/1 var(--font);
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.45), 0 2px 0 rgba(255,255,255,.12);
+}
+.ss-svg-ico{width:22px;height:22px;display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
+.ss-curr-pill b{font-variant-numeric:tabular-nums;min-width:26px;text-align:center;text-shadow:0 2px 0 rgba(0,0,0,.5)}
+.ss-plus{
+  width:24px;height:24px;border-radius:8px;
+  background:linear-gradient(180deg,#6ee748,#22a82e);
+  border:2px solid #14532d;color:#fff;font-size:17px;font-weight:900;
+  display:grid;place-items:center;line-height:1;
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.55);
+}
+.ss-gear-btn{
+  appearance:none;cursor:pointer;
+  width:44px;height:44px;border-radius:12px;
+  background:linear-gradient(180deg,#7dd3fc,#2589d8);
+  border:2.5px solid #16365c;
+  display:grid;place-items:center;
+  box-shadow:0 3px 0 #16365c, inset 0 2px 0 rgba(255,255,255,.65);
+}
+.ss-gear-btn:active{transform:translateY(2px);box-shadow:0 1px 0 #16365c}
+
+/* 2. Open Stage UI */
+.ss-stage-ui{
+  flex:1;width:min(660px,100%);margin:0 auto;
+  padding:10px 14px 6px;
+  display:flex;flex-direction:column;justify-content:space-between;
+  position:relative;pointer-events:none;
+}
+.ss-stage-ui button, .ss-stage-ui .ss-trophy-badge { pointer-events:auto; }
+
+.ss-side-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;z-index:10}
+.ss-side-col{display:flex;flex-direction:column;gap:8px}
+.ss-side-right{align-items:flex-end}
+
+/* Sky-Blue Mission Pill (Exact Nano Banana Style) */
+.ss-mission-pill{
+  appearance:none;cursor:pointer;
+  display:flex;align-items:center;gap:7px;
+  padding:5px 10px 5px 6px;border-radius:14px;
+  background:linear-gradient(180deg,#60b8f8,#2a78c8);
+  border:2.5px solid #16365c;
+  box-shadow:0 4px 0 #16365c, inset 0 2px 0 rgba(255,255,255,.55);
+}
+.ss-m-dial{
+  width:30px;height:30px;border-radius:50%;
+  background:#fbbf24;border:2px solid #16365c;
+  display:grid;place-items:center;
+}
+.ss-m-info{display:flex;flex-direction:column;align-items:center;gap:3px}
+.ss-m-title{font:900 10px/1 var(--font);letter-spacing:.08em;color:#fff;text-shadow:0 1.5px 0 #16365c}
+.ss-m-track{
+  width:78px;height:14px;border-radius:999px;background:#16365c;
+  position:relative;overflow:hidden;border:1.5px solid rgba(255,255,255,.45);
+}
+.ss-m-track i{display:block;height:100%;background:linear-gradient(90deg,#4ade80,#84cc16)}
+.ss-m-track span{position:absolute;inset:0;display:grid;place-items:center;font:900 9.5px/1 var(--font);color:#fff;text-shadow:0 1px 1px #000}
+
+/* Golden Best-Score Trophy Badge */
+.ss-trophy-badge{
+  display:flex;flex-direction:column;align-items:center;gap:1px;
+  filter:drop-shadow(0 4px 6px rgba(0,0,0,.45));
+  padding-left:6px;
+}
+.ss-trophy-badge small{
+  font:900 9px/1 var(--font);letter-spacing:.06em;color:#fef08a;
+  -webkit-text-stroke:2px #192345;paint-order:stroke fill;
+}
+.ss-trophy-badge b{
+  font:900 16px/1.05 var(--font);color:#fff;
+  -webkit-text-stroke:2.5px #192345;paint-order:stroke fill;
+}
+
+/* Glowing Sunlit Daily Gift Box + Story Pill */
+.ss-gift-glow-btn{
+  appearance:none;cursor:pointer;position:relative;
+  background:radial-gradient(circle, rgba(254,240,138,.78) 0%, rgba(254,240,138,.25) 50%, rgba(254,240,138,0) 74%);
+  border:none;padding:10px;border-radius:50%;
+  transition:transform .1s ease;
+}
+.ss-gift-glow-btn:active{transform:scale(.94)}
+.ss-notif-dot{
+  position:absolute;top:4px;right:4px;
+  width:24px;height:24px;border-radius:50%;
+  background:linear-gradient(180deg,#ff4d4d,#dc2626);
+  border:2.5px solid #fff;color:#fff;
+  font:900 14px/1 var(--font);display:grid;place-items:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.45);
+  animation:ssBounce .9s ease-in-out infinite alternate;
+}
+@keyframes ssBounce{from{transform:scale(1)}to{transform:scale(1.16)}}
+.ss-story-pill{
+  appearance:none;cursor:pointer;
+  padding:5px 10px;border-radius:10px;
+  background:rgba(22,42,76,.82);border:2px solid #7dd3fc;color:#fff;
+  font:900 10px/1 var(--font);letter-spacing:.08em;
+  box-shadow:0 3px 0 #16365c;
+}
+
+/* 3. Real Nano Banana 3D Graffiti Logo */
+.ss-graffiti-wrap{
+  display:flex;justify-content:center;align-items:center;
+  margin-top:-92px;pointer-events:none;z-index:6;
+}
+.ss-nb-logo{
+  width:min(315px, 72vw);height:auto;
+  filter:drop-shadow(0 8px 14px rgba(10,18,36,.5));
+  animation:logoFloat 2.8s ease-in-out infinite alternate;
+}
+@keyframes logoFloat{from{transform:translateY(0)}to{transform:translateY(-4px)}}
+
+.ss-tap-zone{
+  appearance:none;background:transparent;border:none;cursor:pointer;
+  flex:1;min-height:90px;width:100%;
+}
+
+/* 4. Exact Nano Banana Slanted Golden-Yellow 3D PLAY Button */
+.ss-cta-wrap{display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:4px}
+.ss-play-hero{
+  appearance:none;cursor:pointer;
+  width:min(256px, 68vw);height:68px;border-radius:16px;
+  background:linear-gradient(180deg,#fff176 0%,#ffca28 45%,#f59e0b 100%);
+  border:4px solid #16223d;
+  box-shadow:0 7px 0 #16223d, 0 12px 24px rgba(0,0,0,.45), inset 0 4px 0 rgba(255,255,255,.75), inset 0 -5px 0 rgba(180,83,9,.45);
+  transform:skewX(-10deg);
+  display:grid;place-items:center;
+  animation:ssPulse 1.25s ease-in-out infinite alternate;
+}
+.ss-play-hero:active{transform:skewX(-10deg) translateY(4px);box-shadow:0 3px 0 #16223d}
+.ss-play-hero-txt{
+  transform:skewX(10deg);
+  font:900 36px/1 'Arial Black',Impact,var(--font);letter-spacing:.05em;
+  color:#fffef5;
+  -webkit-text-stroke:3px #5c2808;paint-order:stroke fill;
+  text-shadow:0 4px 0 #5c2808;
+}
+@keyframes ssPulse{from{transform:skewX(-10deg) scale(1)}to{transform:skewX(-10deg) scale(1.035)}}
+
+.ss-notice{
+  margin:0;font-size:10.5px;font-weight:700;color:rgba(255,255,255,.88);
+  text-shadow:0 1px 4px #000;text-align:center;min-height:12px;
+}
+
+/* 5. Bottom 4 Illustrated Nano Banana Comic Tiles */
+.ss-bottom-nav{
+  width:100%;
+  background:linear-gradient(180deg, rgba(16,24,44,0) 0%, rgba(12,18,36,.88) 40%, rgba(10,15,30,.98) 100%);
+  padding:6px calc(10px + var(--safe-r)) calc(12px + var(--safe-b)) calc(10px + var(--safe-l));
+  z-index:20;
+}
+.ss-bottom-nav-inner{
+  max-width:520px;margin:0 auto;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:10px;
+}
+.ss-nb-tile{
+  appearance:none;cursor:pointer;position:relative;
+  height:76px;border-radius:16px;padding:0;
+  background:#192345;border:3.5px solid #fff;
+  box-shadow:0 5px 0 #141b33, 0 8px 16px rgba(0,0,0,.45);
+  overflow:visible;
+  transition:transform .08s ease;
+}
+.ss-nb-tile:active{transform:translateY(3px);box-shadow:0 2px 0 #141b33}
+.ss-nb-tile-img{
+  width:100%;height:100%;object-fit:cover;border-radius:12px;display:block;
+}
+.ss-nb-tile-lbl{
+  position:absolute;bottom:3px;left:50%;transform:translateX(-50%);
+  white-space:nowrap;
+  font:900 12px/1 'Arial Black',Impact,var(--font);letter-spacing:.04em;
+  color:#fff;
+  -webkit-text-stroke:3.5px #141b33;paint-order:stroke fill;
+  text-shadow:0 2px 0 #141b33;
+}
+
+/* Modal Primary Button */
+.screen-dim .btn-primary{
+  background:linear-gradient(180deg, #ffe14d, #f59e0b);
+  color:#141b33;border:3px solid #fff;font-weight:900;
+  box-shadow:0 5px 0 #141b33;
+}
+
+/* =========================================================================
+   CLEAN MOBILE GAMEPLAY HUD (NO UNWANTED BARS OR MURKY VIGNETTES)
+   ========================================================================= */
+.surge-rail, .surge-edge { display: none !important; }
+.chip-rush {
+  color: #fde047;
+  border-color: rgba(250,204,21,.55);
+  font-weight: 800;
+}
+.chip-rush.active {
+  background: linear-gradient(90deg, #e11d48, #f59e0b);
+  color: #fff;
+  border-color: #fff;
+  box-shadow: 0 0 14px rgba(245,158,11,.7);
+}
+.shop-card, .daily-card {
+  background: rgba(255,255,255,.07);
+  border: 2px solid rgba(255,255,255,.16);
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.shop-card b, .daily-card b { font-size: 15px; color: #fff; }
+.shop-card small, .daily-card small { font-size: 11.5px; color: var(--ink-dim); line-height: 1.4; }
+.daily-card.claimed { border-color: #22c55e; background: rgba(34,197,94,.16); }
+.daily-card.today { border-color: #facc15; background: rgba(250,204,21,.18); }
+
+.intro-banner {
+  position: absolute; left: 50%; bottom: calc(22px + var(--safe-b)); transform: translateX(-50%);
+  width: min(520px, 92%); padding: 12px 16px; border-radius: 18px;
+  background: linear-gradient(90deg, rgba(15,23,42,.92), rgba(30,41,59,.92));
+  border: 2.5px solid #facc15; box-shadow: 0 8px 24px rgba(0,0,0,.55);
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  color: #fff; font-size: 13px; font-weight: 700; pointer-events: auto; z-index: 20;
+}
+.intro-banner button {
+  appearance: none; flex: 0 0 auto; padding: 6px 12px; border-radius: 10px;
+  background: #facc15; color: #1e1b4b; border: none; font-weight: 900; font-size: 11px; cursor: pointer;
+}
+.pu {
+  padding: 7px 13px !important; border-width: 2.5px !important;
+  background: rgba(15,23,42,.86) !important;
+  box-shadow: 0 4px 12px rgba(0,0,0,.45);
+}
+
+.ss-nav-tile::before, .ss-float-tile::before {
+  content:""; position:absolute; top:3px; left:6px; right:6px; height:38%;
+  border-radius:10px 10px 40% 40%;
+  background:linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,0));
+  pointer-events:none;
+}
+
+
+/* =========================================================================
+   INTERACTIVE 3-PANEL COMIC STORY CUTSCENE & LIVE OFFICER CALLOUTS
+   ========================================================================= */
+.screen-cutscene {
+  background: radial-gradient(circle at 50% 35%, #1e3a5f, #0b132b 80%) !important;
+  padding: 16px;
+}
+.cs-card {
+  width: min(640px, 100%);
+  background: #141c36;
+  border: 4px solid #fff;
+  border-radius: 22px;
+  box-shadow: 0 12px 0 #090d1a, 0 20px 44px rgba(0,0,0,.65);
+  overflow: hidden;
+  display: flex; flex-direction: column;
+}
+.cs-top {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 14px;
+  background: linear-gradient(90deg, #1d4ed8, #0284c7);
+  border-bottom: 3px solid #090d1a;
+}
+.cs-badge {
+  font: 900 12px/1 var(--font); letter-spacing: .12em; color: #fef08a;
+  text-shadow: 0 2px 0 #090d1a;
+}
+.cs-skip {
+  appearance: none; cursor: pointer;
+  padding: 6px 12px; border-radius: 10px;
+  background: rgba(10,16,32,.65); border: 2px solid #fff;
+  color: #fff; font: 900 11px/1 var(--font);
+}
+.cs-frame { position: relative; background: #090d1a; aspect-ratio: 16/9; overflow: hidden; }
+.cs-img { width: 100%; height: 100%; object-fit: cover; display: block; animation: csZoom 3.2s ease-out forwards; }
+@keyframes csZoom { from { transform: scale(1.0); } to { transform: scale(1.06); } }
+.cs-bubble {
+  position: absolute; left: 12px; right: 12px; bottom: 12px;
+  background: rgba(255,253,245,.96); color: #141c36;
+  border: 3.5px solid #141c36; border-radius: 16px;
+  padding: 10px 14px;
+  box-shadow: 0 5px 0 #141c36;
+}
+.cs-bubble b {
+  display: inline-block; margin-bottom: 3px; padding: 2px 8px; border-radius: 6px;
+  background: #f59e0b; color: #141c36; font: 900 11px/1 var(--font); letter-spacing: .08em;
+}
+.cs-bubble p { margin: 0; font: 800 14px/1.35 var(--font); color: #141c36; }
+.cs-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 14px; background: #10172d;
+}
+.cs-dots { display: flex; gap: 8px; }
+.cs-dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,.25); display: block; }
+.cs-dots i.on { background: #facc15; transform: scale(1.25); }
+.cs-next {
+  appearance: none; cursor: pointer;
+  padding: 10px 22px; border-radius: 14px;
+  background: linear-gradient(180deg, #ffe14d, #f59e0b);
+  border: 3px solid #fff; color: #141c36;
+  font: 900 15px/1 var(--font); box-shadow: 0 4px 0 #090d1a;
+}
+
+/* Live In-Game Officer Comic Speech Callout */
+.officer-callout {
+  position: absolute; left: 14px; top: calc(108px + var(--safe-t));
+  max-width: min(320px, 84vw);
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px; border-radius: 16px;
+  background: rgba(255,252,240,.95); color: #141c36;
+  border: 3px solid #141c36; box-shadow: 0 5px 0 #141c36;
+  animation: calloutPop .25s ease-out;
+  z-index: 15;
+}
+@keyframes calloutPop { from { opacity: 0; transform: translateX(-18px) scale(.92); } to { opacity: 1; transform: none; } }
+.officer-callout img { width: 42px; height: 42px; border-radius: 10px; border: 2px solid #141c36; object-fit: cover; flex: 0 0 42px; }
+.officer-callout b { display: block; font: 900 10px/1 var(--font); letter-spacing: .08em; color: #b91c1c; margin-bottom: 2px; }
+.officer-callout span { display: block; font: 800 12.5px/1.25 var(--font); color: #141c36; }
+
+/* Upgraded Bold Arcade Gameplay HUD */
+.hud-value {
+  -webkit-text-stroke: 2px #141c36; paint-order: stroke fill;
+  text-shadow: 0 3px 0 #141c36 !important;
+  color: #fff !important;
+}
+.hud .chip {
+  background: rgba(20, 30, 58, .82) !important;
+  border: 2px solid rgba(255,255,255,.45) !important;
+  font-weight: 800 !important;
+  color: #fff !important;
+}
+
+.arcade-popups {
+  position: fixed;
+  top: 23%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 25;
+}
+.arcade-pop {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #ffe04a;
+  -webkit-text-stroke: 2px #10203a;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 #10203a, 0 8px 18px rgba(0,0,0,0.45);
+  animation: arcadePopRise 0.92s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.arcade-pop.combo { color: #54ff9d; font-size: 1.85rem; }
+.arcade-pop.warn { color: #ff6b6b; font-size: 1.7rem; }
+@keyframes arcadePopRise {
+  0% { opacity: 0; transform: scale(0.55) translateY(14px); }
+  18% { opacity: 1; transform: scale(1.14) translateY(0); }
+  35% { transform: scale(1.0) translateY(-6px); }
+  100% { opacity: 0; transform: scale(0.95) translateY(-48px); }
+}
+.combo-pill {
+  background: linear-gradient(180deg, #ffe34f, #ff8f1f);
+  color: #10203a;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 0.82rem;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 2px solid #fff;
+  box-shadow: 0 3px 0 #10203a;
+}
+.speed-lines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.14) 0deg 2deg,
+    transparent 2deg 12deg
+  );
+  -webkit-mask-image: radial-gradient(circle at center, transparent 42%, black 88%);
+  mask-image: radial-gradient(circle at center, transparent 42%, black 88%);
+  animation: speedPulse 0.16s linear infinite alternate;
+}
+@keyframes speedPulse {
+  from { opacity: 0.55; transform: scale(1.0); }
+  to { opacity: 0.95; transform: scale(1.04); }
+}
+
+.lahore-minimap {
+  position: fixed;
+  top: 76px;
+  right: 12px;
+  width: 96px;
+  height: 94px;
+  pointer-events: none;
+  z-index: 16;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45));
+}
+.fork-prompt {
+  position: fixed;
+  top: 18%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(11, 19, 32, 0.88);
+  border: 2.5px solid #ffe04a;
+  border-radius: 14px;
+  padding: 6px 12px;
+  font-family: var(--font-display);
+  font-size: 0.86rem;
+  font-weight: 900;
+  color: #fff;
+  box-shadow: 0 4px 0 #10203a;
+  z-index: 22;
+  pointer-events: none;
+}
+.fork-sign { color: #54ff9d; letter-spacing: 0.03em; }
+.fork-mid { color: #ffe04a; font-size: 0.72rem; opacity: 0.9; }
+
+.map-pill {
+  background: linear-gradient(180deg, #16a34a, #0f6b3a) !important;
+  color: #fff !important;
+  border: 2px solid #ffe04a !important;
+  margin-top: 6px;
+}
+.map-panel { max-width: 440px; width: 92vw; }
+.map-progress { margin: 4px 0 10px; font-size: 0.8rem; color: #cbd5e1; text-align: center; }
+.full-map-wrap { width: 100%; aspect-ratio: 1 / 1; max-height: 52vh; margin: 0 auto 10px; }
+.full-map-svg { width: 100%; height: 100%; display: block; }
+.map-selected-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: rgba(15, 23, 42, 0.9); border: 2px solid rgba(255,224,74,0.6);
+  border-radius: 14px; padding: 10px 12px;
+}
+.map-sel-name { font-family: var(--font-display); font-size: 1rem; font-weight: 900; color: #ffe04a; }
+.map-sel-branches { font-size: 0.78rem; color: #54ff9d; font-weight: 700; margin-top: 2px; }
+
+#fork-prompt.fork-prompt, #fork-prompt {
+  top: 104px !important;
+  bottom: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  width: auto !important;
+  max-width: 92vw !important;
+  white-space: nowrap !important;
+  padding: 6px 14px !important;
+  border-radius: 999px !important;
+}

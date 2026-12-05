@@ -39,6 +39,11 @@ export function defaultProfile() {
     },
     cosmetics: { owned: ['harbor-standard'], selected: 'harbor-standard' },
     goals: { dailyKey: null, weeklyKey: null, daily: [], weekly: [] },
+    coins: 250,
+    revives: 2,
+    upgrades: { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1 },
+    dailyReward: { lastDay: null, streak: 0 },
+    claimedGoals: [],
     tutorialDone: false,
     storySeen: false
   };
@@ -100,6 +105,20 @@ export function sanitizeProfile(raw) {
     p.goals.weeklyKey = typeof raw.goals.weeklyKey === 'string' ? raw.goals.weeklyKey : null;
     p.goals.daily = Array.isArray(raw.goals.daily) ? raw.goals.daily.slice(0, 8) : [];
     p.goals.weekly = Array.isArray(raw.goals.weekly) ? raw.goals.weekly.slice(0, 8) : [];
+  }
+  p.coins = Math.max(0, num(raw.coins, 250));
+  p.revives = Math.max(0, Math.min(99, num(raw.revives, 2)));
+  if (raw.upgrades && typeof raw.upgrades === 'object') {
+    for (const k of Object.keys(base.upgrades)) {
+      p.upgrades[k] = Math.max(1, Math.min(5, Math.floor(num(raw.upgrades[k], 1))));
+    }
+  }
+  if (raw.dailyReward && typeof raw.dailyReward === 'object') {
+    p.dailyReward.lastDay = typeof raw.dailyReward.lastDay === 'string' ? raw.dailyReward.lastDay : null;
+    p.dailyReward.streak = Math.max(0, Math.min(7, Math.floor(num(raw.dailyReward.streak, 0))));
+  }
+  if (Array.isArray(raw.claimedGoals)) {
+    p.claimedGoals = [...new Set(raw.claimedGoals.filter((x) => typeof x === 'string'))].slice(-40);
   }
   p.tutorialDone = !!raw.tutorialDone;
   p.storySeen = !!raw.storySeen;

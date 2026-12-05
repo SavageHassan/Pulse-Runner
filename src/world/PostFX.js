@@ -22,12 +22,12 @@ import { log } from '../core/Log.js';
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignette: { value: 0.26 },
-    uContrast: { value: 1.05 },
-    uSaturation: { value: 1.45 },
-    uLift: { value: new THREE.Color(0x0d0a07) },
-    uWarm: { value: new THREE.Color(0xffeeda) },
-    uCool: { value: new THREE.Color(0xd2dde4) },
+    uVignette: { value: 0.08 },
+    uContrast: { value: 1.03 },
+    uSaturation: { value: 1.10 },
+    uLift: { value: new THREE.Color(0x161e30) },
+    uWarm: { value: new THREE.Color(0xfff4de) },
+    uCool: { value: new THREE.Color(0xcce8ff) },
     uFringe: { value: 0.0016 },
     uFlash: { value: 0.0 },
     uFlashColor: { value: new THREE.Color(0xff6a3d) },

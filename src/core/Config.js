@@ -10,8 +10,8 @@ export const ROWS_PER_SEGMENT = SEGMENT_LENGTH / ROW_SPACING; // 8
 export const CONFIG = {
   run: {
     startSpeed: 13.5,
-    maxSpeed: 31,
-    accelPerSecond: 0.17,     // gentle ramp; difficulty comes from patterns too
+    maxSpeed: 34,
+    accelPerSecond: 0.26,     // gentle ramp; difficulty comes from patterns too
     speedPerDistance: 0.0045, // extra ramp tied to distance so pace is consistent
     scorePerMetre: 1,
     capsuleScore: 25,
@@ -19,7 +19,7 @@ export const CONFIG = {
     riskRouteBonus: 1.35
   },
   move: {
-    laneChangeTime: 0.17,     // seconds to settle into the next lane
+    laneChangeTime: 0.115,     // seconds to settle into the next lane
     jumpVelocity: 9.6,
     gravity: -27,
     jumpCutGravity: -46,      // short-hop when the swipe is released early (desktop)
@@ -48,7 +48,7 @@ export const CONFIG = {
   track: {
     aheadSegments: 4,         // segments kept alive in front of the player
     behindSegments: 1,
-    forkEverySegments: 5,
+    forkEverySegments: 2,
     riskRouteSegments: 3,
     difficultyBands: [
       // distance (m) at which each band becomes eligible
@@ -90,11 +90,14 @@ export const CONFIG = {
   },
 
   powerups: {
-    spawnEverySegments: 3,   // a chance window opens this often
-    spawnChance: 0.72,
+    spawnEverySegments: 1,   // a chance window opens this often
+    spawnChance: 1.0,
     magnetSeconds: 8,
-    magnetRadius: 7.5,
+    magnetRadius: 11.5,
     boostSeconds: 4.5,
+    jetpackSeconds: 7.0,
+    sneakersSeconds: 9.0,
+    rickshawSeconds: 6.5,
     boostSpeedBonus: 9,
     // The Dash is banked rather than fired on pickup: holding it and choosing
     // the moment (a dense stretch, or the Surge on your heels) is a decision,
@@ -111,14 +114,14 @@ export const CONFIG = {
     laneLift: 0.0
   },
   camera: {
-    fovPortrait: 68,
-    fovLandscape: 52,
+    fovPortrait: 62,
+    fovLandscape: 56,
     // Pulled back from 7.4: with a real character model in frame the old
     // distance made the courier loom over the lanes and squeezed the read on
     // upcoming obstacles.
-    offset: { x: 0, y: 3.8, z: 9.0 },
-    lookAhead: 10.5,
-    lagLane: 9.5,             // how fast camera follows lane changes
+    offset: { x: 0, y: 3.45, z: 6.5 },
+    lookAhead: 13.5,
+    lagLane: 12.5,             // how fast camera follows lane changes
     shake: 0.5,
     fovKick: 7,          // degrees added across the speed range
     fovBoostKick: 5      // extra while dashing
@@ -149,11 +152,11 @@ export const CONFIG = {
 
 /** Beats of the Harborline district, in route order. Distances in metres. */
 export const BEATS = [
-  { id: 'market',  name: 'Market Approach', from: 0,    bandCap: 1 },
-  { id: 'flooded', name: 'Flooded Market',  from: 240,  bandCap: 2 },
-  { id: 'viaduct', name: 'Tram Viaduct',    from: 620,  bandCap: 3 },
-  { id: 'seawall', name: 'Seawall Climb',   from: 1050, bandCap: 4 },
-  { id: 'surge',   name: 'Storm Surge',     from: 1500, bandCap: 4 }
+  { id: 'market',  name: 'Lahore Railway Yard',   from: 0,    bandCap: 1 },
+  { id: 'flooded', name: 'Old Lahore & Anarkali', from: 220,  bandCap: 2 },
+  { id: 'viaduct', name: 'Canal & Mall Road',     from: 480,  bandCap: 3 },
+  { id: 'seawall', name: 'Orange Line Metro',     from: 760,  bandCap: 4 },
+  { id: 'surge',   name: 'Food Street Night',     from: 1060, bandCap: 4 }
 ];
 
 export function beatForDistance(m) {

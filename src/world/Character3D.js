@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { addOutline } from './Outline.js';
-import { cosmeticById } from '../game/Cosmetics.js';
+import { cosmeticById, characterMeta } from '../game/Cosmetics.js';
 
 /**
  * The courier: an original stylized human, modelled in code.
@@ -78,9 +78,11 @@ export class Character3D {
    * @param {string} cosmeticId which outfit palette to wear
    * @param {{ghost?:boolean}} opts
    */
-  constructor(materials, cosmeticId = 'harbor-standard', { ghost = false } = {}) {
+  constructor(materials, cosmeticId = 'harbor-standard', { ghost = false, role = 'runner' } = {}) {
     this.M = materials;
     this.ghost = ghost;
+    this.role = role;
+    this.modelStyle = characterMeta(cosmeticId).modelStyle || 'rumi';
     this.isRig = true;
     this.root = new THREE.Group();
     this.phase = 0;
@@ -90,7 +92,10 @@ export class Character3D {
     this.blinkT = 2 + Math.random() * 3;
     this.blink = 0;
 
-    this._materials(cosmeticById(cosmeticId));
+    const pal = role === 'warden'
+      ? { jacket: 0x6d3b1e, accent: 0xf59e0b, trousers: 0xf4efe6, shoes: 0x3b2314, pack: 0x4a2511, capsule: 0xfbbf24 }
+      : cosmeticById(cosmeticId);
+    this._materials(pal);
     this._build();
     if (ghost) this._makeGhost();
     // The ghost stays un-outlined: an ink edge would give it a hard silhouette
@@ -195,6 +200,7 @@ export class Character3D {
     this._buildHead();
     this._buildArms();
     this._buildLegs();
+    this._buildLahoreDetails();
 
     if (!this.ghost) {
       this.blob = new THREE.Mesh(
@@ -214,6 +220,145 @@ export class Character3D {
    * silhouette do the heavy lifting; the face matters on the menu and the
    * results screen, where the camera comes round.
    */
+  _buildLahoreDetails() {
+    const M = this.mats;
+
+    // Iconic Golden Basant Kite (Shahi Gudda) tucked on Rumi's back!
+    if (this.role === 'runner' && !this.ghost) {
+      const kiteG = new THREE.Group();
+      const kiteMat = new THREE.MeshStandardMaterial({
+        color: 0xffd23f, emissive: 0xff9f1c, emissiveIntensity: 0.45, roughness: 0.25, side: THREE.DoubleSide
+      });
+      const diamond = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.03), kiteMat);
+      diamond.rotation.z = Math.PI / 4;
+      const tail1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.02), new THREE.MeshStandardMaterial({ color: 0xff3b6b, roughness: 0.4 }));
+      tail1.position.set(-0.07, -0.34, -0.02); tail1.rotation.z = 0.22;
+      const tail2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.02), new THREE.MeshStandardMaterial({ color: 0x00d2ff, roughness: 0.4 }));
+      tail2.position.set(0.07, -0.32, -0.02); tail2.rotation.z = -0.22;
+      kiteG.add(diamond, tail1, tail2);
+      kiteG.position.set(0.0, 0.46, -0.22);
+      kiteG.rotation.x = -0.18;
+      this.torso.add(kiteG);
+      this.shahiKite = kiteG;
+    }
+
+    if (this.role === 'warden') {
+      // Lahore Traffic Warden peaked cap with gold badge + dark mustache + traffic baton!
+      this.head.add(meshOf([
+        at(rbox(0.30, 0.08, 0.30, 0.03), 0, 0.145, 0),
+        at(rbox(0.24, 0.03, 0.14, 0.01), 0, 0.115, 0.14)
+      ], M.trousers));
+      this.head.add(meshOf([
+        at(rbox(0.08, 0.05, 0.03, 0.01), 0, 0.145, 0.155)
+      ], M.accent, { cast: false }));
+      // Thick expressive mustache
+      this.head.add(meshOf([
+        at(rbox(0.11, 0.025, 0.03, 0.01), 0, -0.048, 0.128)
+      ], M.hair, { cast: false }));
+      // Yellow-and-black baton in right hand
+      if (this.armR && this.armR.fore) {
+        const baton = meshOf([
+          at(capsule(0.026, 0.38), 0, -0.30, 0.14, Math.PI / 3)
+        ], M.accent);
+        this.armR.fore.add(baton);
+      }
+      this.root.scale.set(1.12, 1.08, 1.12);
+    } else if (!this.ghost) {
+      this.charProps = new THREE.Group();
+      this.head.add(this.charProps);
+      this._buildCharacterStyle(this.modelStyle);
+
+      // Animated trailing scarf / dupatta anchored to shoulders
+      this.scarf = new THREE.Group();
+      this.scarf.position.set(0.06, 0.13, -0.15);
+      this.scarf.add(meshOf([
+        at(rbox(0.16, 0.035, 0.48, 0.015), 0, -0.04, -0.22, -0.18),
+        at(rbox(0.13, 0.028, 0.36, 0.012), 0.03, -0.12, -0.52, -0.28)
+      ], M.accent, { cast: false }));
+      this.chest.add(this.scarf);
+
+      // ---- Active Power-Up 3D Gear attached directly to the runner ----
+      // 1) Jetpack twin thrusters + glowing flames
+      this.jetpackGear = new THREE.Group();
+      const jpMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, metalness: 0.55, roughness: 0.3 });
+      const jpGold = new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0xffa800, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.25 });
+      const flameMat = new THREE.MeshBasicMaterial({ color: 0xff9f1c });
+      for (const sx of [-0.14, 0.14]) {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.44, 10), jpMat);
+        tank.position.set(sx, 0.02, -0.26);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), jpGold);
+        cap.position.set(sx, 0.24, -0.26);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.42, 8), flameMat);
+        flame.rotation.x = Math.PI;
+        flame.position.set(sx, -0.36, -0.26);
+        this.jetpackGear.add(tank, cap, flame);
+      }
+      this.jetpackGear.visible = false;
+      this.chest.add(this.jetpackGear);
+
+      // 2) Street Shield glowing energy bubble
+      this.shieldBubble = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 16, 12),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, depthWrite: false, wireframe: false })
+      );
+      this.shieldBubble.position.set(0, 0.95, 0);
+      this.shieldBubble.visible = false;
+      this.root.add(this.shieldBubble);
+
+      // 3) Rickshaw Rush Turbo Auto-Rickshaw mount around the runner!
+      this.rickshawGear = new THREE.Group();
+      const rkGreen = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.35, metalness: 0.2 });
+      const rkGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xffb800, emissiveIntensity: 0.7, roughness: 0.3 });
+      const rkHull = new THREE.Mesh(rbox(1.15, 0.52, 1.55, 0.12), rkGreen);
+      rkHull.position.set(0, 0.42, 0.08);
+      const rkTrim = new THREE.Mesh(rbox(1.22, 0.14, 1.62, 0.05), rkGold);
+      rkTrim.position.set(0, 0.56, 0.08);
+      const rkHead = new THREE.Mesh(sphere(0.14, 8), new THREE.MeshBasicMaterial({ color: 0xfff3b0 }));
+      rkHead.position.set(0, 0.48, 0.88);
+      this.rickshawGear.add(rkHull, rkTrim, rkHead);
+      this.rickshawGear.visible = false;
+      this.root.add(this.rickshawGear);
+    }
+  }
+
+  _buildCharacterStyle(style) {
+    if (!this.charProps) return;
+    this.charProps.clear();
+    const M = this.mats;
+    if (style === 'zara') {
+      // Zara: vibrant headband + high flowing ponytail!
+      this.charProps.add(meshOf([
+        at(rbox(0.28, 0.05, 0.28, 0.02), 0, 0.09, 0),
+        at(sphere(0.085, 10), 0, 0.09, -0.17),
+        at(capsule(0.055, 0.24), 0, -0.04, -0.22, 0.32)
+      ], M.accent));
+    } else if (style === 'bilal') {
+      // Bilal: sleek visor cap + cool dark shades!
+      this.charProps.add(meshOf([
+        at(rbox(0.27, 0.07, 0.27, 0.03), 0, 0.13, 0.01),
+        at(rbox(0.22, 0.025, 0.13, 0.01), 0, 0.105, 0.15)
+      ], M.accent));
+      this.charProps.add(meshOf([
+        at(rbox(0.21, 0.055, 0.05, 0.02), 0, 0.018, 0.132)
+      ], M.eyeDark, { cast: false }));
+    } else {
+      // Rumi: iconic backwards graffiti street cap!
+      this.charProps.add(meshOf([
+        at(rbox(0.27, 0.07, 0.27, 0.03), 0, 0.135, -0.01),
+        at(rbox(0.20, 0.025, 0.13, 0.01), 0, 0.11, -0.15)
+      ], M.accent));
+    }
+  }
+
+  setPowerGear({ jetpack = false, shield = false, rickshaw = false, rush = false } = {}) {
+    if (this.jetpackGear) this.jetpackGear.visible = !!jetpack;
+    if (this.shieldBubble) {
+      this.shieldBubble.visible = !!shield || !!rush;
+      this.shieldBubble.material.color.setHex(rush ? 0xfacc15 : 0x38bdf8);
+    }
+    if (this.rickshawGear) this.rickshawGear.visible = !!rickshaw;
+  }
+
   _buildHead() {
     const M = this.mats;
     const h = this.head;
@@ -327,6 +472,8 @@ export class Character3D {
   setCosmetic(id) {
     if (this.ghost) return;
     const c = cosmeticById(id);
+    this.modelStyle = characterMeta(id).modelStyle || 'rumi';
+    if (this.charProps) this._buildCharacterStyle(this.modelStyle);
     this.mats.hoodie.color.setHex(c.jacket);
     this.mats.hoodieDark.color.setHex(mul(c.jacket, 0.72));
     this.mats.accent.color.setHex(c.accent);
@@ -491,6 +638,11 @@ export class Character3D {
       }
     }
 
+    if (this.scarf) {
+      const wave = Math.sin(this.phase * 2.0) * 0.24;
+      this.scarf.rotation.x = -0.12 + Math.abs(wave) * 0.4;
+      this.scarf.rotation.y = wave * 0.7 - this.lean * 0.35;
+    }
     if (this.blob) {
       const air = Math.max(0, (s.y || 0) - (s.groundY || 0));
       this.blob.position.y = 0.02 - (s.y || 0);
