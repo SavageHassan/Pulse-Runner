@@ -207,55 +207,66 @@ function buildAwningTex(colA, colB) {
   });
 }
 
-/** 5. High-res Lahore Boulevard asphalt texture with crisp lane paint & grain */
-function buildLahoreRoadTex() {
+/** 5. Clean Proto-Series Urban Avenue asphalt texture with crisp white dashed lane markings */
+function buildLahoreRoadTex(crosswalk = false) {
   return makeCanvas(256, 512, (ctx, w, h) => {
-    // Rich stylized dark slate-blue asphalt (reads way cleaner than muddy grey!)
-    ctx.fillStyle = '#363b47';
+    // Crisp matte slate urban asphalt (high contrast with coins, cars & pedestrians)
+    ctx.fillStyle = '#333a47';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle sunlit center sheen
+    // Subtle tonal depth down center of lane
     const sheen = ctx.createLinearGradient(0, 0, w, 0);
-    sheen.addColorStop(0, 'rgba(20,24,34,0.28)');
-    sheen.addColorStop(0.5, 'rgba(255,238,200,0.09)');
-    sheen.addColorStop(1, 'rgba(20,24,34,0.28)');
+    sheen.addColorStop(0, 'rgba(18,22,30,0.22)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0.03)');
+    sheen.addColorStop(1, 'rgba(18,22,30,0.22)');
     ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, w, h);
 
-    // Fine stylized asphalt speckles
-    for (let i = 0; i < 1600; i++) {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(10,12,18,0.12)';
-      ctx.fillRect(Math.random() * w, Math.random() * h, 2, 3);
+    // Fine asphalt grain
+    for (let i = 0; i < 1200; i++) {
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(10,14,20,0.12)';
+      ctx.fillRect((i * 73) % w, (i * 137) % h, 2, 2);
     }
 
-    // Crisp painted white/cream dashed lane markers down both lane edges
-    ctx.fillStyle = '#fff3d1';
-    ctx.fillRect(4, h * 0.14, 12, h * 0.34);
-    ctx.fillRect(4, h * 0.64, 12, h * 0.30);
-    ctx.fillRect(w - 16, h * 0.14, 12, h * 0.34);
-    ctx.fillRect(w - 16, h * 0.64, 12, h * 0.30);
+    if (crosswalk) {
+      // Crisp white Proto-Series zebra pedestrian crossing bars
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+      for (let x = 22; x < w - 26; x += 48) {
+        ctx.fillRect(x, h * 0.22, 26, h * 0.56);
+      }
+    }
 
-    // Subtle yellow road reflector studs
-    ctx.fillStyle = '#ffc83d';
-    ctx.fillRect(6, h * 0.54, 8, 12);
-    ctx.fillRect(w - 14, h * 0.54, 8, 12);
+    // Crisp white dashed lane markings along lane borders
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(4, h * 0.12, 9, h * 0.32);
+    ctx.fillRect(4, h * 0.62, 9, h * 0.28);
+    ctx.fillRect(w - 13, h * 0.12, 9, h * 0.32);
+    ctx.fillRect(w - 13, h * 0.62, 9, h * 0.28);
   });
 }
 
-/** 6. Terracotta brick herringbone pavement texture for Lahore sidewalks */
+/** 6. Clean City Set - Proto Series light architectural concrete slab sidewalk texture */
 function buildBrickSidewalkTex() {
   return makeCanvas(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#c4835a';
+    ctx.fillStyle = '#d4dce6';
     ctx.fillRect(0, 0, w, h);
-    const bw = 64, bh = 32;
-    for (let row = 0; row < h / bh; row++) {
-      const off = (row % 2) * (bw / 2);
-      for (let col = -1; col <= w / bw; col++) {
-        ctx.fillStyle = (row + col) % 3 === 0 ? '#b67149' : (row + col) % 3 === 1 ? '#d19268' : '#c48158';
-        ctx.fillRect(col * bw + off + 2, row * bh + 2, bw - 4, bh - 4);
+    const sz = 64;
+    for (let row = 0; row < h / sz; row++) {
+      for (let col = 0; col < w / sz; col++) {
+        const shade = (row + col) % 2 === 0 ? '#dbe2eb' : '#cdd6e1';
+        ctx.fillStyle = shade;
+        ctx.fillRect(col * sz + 2, row * sz + 2, sz - 4, sz - 4);
       }
     }
-  }, { repeat: [1, 8] });
+    ctx.strokeStyle = 'rgba(100, 116, 139, 0.22)';
+    ctx.lineWidth = 2;
+    for (let y = 0; y <= h; y += sz) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    for (let x = 0; x <= w; x += sz) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+  }, { repeat: [2, 16] });
 }
 
 /** 7. Gulberg / MM Alam Night Strip modern neon café facade */
@@ -303,6 +314,74 @@ function buildNeonCafeTex(neonHex, title) {
   });
 }
 
+function buildFlyingCarpetTex() {
+  return makeCanvas(512, 512, (ctx, w, h) => {
+    // Rich Mughal Haveli deep crimson & royal sapphire woven carpet base
+    ctx.fillStyle = '#881337';
+    ctx.fillRect(0, 0, w, h);
+
+    // Outer turquoise & gold Sheesh Mahal (Hall of Mirrors) filigree border
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 18;
+    ctx.strokeRect(14, 14, w - 28, h - 28);
+    ctx.fillStyle = '#0f766e';
+    ctx.fillRect(34, 34, w - 68, h - 68);
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(52, 52, w - 104, h - 104);
+
+    // Inner royal indigo sanctuary panel
+    ctx.fillStyle = '#1e1b4b';
+    ctx.fillRect(68, 68, w - 136, h - 136);
+
+    // Repeating Mian Sultan's Haveli stucco-and-mirror geometric star-lattice (Ayina-kari)
+    const drawMirrorDiamond = (cx, cy, r, fillHex) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.moveTo(0, -r - 4); ctx.lineTo(r + 4, 0); ctx.lineTo(0, r + 4); ctx.lineTo(-r - 4, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = fillHex;
+      ctx.beginPath();
+      ctx.moveTo(0, -r); ctx.lineTo(r, 0); ctx.lineTo(0, r); ctx.lineTo(-r, 0);
+      ctx.closePath(); ctx.fill();
+      // Mirror specular glint
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.35, -r * 0.25); ctx.lineTo(0, -r * 0.65); ctx.lineTo(r * 0.2, -r * 0.15);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    };
+
+    // Border mirror jewels along all 4 sides
+    for (let i = 72; i <= w - 72; i += 46) {
+      drawMirrorDiamond(i, 43, 8, '#bae6fd');
+      drawMirrorDiamond(i, h - 43, 8, '#bae6fd');
+      drawMirrorDiamond(43, i, 8, '#e0f2fe');
+      drawMirrorDiamond(w - 43, i, 8, '#e0f2fe');
+    }
+
+    // Center Sheesh Mahal 8-point mirror medallion
+    const cx = w / 2, cy = h / 2;
+    ctx.fillStyle = '#9f1239';
+    ctx.fillRect(108, 108, w - 216, h - 216);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(108, 108, w - 216, h - 216);
+
+    for (let i = 0; i < 8; i++) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate((i / 8) * Math.PI * 2);
+      drawMirrorDiamond(0, -82, 22, i % 2 === 0 ? '#38bdf8' : '#fef08a');
+      ctx.restore();
+    }
+    drawMirrorDiamond(cx, cy, 46, '#e0f2fe');
+    drawMirrorDiamond(cx, cy, 24, '#f43f5e');
+  }, { repeat: [1, 1] });
+}
+
 let cached = null;
 
 export function getLahoreAssets() {
@@ -346,6 +425,14 @@ export function getLahoreAssets() {
   const trainArt = new THREE.MeshStandardMaterial({
     map: trainArtTex, roughness: 0.34, metalness: 0.22
   });
+  const flyingCarpet = new THREE.MeshStandardMaterial({
+    map: buildFlyingCarpetTex(),
+    roughness: 0.36,
+    metalness: 0.20,
+    emissive: 0x3b0764,
+    emissiveIntensity: 0.22,
+    side: THREE.DoubleSide
+  });
   const skylineArt = skylineArtTex
     ? new THREE.MeshBasicMaterial({ map: skylineArtTex, fog: false, side: THREE.BackSide, depthWrite: false })
     : null;
@@ -380,12 +467,17 @@ export function getLahoreAssets() {
   };
 
   const road = new THREE.MeshStandardMaterial({
-    map: ART_ASSETS.realLahoreRoad ? _loadTileTex(ART_ASSETS.realLahoreRoad, 1, 1) : buildLahoreRoadTex(),
-    roughness: 0.84, metalness: 0.04, envMapIntensity: 0.45
+    map: buildLahoreRoadTex(false),
+    roughness: 0.82, metalness: 0.04, envMapIntensity: 0.45
+  });
+
+  const roadCrosswalk = new THREE.MeshStandardMaterial({
+    map: buildLahoreRoadTex(true),
+    roughness: 0.82, metalness: 0.04, envMapIntensity: 0.45
   });
 
   const sidewalk = new THREE.MeshStandardMaterial({
-    map: ART_ASSETS.realLahoreBrick ? _loadTileTex(ART_ASSETS.realLahoreBrick, 1.5, 14) : buildBrickSidewalkTex(),
+    map: buildBrickSidewalkTex(),
     roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35
   });
 
@@ -393,6 +485,146 @@ export function getLahoreAssets() {
     color: 0xffd43b, emissive: 0xffa800, emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.75
   });
 
-  cached = { facades, haveliArt, truckArt, trainArt, skylineArt, railTrack, anarkaliArt, mallGpoArt, coinFace, signs, awnings, neonCafes, road, sidewalk, goldCoin };
+  // ---- Character cloth weave bump map (safe with any glTF UV layout) ----
+  const clothBumpTex = makeCanvas(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 4) {
+      for (let x = 0; x < w; x += 4) {
+        const v = ((x + y) % 8 === 0) ? 156 : ((x - y + 256) % 8 === 0 ? 104 : 128);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x, y, 3, 3);
+      }
+    }
+  }, { repeat: [6, 6], srgb: false });
+
+  // ---- Punjab Traffic Police blue-and-white Sillitoe chequered cap band ----
+  const punjabBandTex = makeCanvas(256, 64, (ctx, w, h) => {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, w, h);
+    const cols = 16;
+    const cw = w / cols;
+    const rows = 2;
+    const rh = 18;
+    const y0 = (h - rows * rh) / 2;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#f8fafc' : '#0f172a';
+        ctx.fillRect(c * cw, y0 + r * rh, cw + 0.5, rh + 0.5);
+      }
+    }
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 0, w, 5);
+    ctx.fillRect(0, h - 5, w, 5);
+  }, { repeat: [2, 1] });
+
+  // ---- Crescent & Star Brass Police/Warden Emblem ----
+  const pakBadgeTex = makeCanvas(128, 128, (ctx) => {
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(64, 64, 60, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(64, 64, 54, 0, Math.PI * 2); ctx.stroke();
+    // Golden Crescent
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath(); ctx.arc(60, 64, 28, 0.35, Math.PI * 2 - 0.35); ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath(); ctx.arc(69, 64, 22, 0, Math.PI * 2); ctx.fill();
+    // 5-Point Star
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 === 0 ? 11 : 4.5;
+      const sx = 82 + Math.cos(a) * r;
+      const sy = 56 + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.closePath(); ctx.fill();
+  });
+
+  // ---- Pakistani Ajrak / Phulkari Embroidered Border Texture ----
+  const ajrakTex = makeCanvas(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#991b1b';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(0, 0, w, 40);
+    ctx.fillRect(0, h - 40, w, 40);
+    for (let y = 52; y < h - 52; y += 36) {
+      for (let x = 18; x < w; x += 36) {
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(x, y - 11); ctx.lineTo(x + 11, y); ctx.lineTo(x, y + 11); ctx.lineTo(x - 11, y);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 42, w - 8, h - 84);
+  }, { repeat: [1, 2] });
+
+  // ---- Authentic Bilingual Pakistani Shopfront Fascia Signboards (Urdu + English) ----
+  const buildShopFasciaTex = (en, urdu, bg, border, accent) => makeCanvas(512, 128, (ctx, w, h) => {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(6, 6, w - 12, h - 12);
+    ctx.fillStyle = accent;
+    ctx.fillRect(14, 14, 18, h - 28);
+    ctx.fillRect(w - 32, 14, 18, h - 28);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(en, w / 2, 46);
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 28px "Noto Nastaliq Urdu", "Segoe UI", Tahoma, sans-serif';
+    ctx.fillText(urdu, w / 2, 92);
+  });
+
+  const shopFascias = [
+    new THREE.MeshStandardMaterial({ map: buildShopFasciaTex('LAHORE CHAI KHANA', 'لاہور چائے خانہ', '#0f5132', '#facc15', '#fde047'), roughness: 0.44 }),
+    new THREE.MeshStandardMaterial({ map: buildShopFasciaTex('ANARKALI SILK HOUSE', 'انارکلی سلک ہاؤس', '#881337', '#fbbf24', '#fef08a'), roughness: 0.44 }),
+    new THREE.MeshStandardMaterial({ map: buildShopFasciaTex('ANDROON SWEETS', 'اندرون مٹھائی و لسی', '#1e3a8a', '#facc15', '#fde047'), roughness: 0.44 }),
+    new THREE.MeshStandardMaterial({ map: buildShopFasciaTex('SHAHI PATANG GHAR', 'شاہی پتنگ گھر', '#9a3412', '#fde047', '#fef08a'), roughness: 0.44 })
+  ];
+
+  // ---- Pakistani Green-and-White Highway Directional Signboard ----
+  const buildPakRoadSignTex = (title, urdu, sub) => makeCanvas(512, 192, (ctx, w, h) => {
+    ctx.fillStyle = '#065f46';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 42px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, w / 2, 58);
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 30px "Noto Nastaliq Urdu", "Segoe UI", Tahoma, sans-serif';
+    ctx.fillText(urdu, w / 2, 108);
+    ctx.fillStyle = '#d1fae5';
+    ctx.font = 'bold 22px system-ui, sans-serif';
+    ctx.fillText(sub, w / 2, 152);
+  });
+
+  const pakRoadSigns = [
+    new THREE.MeshStandardMaterial({ map: buildPakRoadSignTex('MALL ROAD  →', 'مال روڈ  لاہور', 'GPO CHOWK  0.5 KM'), roughness: 0.38 }),
+    new THREE.MeshStandardMaterial({ map: buildPakRoadSignTex('←  ANARKALI', 'انارکلی بازار', 'FOOD STREET  0.2 KM'), roughness: 0.38 }),
+    new THREE.MeshStandardMaterial({ map: buildPakRoadSignTex('MINAR-E-PAKISTAN', 'مینارِ پاکستان', 'DELHI GATE  →'), roughness: 0.38 }),
+    new THREE.MeshStandardMaterial({ map: buildPakRoadSignTex('CANAL VIEW  ↑', 'نہر کنارے سڑک', 'GULBERG  1.2 KM'), roughness: 0.38 })
+  ];
+
+  const charDetail = { clothBumpTex, punjabBandTex, pakBadgeTex, ajrakTex };
+
+  cached = {
+    facades, haveliArt, truckArt, trainArt, flyingCarpet, skylineArt, railTrack,
+    anarkaliArt, mallGpoArt, coinFace, signs, awnings, neonCafes, road, roadCrosswalk,
+    sidewalk, goldCoin, shopFascias, pakRoadSigns, charDetail
+  };
   return cached;
 }

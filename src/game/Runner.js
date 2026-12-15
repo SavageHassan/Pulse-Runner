@@ -48,6 +48,9 @@ export class Runner {
     this.mode = 'run';
     this.stumbleT = 0;
     this.invulnT = 0;
+    this.chaserHotT = 0;
+    this.snatchT = 0;
+    this.snatchSide = 1;
     this.alive = true;
     this.diving = false;
     this.crashKind = null;
@@ -74,6 +77,8 @@ export class Runner {
     this.alive = true;
     this.crashKind = null;
     this.stumbleT = 0;
+    this.chaserHotT = 0;
+    this.snatchT = 0;
     this.invulnT = 2.8;
     this.y = 0;
     this.vy = 0;
@@ -115,36 +120,47 @@ export class Runner {
     const canJump = this.grounded || (this.time - this.lastGroundedAt) <= CONFIG.input.coyoteTime;
     act = input.take((a) => a === ACTIONS.JUMP);
     if (act) {
+      const wearSneakers = !!this.power?.sneakers;
+      const rideCycle = !!this.power?.cycle;
+      const jumpMult = wearSneakers ? 1.62 : (rideCycle ? 1.32 : 1);
       if (canJump && !this.sliding) {
-        this.vy = m.jumpVelocity * (this.power?.sneakers ? 1.56 : 1);
+        this.vy = m.jumpVelocity * jumpMult;
         this.grounded = false;
         this.stats.jumps++;
         this.bus.emit('sfx', 'jump');
+        this.bus.emit('jump', { sneakers: wearSneakers, cycle: rideCycle, fromSlide: false });
       } else if (this.sliding) {
         // cancel a slide into a jump: responsive, and never a free pass because
         // the slide clearance is dropped the same frame
         this.sliding = false; this.slideT = 0;
-        this.vy = m.jumpVelocity * (this.power?.sneakers ? 1.30 : 0.92);
+        this.vy = m.jumpVelocity * (wearSneakers ? 1.45 : (rideCycle ? 1.22 : 0.92));
         this.grounded = false;
         this.stats.jumps++;
         this.bus.emit('sfx', 'jump');
+        this.bus.emit('jump', { sneakers: wearSneakers, cycle: rideCycle, fromSlide: true });
       } else {
         input.push(ACTIONS.JUMP, 'rebuffer'); // keep it alive inside the buffer window
       }
     }
     act = input.take((a) => a === ACTIONS.SLIDE);
     if (act) {
-      if (this.slideCd <= 0 && !this.sliding) {
+      if ((this.slideCd <= 0 && !this.sliding) || (this.sliding && this.slideT < 0.16 && this.grounded)) {
         this.sliding = true;
         this.slideT = m.slideTime;
         this.stats.slides++;
         this.bus.emit('sfx', 'slide');
-        // In the air this is a dive: slam straight down rather than drifting.
+        // In the air this is a dive: slam straight down, then execute full roll on landing!
         if (!this.grounded) {
           this.vy = -m.airDiveSpeed;
           this.diving = true;
           this.bus.emit('dive');
         }
+      } else if (!this.grounded && !this.diving) {
+        this.vy = -m.airDiveSpeed;
+        this.diving = true;
+        this.sliding = true;
+        this.slideT = m.slideTime;
+        this.bus.emit('dive');
       }
     }
   }
@@ -157,6 +173,8 @@ export class Runner {
 
     if (this.stumbleT > 0) this.stumbleT = Math.max(0, this.stumbleT - dt);
     if (this.invulnT > 0) this.invulnT = Math.max(0, this.invulnT - dt);
+    if (this.chaserHotT > 0) this.chaserHotT = Math.max(0, this.chaserHotT - dt);
+    if (this.snatchT > 0) this.snatchT = Math.max(0, this.snatchT - dt);
     if (this.slideCd > 0) this.slideCd = Math.max(0, this.slideCd - dt);
 
     this._consume(input, track);
@@ -168,7 +186,10 @@ export class Runner {
     // Boost is added on top of the capped run speed rather than raising the
     // cap, so the dash is a distinct burst and the pattern validator's speed
     // assumptions still hold for everything it generated.
-    const boost = (this.power?.boost ? CONFIG.powerups.boostSpeedBonus : 0) + (this.power?.jetpack ? 11 : 0);
+    const boost = (this.power?.boost ? CONFIG.powerups.boostSpeedBonus : 0)
+      + (this.power?.jetpack ? 11 : 0)
+      + (this.power?.rickshaw ? 5.0 : 0)
+      + (this.power?.cycle ? 4.5 : 0);
     const effSpeed = (this.speed + boost) * penalty;
     this.effSpeed = effSpeed;
 
@@ -179,38 +200,52 @@ export class Runner {
     this.x = Math.abs(dx) <= step ? targetX : this.x + Math.sign(dx) * step;
     if (this.x === targetX) this.lane = this.targetLane;
 
-    // Jetpack aerial flight mode: soar safely at y = 4.5m above all tracks & obstacles!
+    // Jetpack aerial flight mode: soar high above all overhead bridges, arches & traffic!
     if (this.power?.jetpack) {
       this.sliding = false;
       this.grounded = false;
       this.vy = 0;
       this._wasJetpack = true;
-      // Soar high at y = 7.4m — completely ABOVE all overhead arches, bunting, and bridges!
-      this.y += (7.4 - this.y) * Math.min(1, dt * 6.5);
+      this.y += (12.6 - this.y) * Math.min(1, dt * 6.5);
     } else {
       if (this._wasJetpack) {
         this._wasJetpack = false;
         this.invulnT = Math.max(this.invulnT, 1.8);
       }
-    // vertical
+    // vertical + Subway Surfers vehicle rooftop support!
     if (this.sliding) {
       this.slideT -= dt;
       if (this.slideT <= 0) { this.sliding = false; this.slideCd = m.slideCooldown; }
     }
+    const groundY = this._roofSupportAt(track);
     if (!this.grounded) {
-      const g = (this.vy > 0 && !input.heldJump) ? m.jumpCutGravity : m.gravity;
+      const wearSneakers = !!this.power?.sneakers;
+      const rideCycle = !!this.power?.cycle;
+      const baseG = wearSneakers ? m.gravity * 0.84 : (rideCycle ? m.gravity * 0.90 : m.gravity);
+      const g = (this.vy > 0 && !input.heldJump && !wearSneakers && !rideCycle) ? m.jumpCutGravity : baseG;
       this.vy += g * dt;
       this.y += this.vy * dt;
-      if (this.y <= 0) {
+      if (this.y <= groundY && this.vy <= 0) {
         const impact = Math.abs(this.vy);
-        this.y = 0; this.vy = 0; this.grounded = true; this.diving = false;
+        const wasDiving = !!this.diving;
+        this.y = groundY; this.vy = 0; this.grounded = true; this.diving = false;
         this.lastGroundedAt = this.time;
+        if (wasDiving) {
+          this.sliding = true;
+          this.slideT = m.slideTime;
+          this.slideCd = 0;
+        }
         this.bus.emit('sfx', 'land');
         // Impact strength drives the landing squash, so a dive lands harder
         // than a hop.
-        this.bus.emit('land', { impact });
+        this.bus.emit('land', { impact, sneakers: wearSneakers });
       }
     } else {
+      if (groundY > this.y && this.y >= groundY - 0.35) {
+        this.y = groundY;
+      } else if (this.y > groundY + 0.05) {
+        this.grounded = false;
+      }
       this.lastGroundedAt = this.time;
     }
 
@@ -240,7 +275,7 @@ export class Runner {
       if (this.power?.jetpack && this.z >= wallFork.decisionZ) {
         this.bus.emit('commitTurn', { seg: wallFork, dir: firstOpen, auto: 'jetpack' });
       } else if (this.z >= wallFork.decisionZ + 3.6) {
-        if (this.power?.boost || this.power?.rickshaw || this.power?.absorb?.()) {
+        if (this.power?.boost || this.power?.rickshaw || this.power?.cycle || this.power?.absorb?.()) {
           const pick = (this.x >= 0 && wallFork.openLeft !== false) ? 'left' : (wallFork.openRight !== false ? 'right' : firstOpen);
           this.bus.emit('commitTurn', { seg: wallFork, dir: pick, auto: 'shield' });
         } else {
@@ -267,10 +302,27 @@ export class Runner {
     return effSpeed;
   }
 
+  _roofSupportAt(track) {
+    if (!track?.crossings || this.y < 0.45) return 0;
+    const nearby = track.crossings(this.z - 0.35, this.z + 0.35);
+    let best = 0;
+    for (const c of nearby) {
+      if (c.kind !== 'tram' && c.kind !== 'blocker') continue;
+      if (!this._inLane(c.lane)) continue;
+      const activeChild = c.obj?.children?.find((ch) => ch.visible);
+      const ud = (c.obj?.userData?.roofY != null) ? c.obj.userData : (activeChild?.userData || c.obj?.userData || {});
+      const jumpable = ud.jumpable !== false && (ud.clearHeight ?? 1.8) < 2.4;
+      if (!jumpable) continue;
+      const roofY = ud.roofY ?? ud.clearHeight ?? 1.42;
+      if (this.y >= roofY - 0.36 && roofY > best) best = roofY;
+    }
+    return best;
+  }
+
   _inLane(lane) { return Math.abs(this.x - LANE_X[lane]) < COLLIDE_X; }
 
   _collide(track, z0, z1) {
-    if (this.power?.jetpack || this.y > 3.0) return;
+    if (this.power?.jetpack || this.y > 3.6) return;
     const crossings = track.crossings(z0, z1);
     for (const c of crossings) {
       const sameLane = this._inLane(c.lane);
@@ -278,12 +330,42 @@ export class Runner {
         // near miss: passing a solid hazard in a neighbouring lane, close but clean
         if ((c.kind === 'blocker' || c.kind === 'tram')) {
           const d = Math.abs(this.x - LANE_X[c.lane]);
-          if (d < COLLIDE_X + 0.55 && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z }); }
+          if (d < COLLIDE_X + 0.55 && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
         }
         continue;
       }
       if (c.kind === 'blocker' || c.kind === 'tram') {
+        const activeChild = c.obj?.children?.find((ch) => ch.visible);
+        const ud = (c.obj?.userData?.clearHeight != null) ? c.obj.userData : (activeChild?.userData || c.obj?.userData || {});
+        const clearH = ud.clearHeight ?? (c.kind === 'tram' ? 1.82 : 1.95);
+        const jumpable = ud.jumpable !== false && clearH < 2.4;
+        const roofY = ud.roofY ?? clearH;
+        if (this.y >= clearH || (jumpable && this.y >= roofY - 0.32 && this.vy <= 3.0)) {
+          if (jumpable && this.y < roofY) {
+            this.y = roofY;
+            this.vy = 0;
+            this.grounded = true;
+          }
+          if (this.y < clearH + 0.48 && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
+          continue;
+        }
+        if (this.power?.cycle && c.kind === 'blocker' && !c._vaulted && this.y >= 0.98) {
+          c._vaulted = true;
+          this.vy = Math.max(this.vy, 7.6);
+          this.grounded = false;
+          this.stats.nearMisses++;
+          this.bus.emit('parkourVault', { cell: c, z: c.z });
+          continue;
+        }
         const midSwitch = Math.abs(this.x - LANE_X[this.targetLane]) > 0.35;
+        if (midSwitch && this.power?.cycle && !c._vaulted) {
+          c._vaulted = true;
+          this.targetLane = this.prevLane;
+          this.vy = Math.max(this.vy, 4.4);
+          this.grounded = false;
+          this.bus.emit('parkourVault', { cell: c, z: c.z });
+          continue;
+        }
         if (midSwitch && this.stumbleT <= 0 && !this.power?.boost) {
           // Real Subway Surfers side-bump: bounce back into previous lane & stumble!
           this.targetLane = this.prevLane;
@@ -294,20 +376,28 @@ export class Runner {
         continue;
       }
       if (c.kind === 'low') {
+        if (this.power?.cycle && !c._vaulted && this.y >= 0.22) {
+          c._vaulted = true;
+          this.vy = Math.max(this.vy, 7.8);
+          this.grounded = false;
+          this.stats.nearMisses++;
+          this.bus.emit('parkourVault', { cell: c, z: c.z });
+          continue;
+        }
         if (this.y >= AIR_CLEAR_Y) {
-          if (this.y < AIR_CLEAR_Y + NEAR_MISS_WINDOW && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z }); }
+          if (this.y < AIR_CLEAR_Y + NEAR_MISS_WINDOW && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
         } else this._hit('barrier', c);
         continue;
       }
       if (c.kind === 'gap') {
         if (this.y >= GAP_CLEAR_Y) {
-          if (this.y < GAP_CLEAR_Y + NEAR_MISS_WINDOW && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z }); }
+          if (this.y < GAP_CLEAR_Y + NEAR_MISS_WINDOW && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
         } else this._hit('fall', c);
         continue;
       }
       if (c.kind === 'over') {
         if (this.sliding && this.y < 0.2) {
-          if (this.slideT < 0.12 && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z }); }
+          if (this.slideT < 0.12 && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
         } else this._hit('overhead', c);
       }
     }
@@ -316,32 +406,56 @@ export class Runner {
   _hit(kind, cell) {
     if (this.invulnT > 0) return;
 
-    // Courier Dash smashes through anything solid. A deck gap is still a gap —
-    // you cannot dash across thin air, and pretending otherwise would make the
-    // one unavoidable-looking hazard feel arbitrary.
+    // Courier Dash smashes through anything solid. A deck gap is still a gap.
     if (this.power?.boost && kind !== 'fall') {
       this.stats.smashed++;
       this.invulnT = Math.max(this.invulnT, 0.12);
       this.bus.emit('smash', { kind, cell });
       return;
     }
-    // A glancing hit on a jumpable/slideable obstacle costs a stumble; solid
-    // lane blockers, trams and falls end the run. One idea, clearly taught.
-    let fatal = kind !== 'sidebump' || this.stumbleT > 0;
+
+    // Hoverboard-style vehicle crash save: Auto-Rickshaw or Lahore Cycle shatters to absorb the hit!
+    if (this.power?.crashSaveVehicle && kind !== 'fall') {
+      const saved = this.power.crashSaveVehicle();
+      if (saved) {
+        this.stats.smashed++;
+        this.invulnT = 1.85;
+        this.stumbleT = 0;
+        this.chaserHotT = Math.max(this.chaserHotT, 2.0);
+        this.bus.emit('smash', { kind, cell, vehicle: saved });
+        return;
+      }
+    }
+
+    // Subway Surfers stumble -> close chase tension:
+    // A stumble or tripping over a low barrier knocks you off stride and puts Chacha right at your heels.
+    // A second stumble while Chacha is hot on your heels gets you caught!
+    const stumbleEligible = kind === 'sidebump' || kind === 'barrier';
+    let fatal = !stumbleEligible || this.stumbleT > 0 || this.chaserHotT > 0;
+    let outKind = fatal && stumbleEligible && this.chaserHotT > 0 ? 'caught' : kind;
+
     if (fatal && this.power?.absorb()) {
-      // Storm Shield turns a run-ending hit into a stumble, once.
+      // Street Shield turns a run-ending hit into a clean recovery once.
       fatal = false;
       this.stats.shielded++;
       this.stumbleT = 0;
+      this.chaserHotT = Math.max(this.chaserHotT, 4.0);
     }
     if (fatal) {
       this.alive = false;
-      this.crashKind = kind;
+      this.crashKind = outKind;
       this.mode = 'crash';
-      this.bus.emit('crash', { kind, cell });
+      this.bus.emit('crash', { kind: outKind, cell });
     } else {
+      if (kind === 'barrier' && cell) {
+        cell._tripped = true;
+        cell._tripT = 0;
+      }
       this.stumbleT = CONFIG.move.stumbleTime;
-      this.invulnT = CONFIG.move.stumbleTime + CONFIG.move.recoverInvuln;
+      this.invulnT = kind === 'sidebump'
+        ? CONFIG.move.stumbleTime * 0.85
+        : CONFIG.move.stumbleTime + CONFIG.move.recoverInvuln;
+      this.chaserHotT = 6.5;
       this.stats.stumbles++;
       this.speed = Math.max(CONFIG.run.startSpeed, this.speed - 2.2);
       this.bus.emit('stumble', { kind, cell });
@@ -356,17 +470,19 @@ export class Runner {
       if (c.taken) continue;
       const dz = c.z - this.z;
 
-      if (magnet && dz > -2 && dz < radius) {
-        // Pull it in. The capsule keeps its own world Z but drifts to the
-        // runner's lane and height, so the trail visibly bends towards you.
-        const k = Math.min(1, 0.12 + (1 - dz / radius) * 0.35);
+      if (c.pulled || (magnet && dz > -2.5 && dz < radius)) {
+        // Home smoothly in X, Y, and Z until collected so pulled coins never stall mid-air.
+        c.pulled = true;
+        const distK = Math.max(0, 1 - Math.abs(dz) / Math.max(1, radius));
+        const k = Math.min(1, 0.18 + distK * 0.42);
         const o = c.obj;
         const localX = this.x;
         const localY = Math.max(0.5, this.y + 0.9);
         o.position.x += (localX - o.position.x) * k;
         o.position.y += (localY - o.position.y) * k;
-        c.pulled = true;
-        if (Math.abs(dz) < 1.6 && Math.abs(o.position.x - this.x) < 1.4) {
+        c.z += (this.z - c.z) * Math.min(1, k * 0.65);
+        if (c.seg) o.position.z = c.z - c.seg.zStart;
+        if (Math.abs(c.z - this.z) < 1.8 && Math.abs(o.position.x - this.x) < 1.5 && Math.abs(o.position.y - localY) < 1.8) {
           this._takeCapsule(c);
         }
         continue;
@@ -374,30 +490,56 @@ export class Runner {
 
       if (Math.abs(dz) > 1.1) continue;
       if (!this._inLane(c.lane)) continue;
-      if (this.y > 1.9 && (c.y ?? 1.0) < 1.3) continue;
-      if (Math.abs((c.y ?? 1.0) - (this.y + 0.85)) > 1.65) continue;
+      if (this.y > 2.25 && (c.y ?? 1.0) < 1.3) continue;
+      const vReach = this.power?.sneakers ? 2.25 : 1.65;
+      if (Math.abs((c.y ?? 1.0) - (this.y + 0.85)) > vReach) continue;
       this._takeCapsule(c);
     }
 
-
     for (const sn of (track.activeSnatches || [])) {
       if (sn.taken) continue;
-      if (Math.abs(sn.z - this.z) > 1.45) continue;
+      if (this.y > 3.0) continue;
+      if (Math.abs(sn.z - this.z) > 1.6) continue;
       if (!this._inLane(sn.lane)) continue;
       sn.taken = true;
+      sn.reactT = 2.4;
+      this.snatchT = 0.42;
+      this.snatchSide = sn.sideSign || (sn.lane === 0 ? -1 : 1);
+      this.chaserHotT = Math.max(this.chaserHotT, 3.2);
       if (sn.prop) sn.prop.visible = false;
       if (sn.ring) sn.ring.visible = false;
-      this.bus.emit('snatch', { item: sn.item, z: sn.z, lane: sn.lane });
+      this.bus.emit('snatch', { item: sn.item, z: sn.z, lane: sn.lane, sideSign: sn.sideSign });
     }
 
     for (const p of track.activePowerups) {
       if (p.taken) continue;
-      if (Math.abs(p.z - this.z) > 1.3) continue;
+      if (this.y > 3.2) continue;
+      if (Math.abs(p.z - this.z) > 1.35) continue;
       if (!this._inLane(p.lane)) continue;
       p.taken = true;
-      p.obj.visible = false;
+      p.pop = 0;
       this.stats.powerups++;
       this.bus.emit('powerupPickup', { kind: p.kind, z: p.z, lane: p.lane });
+    }
+
+    for (const mb of (track.activeMysteryBoxes || [])) {
+      if (mb.taken) continue;
+      if (this.y > 3.2) continue;
+      if (Math.abs(mb.z - this.z) > 1.35) continue;
+      if (!this._inLane(mb.lane)) continue;
+      mb.taken = true;
+      mb.pop = 0;
+      this.bus.emit('mysteryBox', { z: mb.z, lane: mb.lane });
+    }
+
+    for (const wl of (track.activeWordLetters || [])) {
+      if (wl.taken) continue;
+      if (this.y > 3.2) continue;
+      if (Math.abs(wl.z - this.z) > 1.35) continue;
+      if (!this._inLane(wl.lane)) continue;
+      wl.taken = true;
+      wl.pop = 0;
+      this.bus.emit('wordLetter', { letter: wl.letter, z: wl.z, lane: wl.lane });
     }
   }
 
@@ -407,6 +549,7 @@ export class Runner {
     // track hides it when the pop finishes.
     c.pop = 0;
     this.stats.capsules++;
+    if (this.chaserHotT > 0) this.chaserHotT = Math.max(0, this.chaserHotT - 0.14);
     this.bus.emit('capsule', { z: c.z, lane: c.lane });
   }
 

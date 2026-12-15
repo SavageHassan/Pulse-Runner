@@ -9,20 +9,20 @@ export const ROWS_PER_SEGMENT = SEGMENT_LENGTH / ROW_SPACING; // 8
 
 export const CONFIG = {
   run: {
-    startSpeed: 13.5,
+    startSpeed: 15.5,
     maxSpeed: 34,
-    accelPerSecond: 0.26,     // gentle ramp; difficulty comes from patterns too
-    speedPerDistance: 0.0045, // extra ramp tied to distance so pace is consistent
-    scorePerMetre: 1,
-    capsuleScore: 25,
-    nearMissScore: 15,
+    accelPerSecond: 0.34,     // brisk Subway Surfers speed curve
+    speedPerDistance: 0.0062, // extra ramp tied to distance
+    scorePerMetre: 0.45,      // ~7-15 pts/s base @ 1x before multipliers
+    capsuleScore: 5,          // coins fund the shop + modest score kick
+    nearMissScore: 10,
     riskRouteBonus: 1.35
   },
   move: {
-    laneChangeTime: 0.115,     // seconds to settle into the next lane
-    jumpVelocity: 9.6,
+    laneChangeTime: 0.105,     // snappy Subway Surfers lane flicks
+    jumpVelocity: 11.2,
     gravity: -27,
-    jumpCutGravity: -46,      // short-hop when the swipe is released early (desktop)
+    jumpCutGravity: -34,      // crisp hop that still clears cars cleanly
     slideTime: 0.55,
     slideCooldown: 0.07,
     // Swipe down in the air is a real dive, not a nudge: an instant drop to
@@ -34,8 +34,9 @@ export const CONFIG = {
     // underside sits at 1.10 m: above the slide, below the head.
     hitboxStand: { w: 0.6, h: 1.56, d: 0.6 },
     hitboxSlide: { w: 0.6, h: 0.72, d: 0.9 },
-    stumbleTime: 0.5,
-    recoverInvuln: 0.35
+    stumbleTime: 0.68,
+    recoverInvuln: 0.35,
+    openingDuration: 5.4
   },
   input: {
     swipeMinPx: 34,           // overridden by settings.sensitivity
@@ -46,17 +47,17 @@ export const CONFIG = {
     deadzone: 0.45            // gamepad stick
   },
   track: {
-    aheadSegments: 4,         // segments kept alive in front of the player
+    aheadSegments: 5,         // segments kept alive in front of the player (extends beyond fog)
     behindSegments: 1,
     forkEverySegments: 2,
     riskRouteSegments: 3,
     difficultyBands: [
       // distance (m) at which each band becomes eligible
       { from: 0,    band: 0 },
-      { from: 180,  band: 1 },
-      { from: 520,  band: 2 },
-      { from: 1000, band: 3 },
-      { from: 1700, band: 4 }
+      { from: 96,   band: 1 },
+      { from: 240,  band: 2 },
+      { from: 480,  band: 3 },
+      { from: 820,  band: 4 }
     ]
   },
   /**
@@ -78,9 +79,9 @@ export const CONFIG = {
     // near misses and risk routes make up the difference. An earlier curve
     // peaked at 3.4 m/s and caught every player at ~1,100 m no matter how well
     // they played, which made skill irrelevant.
-    basePressure: 0.45,    // metres per second it gains, at distance 0
-    pressurePer100m: 0.045,// extra metres per second for every 100 m run
-    maxPressure: 1.25,     // reached at about 1,800 m
+    basePressure: 0.50,    // metres per second it gains, at distance 0
+    pressurePer100m: 0.048,// extra metres per second for every 100 m run
+    maxPressure: 1.25,     // balanced tension without becoming impossible
     capsulePush: 0.45,     // metres of cushion per capsule
     nearMissPush: 0.8,
     riskForkPush: 6,
@@ -91,13 +92,16 @@ export const CONFIG = {
 
   powerups: {
     spawnEverySegments: 1,   // a chance window opens this often
-    spawnChance: 1.0,
+    spawnChance: 0.48,
+    minSegment: 2,           // skip early intro segments so power-ups don't pop right at start
+    minCooldownSegments: 2,  // minimum randomized gap between power-up spawns
     magnetSeconds: 8,
     magnetRadius: 11.5,
     boostSeconds: 4.5,
     jetpackSeconds: 7.0,
     sneakersSeconds: 9.0,
-    rickshawSeconds: 6.5,
+    rickshawSeconds: 7.5,
+    cycleSeconds: 8.5,
     boostSpeedBonus: 9,
     // The Dash is banked rather than fired on pickup: holding it and choosing
     // the moment (a dense stretch, or the Surge on your heels) is a decision,
@@ -139,23 +143,23 @@ export const CONFIG = {
     capsulePopTime: 0.16
   },
   quality: {
-    high:   { shadows: true,  shadowMap: 1024, pixelRatioCap: 2,   spray: true,  envMap: true,  propDensity: 1.0,  fogFar: 220, bloom: 0.42, smaa: true,  fringe: 0.0018, bloomScale: 0.5,  surgeDetail: 'full', outline: 0.9 },
-    medium: { shadows: true,  shadowMap: 512,  pixelRatioCap: 1.5, spray: true,  envMap: true,  propDensity: 0.8,  fogFar: 185, bloom: 0.36, smaa: false, fringe: 0.0014, bloomScale: 0.35, surgeDetail: 'full', outline: 0.85 },
-    low:    { shadows: false, shadowMap: 256,  pixelRatioCap: 1.25, spray: true, envMap: false, propDensity: 0.6,  fogFar: 150, bloom: 0.22, smaa: false, fringe: 0.0010, bloomScale: 0.25, surgeDetail: 'lite', outline: 0.8 }
+    high:   { shadows: true,  shadowMap: 1024, pixelRatioCap: 1.5,  spray: true,  envMap: true,  propDensity: 1.0,  fogFar: 205, bloom: 0.22, smaa: false, fringe: 0.0016, bloomScale: 0.35, surgeDetail: 'full', outline: 0.9 },
+    medium: { shadows: true,  shadowMap: 512,  pixelRatioCap: 1.25, spray: true,  envMap: true,  propDensity: 0.8,  fogFar: 185, bloom: 0.18, smaa: false, fringe: 0.0012, bloomScale: 0.30, surgeDetail: 'full', outline: 0.85 },
+    low:    { shadows: false, shadowMap: 256,  pixelRatioCap: 1.0,  spray: true,  envMap: false, propDensity: 0.6,  fogFar: 150, bloom: 0.12, smaa: false, fringe: 0.0008, bloomScale: 0.22, surgeDetail: 'lite', outline: 0.8 }
   },
   perf: {
-    lowFpsThreshold: 42,      // sustained below this -> step quality down once
-    lowFpsSeconds: 4,
+    lowFpsThreshold: 44,      // sustained below this -> step quality down once
+    lowFpsSeconds: 2.5,
     poolWarnSize: 400
   }
 };
 
 /** Beats of the Harborline district, in route order. Distances in metres. */
 export const BEATS = [
-  { id: 'market',  name: 'Lahore Railway Yard',   from: 0,    bandCap: 1 },
-  { id: 'flooded', name: 'Old Lahore & Anarkali', from: 220,  bandCap: 2 },
-  { id: 'viaduct', name: 'Canal & Mall Road',     from: 480,  bandCap: 3 },
-  { id: 'seawall', name: 'Orange Line Metro',     from: 760,  bandCap: 4 },
+  { id: 'market',  name: 'Lahore Railway Yard',   from: 0,    bandCap: 2 },
+  { id: 'flooded', name: 'Old Lahore & Anarkali', from: 220,  bandCap: 3 },
+  { id: 'viaduct', name: 'Canal & Mall Road',     from: 480,  bandCap: 4 },
+  { id: 'seawall', name: 'Metro Boulevard',       from: 760,  bandCap: 4 },
   { id: 'surge',   name: 'Food Street Night',     from: 1060, bandCap: 4 }
 ];
 

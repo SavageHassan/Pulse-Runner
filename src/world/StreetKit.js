@@ -33,39 +33,40 @@ function getKerbMat() {
 }
 
 let roadGeo = null;
-export function buildStreetTile() {
+export function buildStreetTile(M, { variant = 0 } = {}) {
   const assets = getLahoreAssets();
   if (!roadGeo) {
     roadGeo = new THREE.BoxGeometry(TILE_W + 0.04, 0.30, ROW_SPACING + 0.02);
     roadGeo.translate(0, -0.16, 0);
   }
-  const mesh = new THREE.Mesh(roadGeo, assets.road);
+  const mat = (variant % 24 >= 0 && variant % 24 < 3 && assets.roadCrosswalk) ? assets.roadCrosswalk : assets.road;
+  const mesh = new THREE.Mesh(roadGeo, mat);
   mesh.receiveShadow = false;
   mesh.castShadow = false;
   mesh.userData.noOutline = true;
   return mesh;
 }
 
-/** Iconic Pakistani yellow-and-black painted kerb + textured terracotta-brick sidewalk. */
+/** Clean City Set - Proto Series beveled light concrete curb & modular stone sidewalk. */
 export function buildKerb(M, { length = 48 } = {}) {
   const g = new THREE.Group();
   const assets = getLahoreAssets();
 
-  // Alternating Lahore marigold-yellow & dark-charcoal painted kerb stones
+  // Clean segmented light-concrete & mid-slate curb blocks (crisp urban street edge)
   const parts = [];
-  const segLen = 2.0;
+  const segLen = 3.0;
   const count = Math.ceil(length / segLen);
   for (let i = 0; i < count; i++) {
     const z = i * segLen + segLen / 2;
-    const col = i % 2 === 0 ? 0xffc42e : 0x232730;
-    parts.push(tint(box(0.36, 0.28, segLen - 0.02, 0, 0.12, z), col));
+    const col = i % 2 === 0 ? 0xe2e8f0 : 0xcbd5e1;
+    parts.push(tint(box(0.38, 0.28, segLen - 0.03, 0, 0.12, z), col));
   }
   const kerbMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(parts, false), getKerbMat());
   kerbMesh.receiveShadow = true;
   g.add(kerbMesh);
 
-  // Textured terracotta herringbone brick pavement
-  const pave = new THREE.Mesh(box(3.2, 0.24, length, 1.75, 0.10, length / 2), assets.sidewalk);
+  // Clean wide modular light-concrete urban sidewalk
+  const pave = new THREE.Mesh(box(4.6, 0.24, length, 2.45, 0.10, length / 2), assets.sidewalk);
   pave.receiveShadow = true;
   g.add(pave);
 

@@ -8,9 +8,13 @@ import { Rng } from '../core/Rng.js';
 const DEFS = [
   { id: 'distance', verb: 'Run {v} m in a single run', field: 'distance', tiers: [400, 700, 1100, 1600] },
   { id: 'capsules', verb: 'Collect {v} capsules in a single run', field: 'capsules', tiers: [25, 40, 60, 85] },
-  { id: 'score', verb: 'Score {v} in a single run', field: 'score', tiers: [2500, 5000, 9000, 14000] },
+  { id: 'score', verb: 'Score {v} in a single run', field: 'score', tiers: [800, 1800, 3500, 6000] },
   { id: 'risk', verb: 'Take the risk route {v} times', field: 'riskForks', tiers: [2, 4, 6, 9] },
   { id: 'nearmiss', verb: 'Earn {v} near misses in a single run', field: 'nearMisses', tiers: [6, 12, 20, 30] },
+  { id: 'roll', verb: 'Roll under barriers {v} times', field: 'rolls', tiers: [5, 12, 25, 45], cumulative: true },
+  { id: 'jump', verb: 'Jump over obstacles {v} times', field: 'jumps', tiers: [8, 20, 40, 75], cumulative: true },
+  { id: 'chest', verb: 'Open {v} Truck-Art Mystery Chests', field: 'mysteryBoxes', tiers: [1, 3, 5, 8], cumulative: true },
+  { id: 'coins', verb: 'Collect {v} coins total', field: 'coins', tiers: [150, 400, 900, 2000], cumulative: true },
   { id: 'noStumble', verb: 'Run {v} m without a single stumble', field: 'cleanDistance', tiers: [250, 450, 700, 1000] },
   { id: 'ghost', verb: 'Finish {v} m ahead of your ghost', field: 'ghostLead', tiers: [50, 120, 220, 350] },
   { id: 'runs', verb: 'Finish {v} runs', field: 'runsDelta', tiers: [3, 5, 8, 12], cumulative: true }

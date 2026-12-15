@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
 <meta name="theme-color" content="#1b2630" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="description" content="A one-thumb three-lane endless runner through the Harborline district." />
+<meta name="description" content="Sprint across Lahore with Rumi's stolen Golden Shahi Gudda kite & painted parcel while outrunning Chacha Rasheed and Sheru!" />
 <link rel="stylesheet" href="./src/ui/styles.css" />
 </head>
 <body>
@@ -23,7 +23,7 @@
       <div class="hud-block hud-center">
         <span class="hud-label" data-i18n="hud.score">SCORE</span>
         <span class="hud-value" id="hud-score">0</span>
-        <span class="hud-sub" id="hud-best"></span>
+        <div class="hud-sub-row"><span class="hud-mult" id="hud-mult">×1</span><span class="hud-sub" id="hud-best"></span></div>
       </div>
       <button class="icon-btn" id="btn-pause" aria-label="Pause">
         <span aria-hidden="true">❙❙</span>
@@ -34,8 +34,8 @@
       <div class="chip chip-ghost" id="hud-ghost" hidden>
         <span class="dot" aria-hidden="true"></span><span id="hud-ghost-text">GHOST +0.0s</span>
       </div>
-      <div class="chip chip-caps"><span aria-hidden="true">🪙</span> <span id="hud-caps">0</span></div>
-      <div class="chip chip-rush" id="hud-rush">🔥 RUSH 0%</div>
+      <div class="chip chip-caps"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#fbbf24" stroke="#78350f" stroke-width="1.8"/><circle cx="12" cy="12" r="6.8" fill="#fde047"/><path d="M12 7.2l1.45 2.95 3.25.47-2.35 2.29.56 3.24L12 14.6l-2.91 1.55.56-3.24-2.35-2.29 3.25-.47z" fill="#d97706"/></svg> <span id="hud-caps">0</span></div>
+      <div class="chip chip-rush" id="hud-rush"><svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.5 2.2c.6 3.2-1.8 5.1-1.8 5.1s2.8-.6 4.4 2.2c1.2 2.1.4 5.5-1.3 7.6 1.9-.6 3.4-2.3 3.7-4.5 1.8 1.5 2.5 4.4 1.2 6.8-1.4 2.6-4.1 3.6-6.7 3.6-3.8 0-6.8-2.7-6.8-6.6 0-3.3 2.1-5.8 3.9-7.9 1.6-1.9 2.7-3.8 3.4-6.3z" fill="#fb923c" stroke="#7c2d12" stroke-width="1.5" stroke-linejoin="round"/></svg> RUSH 0%</div>
     </div>
     <div class="surge-rail safe" id="surge-rail" hidden>
       <span class="surge-label" data-i18n="hud.surge">WARDEN</span>
@@ -50,9 +50,11 @@
       <span class="dash-count" id="dash-count">0</span>
       <span class="dash-label" data-i18n="hud.dash">DASH</span>
     </button>
-    <div class="officer-callout" id="officer-callout" hidden><img id="callout-img" alt="Officer" /><div><b id="callout-who">RAILWAY OFFICER</b><span id="callout-msg"></span></div></div>
+    <div class="officer-callout" id="officer-callout" hidden><img id="callout-img" alt="Chacha Rasheed" /><div><b id="callout-who">CHACHA RASHEED</b><span id="callout-msg"></span></div></div>
+    <div id="arcade-popups" class="arcade-popups" aria-hidden="true"></div>
+    <div id="speed-lines" class="speed-lines" hidden aria-hidden="true"></div>
     <div class="toast-stack" id="toasts" aria-live="polite"></div>
-    <div class="intro-banner" id="intro-banner" hidden><span id="intro-banner-text"></span><button id="btn-skip-intro" type="button">Skip ⏭</button></div>
+    <div class="intro-banner" id="intro-banner" hidden><span id="intro-banner-text"></span><button id="btn-skip-intro" type="button">Skip <svg class="ui-ico" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5l7 5.5-7 5.5V6.5zM12 6.5l7 5.5-7 5.5V6.5z" fill="currentColor"/><rect x="19.2" y="6.5" width="2" height="11" rx="0.8" fill="currentColor"/></svg></button></div>
     <div class="fork-prompt" id="fork-prompt" hidden>
       <div class="fork-side fork-safe"><span aria-hidden="true">◀</span><b data-i18n="fork.safe">SAFE</b><small data-i18n="fork.safeSub">fewer rewards</small></div>
       <div class="fork-side fork-risk"><b data-i18n="fork.risk">RISK</b><span aria-hidden="true">▶</span><small data-i18n="fork.riskSub">bigger payout</small></div>
@@ -64,7 +66,7 @@
     <div class="cs-card">
       <div class="cs-top">
         <span class="cs-badge" id="cs-badge">ACT 1</span>
-        <button class="cs-skip" id="btn-cs-skip" type="button">SKIP ⏭</button>
+        <button class="cs-skip" id="btn-cs-skip" type="button">SKIP <svg class="ui-ico" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5l7 5.5-7 5.5V6.5zM12 6.5l7 5.5-7 5.5V6.5z" fill="currentColor"/><rect x="19.2" y="6.5" width="2" height="11" rx="0.8" fill="currentColor"/></svg></button>
       </div>
       <div class="cs-frame">
         <img id="cs-img" class="cs-img" alt="Story Panel" />
@@ -75,7 +77,7 @@
       </div>
       <div class="cs-footer">
         <div class="cs-dots"><i id="cs-d0"></i><i id="cs-d1"></i><i id="cs-d2"></i></div>
-        <button class="cs-next" id="btn-cs-next" type="button">NEXT ▶</button>
+        <button class="cs-next" id="btn-cs-next" type="button">NEXT</button>
       </div>
     </div>
   </section>
@@ -130,10 +132,10 @@
             <span class="ss-notif-dot" id="daily-dot">!</span>
           </button>
           <button class="ss-story-pill" id="btn-story" type="button" title="Rumi's Escape Story">
-            <span>📜 STORY</span>
+            <span><svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h11a2 2 0 0 1 2 2v11a3 3 0 0 1-3 3H5a2 2 0 0 1-2-2v-1h10V6a2 2 0 0 0-2-2H6z" fill="#fde68a" stroke="#78350f" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 8.5h6M8 11.5h6M8 14.5h4" stroke="#92400e" stroke-width="1.7" stroke-linecap="round"/></svg> STORY</span>
           </button>
           <button class="ss-story-pill map-pill" id="btn-map" type="button" title="Complete Lahore City Map">
-            <span>🗺️ LAHORE MAP</span>
+            <span><svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.2l6-2.4 6 2.4 6-2.4v14l-6 2.4-6-2.4-6 2.4v-14z" fill="#86efac" stroke="#14532d" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 3.8v14M15 6.2v14" stroke="#15803d" stroke-width="1.5"/><circle cx="12" cy="11" r="2.2" fill="#ef4444" stroke="#fff" stroke-width="1"/></svg> LAHORE MAP</span>
           </button>
         </div>
       </div>
@@ -213,23 +215,59 @@
   </section>
 
   <!-- ========================== RESULTS =========================== -->
-  <section id="screen-results" class="layer screen screen-dim" hidden>
-    <div class="screen-body safe">
-      <h2 id="results-title" data-i18n="res.title">Run over</h2>
+  <section id="screen-results" class="layer screen screen-dim screen-results" hidden>
+    <div class="screen-body safe scroll res-body">
+      <div class="res-hero-head">
+        <div class="res-title-row">
+          <h2 id="results-title" data-i18n="res.title">Busted!</h2>
+          <span class="res-rank-pill" id="res-rank">STREET RUNNER</span>
+        </div>
+        <p class="res-dispatch" id="res-dispatch">Chacha Rasheed radioed every chowk across Lahore.</p>
+      </div>
+
       <div class="result-grid">
-        <div class="result-main"><b id="res-score">0</b><span data-i18n="hud.score">SCORE</span></div>
+        <div class="result-main" id="res-score-card">
+          <div class="res-sunburst" aria-hidden="true"></div>
+          <small class="res-kicker"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.4l-5.7 3 1.1-6.4L2.8 9.5l6.4-.9z" fill="#fde047" stroke="#92400e" stroke-width="1.5" stroke-linejoin="round"/></svg> <span data-i18n="hud.score">SCORE</span></small>
+          <b id="res-score">0</b>
+        </div>
         <div class="result-side">
-          <div><b id="res-distance">0m</b><span data-i18n="hud.distance">DISTANCE</span></div>
-          <div><b id="res-caps">0</b><span data-i18n="res.caps">CAPSULES</span></div>
-          <div><b id="res-best">0</b><span data-i18n="home.best">BEST</span></div>
+          <div class="res-stat-card" style="--stagger:1">
+            <span><svg class="ui-ico" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l4 18H4L8 3z" fill="#334155" stroke="#94a3b8" stroke-width="1.4"/><path d="M12 5.5v3M12 11.5v3M12 17.5v2" stroke="#facc15" stroke-width="2" stroke-linecap="round"/></svg> <i data-i18n="hud.distance">DISTANCE</i></span>
+            <b id="res-distance">0m</b>
+          </div>
+          <div class="res-stat-card" style="--stagger:2">
+            <span><svg class="ui-ico" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#fbbf24" stroke="#78350f" stroke-width="1.8"/><circle cx="12" cy="12" r="6.8" fill="#fde047"/><path d="M12 7.2l1.45 2.95 3.25.47-2.35 2.29.56 3.24L12 14.6l-2.91 1.55.56-3.24-2.35-2.29 3.25-.47z" fill="#d97706"/></svg> <i data-i18n="res.caps">COINS</i></span>
+            <b id="res-caps">0</b>
+          </div>
+          <div class="res-stat-card" style="--stagger:3">
+            <span><svg class="ui-ico" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v5a6 6 0 0 1-12 0V4z" fill="#fbbf24" stroke="#78350f" stroke-width="1.6"/><path d="M12 15v4M8 19h8" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/></svg> <i data-i18n="home.best">BEST</i></span>
+            <b id="res-best">0</b>
+          </div>
         </div>
       </div>
-      <p class="pb-banner" id="res-pb" hidden data-i18n="res.pb">NEW PERSONAL BEST — the city will remember this route.</p>
+
+      <p class="pb-banner" id="res-pb" hidden><svg class="ui-ico" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v5a6 6 0 0 1-12 0V4z" fill="#fbbf24" stroke="#78350f" stroke-width="1.6"/><path d="M12 15v4M8 19h8" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round"/></svg> <span data-i18n="res.pb">NEW PERSONAL BEST — Lahore will remember that run!</span></p>
+
+      <button class="res-teaser" id="res-teaser" type="button" hidden>
+        <div class="res-teaser-top">
+          <b id="res-teaser-title">NEXT RUNNER UNLOCK</b>
+          <span id="res-teaser-cta">VIEW</span>
+        </div>
+        <div class="res-teaser-track"><i id="res-teaser-bar"></i></div>
+        <small id="res-teaser-sub"></small>
+      </button>
+
       <ul class="result-notes" id="res-notes"></ul>
-      <div class="btn-stack">
-        <button class="btn ss-btn-blue" id="btn-revive" type="button" style="border:3px solid #fff;font-weight:900">⚡ Revive &amp; Keep Running</button>
-        <button class="btn btn-primary" id="btn-retry" data-i18n="res.retry">Run again</button>
-        <button class="btn btn-quiet" id="btn-home" data-i18n="res.home">Home</button>
+
+      <div class="btn-stack res-actions">
+        <button class="btn ss-btn-blue res-revive-btn" id="btn-revive" type="button">Revive &amp; Keep Running</button>
+        <button class="btn btn-primary res-retry-btn" id="btn-retry" data-i18n="res.retry">Run again</button>
+        <div class="res-sub-row">
+          <button class="btn res-mini-btn" id="btn-home" data-i18n="res.home">Home</button>
+          <button class="btn res-mini-btn" id="btn-res-shop" type="button">Shop</button>
+          <button class="btn res-mini-btn" id="btn-res-runners" type="button">Runners</button>
+        </div>
       </div>
     </div>
   </section>
@@ -239,7 +277,7 @@
   <section id="screen-map" class="layer screen modal" hidden>
     <div class="panel map-panel">
       <div class="panel-head">
-        <h2>🗺️ COMPLETE LAHORE MAP</h2>
+        <h2><svg class="ui-ico" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.2l6-2.4 6 2.4 6-2.4v14l-6 2.4-6-2.4-6 2.4v-14z" fill="#86efac" stroke="#14532d" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 3.8v14M15 6.2v14" stroke="#15803d" stroke-width="1.5"/><circle cx="12" cy="11" r="2.2" fill="#ef4444" stroke="#fff" stroke-width="1"/></svg> COMPLETE LAHORE MAP</h2>
         <button class="icon-btn" data-back aria-label="Close">✕</button>
       </div>
       <p id="map-progress" class="map-progress">Explored 1 / 21 Lahore Roads &amp; Chowks</p>
@@ -249,14 +287,14 @@
           <div id="map-sel-name" class="map-sel-name">Lahore Junction</div>
           <div id="map-sel-branches" class="map-sel-branches">↰ Circular Rd &nbsp;|&nbsp; Mall Rd ↱</div>
         </div>
-        <button id="btn-map-run" class="btn primary">RUN FROM HERE ▶</button>
+        <button id="btn-map-run" class="btn primary">RUN FROM HERE</button>
       </div>
     </div>
   </section>
 
   <section id="screen-story" class="layer screen screen-dim" hidden>
     <div class="screen-body safe scroll">
-      <h2 data-i18n="story.title">Harborline is going under</h2>
+      <h2 data-i18n="story.title">The Great Shahi Gudda Heist</h2>
       <div class="story-body">
         <p data-i18n="story.p1"></p>
         <p data-i18n="story.p2"></p>
@@ -264,12 +302,13 @@
         <p class="story-pull" data-i18n="story.p4"></p>
       </div>
       <dl class="story-key">
-        <div><dt data-i18n="story.k1t">The capsule</dt><dd data-i18n="story.k1d"></dd></div>
-        <div><dt data-i18n="story.k2t">The Reclaimer</dt><dd data-i18n="story.k2d"></dd></div>
-        <div><dt data-i18n="story.k3t">Your ghost</dt><dd data-i18n="story.k3d"></dd></div>
+        <div><dt data-i18n="story.k1t">The Golden Shahi Gudda &amp; Coins</dt><dd data-i18n="story.k1d"></dd></div>
+        <div><dt data-i18n="story.k2t">Chacha Rasheed &amp; Sheru</dt><dd data-i18n="story.k2d"></dd></div>
+        <div><dt data-i18n="story.k3t">Your Ghost</dt><dd data-i18n="story.k3d"></dd></div>
       </dl>
       <div class="btn-stack">
         <button class="btn btn-primary" id="btn-story-run" data-i18n="story.run">Run</button>
+        <button class="btn" id="btn-story-cutscene" type="button">▶ Watch Comic Intro</button>
         <button class="btn btn-quiet" id="btn-story-back" data-i18n="common.back">Back</button>
       </div>
     </div>
@@ -349,9 +388,9 @@
     <div class="screen-body safe scroll">
       <div style="display:flex;justify-content:space-between;align-items:center">
         <h2>Lahore Shop &amp; Upgrades</h2>
-        <div class="ss-pill ss-pill-gold"><span class="ss-ico">🪙</span><b id="shop-coins">0</b></div>
+        <div class="ss-pill ss-pill-gold"><span class="ss-ico"><svg class="ui-ico" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#fbbf24" stroke="#78350f" stroke-width="1.8"/><circle cx="12" cy="12" r="6.8" fill="#fde047"/><path d="M12 7.2l1.45 2.95 3.25.47-2.35 2.29.56 3.24L12 14.6l-2.91 1.55.56-3.24-2.35-2.29 3.25-.47z" fill="#d97706"/></svg></span><b id="shop-coins">0</b></div>
       </div>
-      <p class="footnote">Upgrade your 7 power-ups for longer runs or stock up on Revive tokens.</p>
+      <p class="footnote">Upgrade your 8 power-ups for longer runs or stock up on Revive tokens.</p>
       <div class="card-grid" id="shop-grid"></div>
       <div class="btn-stack">
         <button class="btn btn-primary" id="btn-shop-back" type="button">Back</button>

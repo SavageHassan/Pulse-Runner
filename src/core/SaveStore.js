@@ -41,8 +41,9 @@ export function defaultProfile() {
     goals: { dailyKey: null, weeklyKey: null, daily: [], weekly: [] },
     coins: 250,
     revives: 2,
-    upgrades: { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1 },
+    upgrades: { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1, cycle: 1 },
     dailyReward: { lastDay: null, streak: 0 },
+    wordHunt: { dayKey: null, collected: [] },
     claimedGoals: [],
     tutorialDone: false,
     storySeen: false
@@ -116,6 +117,10 @@ export function sanitizeProfile(raw) {
   if (raw.dailyReward && typeof raw.dailyReward === 'object') {
     p.dailyReward.lastDay = typeof raw.dailyReward.lastDay === 'string' ? raw.dailyReward.lastDay : null;
     p.dailyReward.streak = Math.max(0, Math.min(7, Math.floor(num(raw.dailyReward.streak, 0))));
+  }
+  if (raw.wordHunt && typeof raw.wordHunt === 'object') {
+    p.wordHunt.dayKey = typeof raw.wordHunt.dayKey === 'string' ? raw.wordHunt.dayKey : null;
+    p.wordHunt.collected = Array.isArray(raw.wordHunt.collected) ? raw.wordHunt.collected.filter((x) => typeof x === 'string').slice(0, 6) : [];
   }
   if (Array.isArray(raw.claimedGoals)) {
     p.claimedGoals = [...new Set(raw.claimedGoals.filter((x) => typeof x === 'string'))].slice(-40);

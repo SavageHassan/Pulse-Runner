@@ -3,6 +3,19 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { addOutline } from './Outline.js';
 import { cosmeticById, characterMeta } from '../game/Cosmetics.js';
+import { getLahoreAssets } from './LahoreTextures.js';
+import {
+  createCharacterRimUniforms,
+  attachCharacterRimAura,
+  buildMagnetFieldAura,
+  buildDoubleMultiplierAura,
+  buildSneakerFieldAura,
+  buildJetpackFlightAura,
+  buildShieldEnergyDome,
+  buildBoostSpeedAura,
+  buildRickshawRushAura,
+  buildCycleParkourAura
+} from './PowerupAuras.js';
 
 /**
  * The courier: an original stylized human, modelled in code.
@@ -93,7 +106,7 @@ export class Character3D {
     this.blink = 0;
 
     const pal = role === 'warden'
-      ? { jacket: 0x6d3b1e, accent: 0xf59e0b, trousers: 0xf4efe6, shoes: 0x3b2314, pack: 0x4a2511, capsule: 0xfbbf24 }
+      ? { jacket: 0x1b3a63, accent: 0xfacc15, trousers: 0x0f172a, shoes: 0x111827, pack: 0x0f172a, capsule: 0xfacc15 }
       : cosmeticById(cosmeticId);
     this._materials(pal);
     this._build();
@@ -130,6 +143,10 @@ export class Character3D {
       eyeWhite: make(0xfdfdfd, { roughness: 0.3 }),
       eyeDark: make(0x1a1420, { roughness: 0.35 })
     };
+    if (!this.ghost && this.role !== 'warden') {
+      this._rimUniforms = createCharacterRimUniforms();
+      for (const m of Object.values(this.mats)) attachCharacterRimAura(m, this._rimUniforms);
+    }
   }
 
   _build() {
@@ -154,45 +171,62 @@ export class Character3D {
     // ---- hips / pelvis -----------------------------------------------------
     this.torso.add(meshOf([at(rbox(0.33, 0.20, 0.23, 0.07), 0, 0.02)], M.trousersDark));
 
-    // ---- hoodie body: tapers from hips to chest, with a flared hem ---------
-    this.torso.add(meshOf([
-      at(rbox(0.36, 0.30, 0.25, 0.09), 0, 0.17),          // lower body
-      at(rbox(0.41, 0.26, 0.27, 0.10), 0, 0.37),          // chest
-      at(rbox(0.43, 0.09, 0.29, 0.04), 0, 0.055)          // hem, flared below the hips
-    ], M.hoodie));
+    // ---- upper body: tailored officer uniform for Warden, street hoodie for Runners ----
+    if (this.role === 'warden') {
+      this.torso.add(meshOf([
+        at(rbox(0.36, 0.30, 0.24, 0.07), 0, 0.17),
+        at(rbox(0.42, 0.26, 0.26, 0.08), 0, 0.37)
+      ], M.hoodie));
+      // Shirt collar tabs & breast pockets
+      this.torso.add(meshOf([
+        at(rbox(0.11, 0.11, 0.035, 0.01), -0.10, 0.34, 0.135),
+        at(rbox(0.11, 0.11, 0.035, 0.01), 0.10, 0.34, 0.135)
+      ], M.hoodieDark));
+      // shoulder caps
+      this.chest.add(meshOf([
+        at(sphere(0.096), -0.205, 0.08),
+        at(sphere(0.096), 0.205, 0.08)
+      ], M.hoodie));
+    } else {
+      this.torso.add(meshOf([
+        at(rbox(0.36, 0.30, 0.25, 0.09), 0, 0.17),          // lower body
+        at(rbox(0.41, 0.26, 0.27, 0.10), 0, 0.37),          // chest
+        at(rbox(0.43, 0.09, 0.29, 0.04), 0, 0.055)          // hem, flared below the hips
+      ], M.hoodie));
 
-    // kangaroo pocket + drawstrings + hood bundle: the details that make it
-    // read as a hoodie rather than a coloured block
-    this.torso.add(meshOf([
-      at(rbox(0.26, 0.12, 0.06, 0.03), 0, 0.16, 0.13),    // pocket
-      at(rbox(0.30, 0.05, 0.05, 0.02), 0, 0.455, 0.125)   // collar band
-    ], M.hoodieDark));
-    this.torso.add(meshOf([
-      at(capsule(0.012, 0.10), -0.05, 0.44, 0.145),       // drawstring L
-      at(capsule(0.012, 0.10), 0.05, 0.44, 0.145)         // drawstring R
-    ], M.accent, { cast: false }));
-    // hood, bunched behind the neck
-    this.chest.add(meshOf([
-      at(sphere(0.13), 0, 0.06, -0.14, 0, 0, 0, [1.25, 0.8, 0.9]),
-      at(rbox(0.30, 0.10, 0.12, 0.04), 0, 0.14, -0.10)
-    ], M.hoodie));
+      // kangaroo pocket + drawstrings + hood bundle: the details that make it
+      // read as a hoodie rather than a coloured block
+      this.torso.add(meshOf([
+        at(rbox(0.26, 0.12, 0.06, 0.03), 0, 0.16, 0.13),    // pocket
+        at(rbox(0.30, 0.05, 0.05, 0.02), 0, 0.455, 0.125)   // collar band
+      ], M.hoodieDark));
+      this.torso.add(meshOf([
+        at(capsule(0.012, 0.10), -0.05, 0.44, 0.145),       // drawstring L
+        at(capsule(0.012, 0.10), 0.05, 0.44, 0.145)         // drawstring R
+      ], M.accent, { cast: false }));
+      // hood, bunched behind the neck
+      this.chest.add(meshOf([
+        at(sphere(0.13), 0, 0.06, -0.14, 0, 0, 0, [1.25, 0.8, 0.9]),
+        at(rbox(0.30, 0.10, 0.12, 0.04), 0, 0.14, -0.10)
+      ], M.hoodie));
 
-    // shoulder caps so the arms do not look socketed into a slab
-    this.chest.add(meshOf([
-      at(sphere(0.095), -0.205, 0.08),
-      at(sphere(0.095), 0.205, 0.08)
-    ], M.hoodie));
+      // shoulder caps so the arms do not look socketed into a slab
+      this.chest.add(meshOf([
+        at(sphere(0.095), -0.205, 0.08),
+        at(sphere(0.095), 0.205, 0.08)
+      ], M.hoodie));
 
-    // ---- backpack with the capsule window ---------------------------------
-    this.chest.add(meshOf([at(rbox(0.26, 0.30, 0.14, 0.05), 0, 0.0, -0.19)], M.pack));
-    this.chest.add(meshOf([
-      at(rbox(0.28, 0.05, 0.16, 0.02), 0, -0.11, -0.19),
-      at(rbox(0.07, 0.34, 0.05, 0.02), -0.13, 0.04, -0.09, 0, 0, 0.12),  // strap L
-      at(rbox(0.07, 0.34, 0.05, 0.02), 0.13, 0.04, -0.09, 0, 0, -0.12)   // strap R
-    ], M.accent));
-    this.chest.add(meshOf([
-      at(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 10), 0, 0.02, -0.27, Math.PI / 2)
-    ], M.capsule, { cast: false }));
+      // ---- backpack with the capsule window ---------------------------------
+      this.chest.add(meshOf([at(rbox(0.26, 0.30, 0.14, 0.05), 0, 0.0, -0.19)], M.pack));
+      this.chest.add(meshOf([
+        at(rbox(0.28, 0.05, 0.16, 0.02), 0, -0.11, -0.19),
+        at(rbox(0.07, 0.34, 0.05, 0.02), -0.13, 0.04, -0.09, 0, 0, 0.12),  // strap L
+        at(rbox(0.07, 0.34, 0.05, 0.02), 0.13, 0.04, -0.09, 0, 0, -0.12)   // strap R
+      ], M.accent));
+      this.chest.add(meshOf([
+        at(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 10), 0, 0.02, -0.27, Math.PI / 2)
+      ], M.capsule, { cast: false }));
+    }
 
     // ---- neck --------------------------------------------------------------
     this.chest.add(meshOf([at(new THREE.CylinderGeometry(0.052, 0.058, 0.09, 10), 0, 0.17)], M.skinShade));
@@ -243,29 +277,129 @@ export class Character3D {
     }
 
     if (this.role === 'warden') {
-      // Lahore Traffic Warden peaked cap with gold badge + dark mustache + traffic baton!
-      this.head.add(meshOf([
-        at(rbox(0.30, 0.08, 0.30, 0.03), 0, 0.145, 0),
-        at(rbox(0.24, 0.03, 0.14, 0.01), 0, 0.115, 0.14)
-      ], M.trousers));
-      this.head.add(meshOf([
-        at(rbox(0.08, 0.05, 0.03, 0.01), 0, 0.145, 0.155)
-      ], M.accent, { cast: false }));
-      // Thick expressive mustache
-      this.head.add(meshOf([
-        at(rbox(0.11, 0.025, 0.03, 0.01), 0, -0.048, 0.128)
-      ], M.hair, { cast: false }));
-      // Yellow-and-black baton in right hand
-      if (this.armR && this.armR.fore) {
-        const baton = meshOf([
-          at(capsule(0.026, 0.38), 0, -0.30, 0.14, Math.PI / 3)
-        ], M.accent);
-        this.armR.fore.add(baton);
+      const assets = getLahoreAssets();
+      const { punjabBandTex, pakBadgeTex } = assets.charDetail || {};
+      const whiteCapMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.40 });
+      const visorMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.18, metalness: 0.35 });
+      const leatherMat = new THREE.MeshStandardMaterial({ color: 0x26150d, roughness: 0.42, metalness: 0.15 });
+      const bandMat = punjabBandTex
+        ? new THREE.MeshStandardMaterial({ map: punjabBandTex, roughness: 0.40, metalness: 0.08 })
+        : new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35 });
+      const badgeMat = pakBadgeTex
+        ? new THREE.MeshStandardMaterial({ map: pakBadgeTex, roughness: 0.25, metalness: 0.60 })
+        : M.accent;
+      const woodBatonMat = new THREE.MeshStandardMaterial({ color: 0x5c2e14, roughness: 0.46, metalness: 0.08 });
+      const saltHairMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.72 });
+      const shadeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.14, metalness: 0.78 });
+
+      // Authentic Flared Lahore Traffic Warden Peaked Cap + Checkered Band + Visor + Emblem
+      const capCrownGeo = new THREE.LatheGeometry([
+        new THREE.Vector2(0.002, 0.085),
+        new THREE.Vector2(0.14, 0.082),
+        new THREE.Vector2(0.188, 0.072),
+        new THREE.Vector2(0.148, 0.012)
+      ], 20);
+      const capCrown = new THREE.Mesh(capCrownGeo, whiteCapMat);
+      capCrown.position.set(0, 0.135, 0.005);
+      capCrown.rotation.x = -0.06;
+
+      const capBand = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.148, 0.044, 20, 1, true), bandMat);
+      capBand.position.set(0, 0.125, 0.005);
+
+      const visor = new THREE.Mesh(rbox(0.24, 0.022, 0.15, 0.01), visorMat);
+      visor.position.set(0, 0.105, 0.135);
+      visor.rotation.x = 0.26;
+
+      const crest = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.012, 14), badgeMat);
+      crest.rotation.x = Math.PI / 2;
+      crest.position.set(0, 0.165, 0.165);
+
+      // Gold-rimmed Inspector Aviator Shades
+      for (const sx of [-0.056, 0.056]) {
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.014, 12), shadeMat);
+        lens.rotation.x = Math.PI / 2;
+        lens.scale.set(1.22, 1, 0.88);
+        lens.position.set(sx, 0.014, 0.134);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.004, 6, 14), M.accent);
+        rim.scale.set(1.22, 0.88, 1);
+        rim.position.set(sx, 0.014, 0.139);
+        this.head.add(lens, rim);
       }
-      this.root.scale.set(1.12, 1.08, 1.12);
+
+      // Sculpted Curved Punjabi Inspector Handlebar Mustache
+      const stacheCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.082, -0.040, 0.106),
+        new THREE.Vector3(-0.048, -0.056, 0.132),
+        new THREE.Vector3(0, -0.046, 0.142),
+        new THREE.Vector3(0.048, -0.056, 0.132),
+        new THREE.Vector3(0.082, -0.040, 0.106)
+      ]);
+      const stache = new THREE.Mesh(new THREE.TubeGeometry(stacheCurve, 18, 0.015, 8, false), saltHairMat);
+      this.head.add(capCrown, capBand, visor, crest, stache);
+
+      // Sam Browne Cross-Belt + Duty Waist Belt + Brass Buckle + Shoulder Radio Mic + Whistle
+      const crossBelt = new THREE.Mesh(rbox(0.048, 0.48, 0.27, 0.012), leatherMat);
+      crossBelt.rotation.z = 0.56;
+      crossBelt.position.set(0, 0.0, 0);
+      const waistBelt = new THREE.Mesh(rbox(0.39, 0.064, 0.27, 0.014), leatherMat);
+      waistBelt.position.set(0, -0.22, 0);
+      const buckle = new THREE.Mesh(rbox(0.082, 0.068, 0.024, 0.006), M.accent);
+      buckle.position.set(0, -0.22, 0.142);
+      const radioMic = new THREE.Mesh(rbox(0.042, 0.062, 0.032, 0.008), visorMat);
+      radioMic.position.set(-0.14, 0.11, 0.11);
+      const badge = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.012, 12), badgeMat);
+      badge.rotation.x = Math.PI / 2;
+      badge.position.set(0.10, 0.06, 0.142);
+      this.chest.add(crossBelt, waistBelt, buckle, radioMic, badge);
+
+      // Epaulets with brass rank pips
+      for (const sx of [-0.155, 0.155]) {
+        const ep = new THREE.Mesh(rbox(0.11, 0.024, 0.072, 0.008), M.trousers);
+        ep.position.set(sx, 0.155, 0);
+        this.chest.add(ep);
+      }
+
+      // Turned hardwood Lathi / Danda baton in right hand
+      if (this.armR && this.armR.fore) {
+        const baton = new THREE.Mesh(capsule(0.022, 0.44), woodBatonMat);
+        baton.position.set(0, -0.26, 0.16);
+        baton.rotation.x = Math.PI / 3;
+        const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.055, 10), M.accent);
+        ferrule.position.set(0, -0.24, 0.06);
+        ferrule.rotation.x = Math.PI / 3;
+        this.armR.fore.add(baton, ferrule);
+      }
+      // 3D Alert '!' & whistle rings over Chacha's peaked cap
+      const alertG = new THREE.Group();
+      alertG.position.set(0, 0.42, 0.02);
+      const exclBar = new THREE.Mesh(rbox(0.06, 0.24, 0.06, 0.02), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      exclBar.position.y = 0.14;
+      const exclDot = new THREE.Mesh(sphere(0.04, 8), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+      exclDot.position.y = -0.02;
+      alertG.add(exclBar, exclDot);
+      this._alertRings = [];
+      for (let i = 0; i < 2; i++) {
+        const r = new THREE.Mesh(
+          new THREE.TorusGeometry(0.24, 0.022, 8, 22),
+          new THREE.MeshBasicMaterial({ color: i === 0 ? 0xfacc15 : 0xff6b00, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        r.rotation.x = Math.PI / 2;
+        r.position.y = 0.08;
+        alertG.add(r);
+        this._alertRings.push(r);
+      }
+      alertG.visible = false;
+      this.head.add(alertG);
+      this.headAlert = alertG;
+
+      this.root.scale.set(1.20, 1.24, 1.20);
     } else if (!this.ghost) {
       this.charProps = new THREE.Group();
       this.head.add(this.charProps);
+      this.bodyProps = new THREE.Group();
+      this.chest.add(this.bodyProps);
+      this.hipProps = new THREE.Group();
+      this.torso.add(this.hipProps);
       this._buildCharacterStyle(this.modelStyle);
 
       // Animated trailing scarf / dupatta anchored to shoulders
@@ -278,62 +412,297 @@ export class Character3D {
       this.chest.add(this.scarf);
 
       // ---- Active Power-Up 3D Gear attached directly to the runner ----
-      // 1) Jetpack twin thrusters + glowing flames
+      const noOut = (m) => { m.userData.noOutline = true; return m; };
+      const outerFlameMat = new THREE.MeshBasicMaterial({
+        color: 0xff6b00, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false
+      });
+
+      // 1) Enchanted Sheesh Mahal Flying Carpet under Rumi's feet
       this.jetpackGear = new THREE.Group();
-      const jpMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, metalness: 0.55, roughness: 0.3 });
-      const jpGold = new THREE.MeshStandardMaterial({ color: 0xffc83d, emissive: 0xffa800, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.25 });
-      const flameMat = new THREE.MeshBasicMaterial({ color: 0xff9f1c });
-      for (const sx of [-0.14, 0.14]) {
-        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.44, 10), jpMat);
-        tank.position.set(sx, 0.02, -0.26);
-        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), jpGold);
-        cap.position.set(sx, 0.24, -0.26);
-        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.42, 8), flameMat);
-        flame.rotation.x = Math.PI;
-        flame.position.set(sx, -0.36, -0.26);
-        this.jetpackGear.add(tank, cap, flame);
+      const assets = getLahoreAssets();
+      const jpGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.35, metalness: 0.72, roughness: 0.24 });
+      const jpRuby = new THREE.MeshStandardMaterial({ color: 0xbe123c, emissive: 0x881337, emissiveIntensity: 0.28, roughness: 0.32 });
+      this._carpetStrips = [];
+      this._carpetTassels = [];
+      const stripGeo = rbox(0.90, 0.044, 0.28, 0.015);
+      for (const sz of [-0.46, -0.23, 0, 0.23, 0.46]) {
+        const st = new THREE.Mesh(stripGeo, assets.flyingCarpet);
+        st.position.set(0, 0.04, sz);
+        this.jetpackGear.add(st);
+        this._carpetStrips.push(st);
+      }
+      for (const sx of [-0.46, 0.46]) {
+        const rail = new THREE.Mesh(rbox(0.05, 0.046, 1.22, 0.015), jpRuby);
+        rail.position.set(sx, 0.04, 0);
+        this.jetpackGear.add(rail);
+      }
+      for (const sz of [-0.60, 0.60]) {
+        const trim = new THREE.Mesh(rbox(0.96, 0.05, 0.055, 0.015), jpGold);
+        trim.position.set(0, 0.04, sz);
+        this.jetpackGear.add(trim);
+      }
+      for (const [tx, tz] of [[-0.46, -0.60], [0.46, -0.60], [-0.46, 0.60], [0.46, 0.60]]) {
+        const tp = new THREE.Group();
+        tp.position.set(tx, 0.03, tz);
+        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.030, 0.15, 8), jpGold);
+        cord.position.y = -0.08;
+        tp.add(cord);
+        this.jetpackGear.add(tp);
+        this._carpetTassels.push(tp);
       }
       this.jetpackGear.visible = false;
-      this.chest.add(this.jetpackGear);
+      this.root.add(this.jetpackGear);
+      this._jetpackAura = buildJetpackFlightAura();
+      this.root.add(this._jetpackAura.group);
 
-      // 2) Street Shield glowing energy bubble
-      this.shieldBubble = new THREE.Mesh(
-        new THREE.SphereGeometry(0.95, 16, 12),
-        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.22, depthWrite: false, wireframe: false })
-      );
-      this.shieldBubble.position.set(0, 0.95, 0);
-      this.shieldBubble.visible = false;
+      // 2) Street Shield Fresnel Protective Dome + Orbital Rings
+      this._shieldAura = buildShieldEnergyDome();
+      this.shieldBubble = this._shieldAura.group;
       this.root.add(this.shieldBubble);
 
-      // 3) Rickshaw Rush Turbo Auto-Rickshaw mount around the runner!
+      // 3) Dual Rideable Auto-Rickshaws (Truck-Art Tuk-Tuk + Vintage Old 3-Wheeler)
       this.rickshawGear = new THREE.Group();
-      const rkGreen = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.35, metalness: 0.2 });
-      const rkGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xffb800, emissiveIntensity: 0.7, roughness: 0.3 });
-      const rkHull = new THREE.Mesh(rbox(1.15, 0.52, 1.55, 0.12), rkGreen);
-      rkHull.position.set(0, 0.42, 0.08);
-      const rkTrim = new THREE.Mesh(rbox(1.22, 0.14, 1.62, 0.05), rkGold);
-      rkTrim.position.set(0, 0.56, 0.08);
-      const rkHead = new THREE.Mesh(sphere(0.14, 8), new THREE.MeshBasicMaterial({ color: 0xfff3b0 }));
-      rkHead.position.set(0, 0.48, 0.88);
-      this.rickshawGear.add(rkHull, rkTrim, rkHead);
+      const rkLahore = new THREE.Group();
+      const rkGreen = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.28, metalness: 0.35 });
+      const rkGold = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.22, roughness: 0.25, metalness: 0.4 });
+      const rkMag = new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xdb2777, emissiveIntensity: 0.22, roughness: 0.3 });
+      const rkSeat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.65 });
+      const rkTire = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78 });
+      const rkChrome = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.2, metalness: 0.8 });
+      const rkGlass = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.1, transparent: true, opacity: 0.46 });
+      const rkDeck = new THREE.Mesh(rbox(1.00, 0.14, 1.48, 0.045), rkGreen);
+      rkDeck.position.set(0, 0.19, -0.02);
+      const rkNose = new THREE.Mesh(rbox(0.60, 0.50, 0.48, 0.08), rkGreen);
+      rkNose.position.set(0, 0.40, 0.58); rkNose.rotation.x = 0.14;
+      const rkCowl = new THREE.Mesh(rbox(0.64, 0.12, 0.50, 0.04), rkGold);
+      rkCowl.position.set(0, 0.56, 0.54);
+      const rkShield = noOut(new THREE.Mesh(rbox(0.64, 0.42, 0.035, 0.015), rkGlass));
+      rkShield.position.set(0, 0.90, 0.48); rkShield.rotation.x = -0.18;
+      const rkBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.54, 8), rkChrome);
+      rkBar.rotation.z = Math.PI / 2; rkBar.position.set(0, 0.78, 0.34);
+      const rkCush = new THREE.Mesh(rbox(0.62, 0.11, 0.38, 0.04), rkSeat);
+      rkCush.position.set(0, 0.34, -0.10);
+      const rkBack = new THREE.Mesh(rbox(0.60, 0.28, 0.10, 0.03), rkSeat);
+      rkBack.position.set(0, 0.48, -0.32);
+      const rkHead = noOut(new THREE.Mesh(sphere(0.105, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3b0 })));
+      rkHead.position.set(0, 0.42, 0.84);
+      for (const sx of [-0.48, 0.48]) {
+        const sp = new THREE.Mesh(rbox(0.08, 0.24, 1.02, 0.03), rkMag); sp.position.set(sx, 0.30, -0.12);
+        const gr = new THREE.Mesh(rbox(0.10, 0.06, 1.10, 0.02), rkGold); gr.position.set(sx, 0.42, -0.12);
+        const pF = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 1.12, 8), rkChrome); pF.position.set(sx * 0.88, 1.00, 0.40); pF.rotation.x = -0.12;
+        const pB = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.024, 1.10, 8), rkChrome); pB.position.set(sx * 0.92, 0.99, -0.56);
+        rkLahore.add(sp, gr, pF, pB);
+      }
+      const canopy = new THREE.Mesh(rbox(0.92, 0.08, 1.08, 0.035), rkGold);
+      canopy.position.set(0, 1.59, -0.10);
+      const canopyRim = new THREE.Mesh(rbox(0.98, 0.07, 1.14, 0.02), rkGreen); canopyRim.position.set(0, 1.54, -0.10);
+      const tajR = new THREE.Mesh(rbox(0.68, 0.14, 0.06, 0.02), rkMag); tajR.position.set(0, 1.66, -0.64);
+      rkLahore.add(rkDeck, rkNose, rkCowl, rkShield, rkBar, rkCush, rkBack, rkHead, canopy, canopyRim, tajR);
+      this._rickWheels = [];
+      for (const [wx, wy, wz] of [[0, 0.15, 0.62], [-0.48, 0.15, -0.46], [0.48, 0.15, -0.46]]) {
+        const wg = new THREE.Group();
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.10, 12), rkTire); tire.rotation.z = Math.PI / 2;
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.11, 8), rkChrome); rim.rotation.z = Math.PI / 2;
+        wg.add(tire, rim); wg.position.set(wx, wy, wz);
+        rkLahore.add(wg); this._rickWheels.push(wg);
+      }
+
+      const rkVintage = new THREE.Group();
+      const vinBlack = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.35, metalness: 0.25 });
+      const vinYellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.32 });
+      const vinCanvas = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.85 });
+      const vDeck = new THREE.Mesh(rbox(0.96, 0.14, 1.46, 0.045), vinBlack); vDeck.position.set(0, 0.19, -0.02);
+      const vNose = new THREE.Mesh(rbox(0.56, 0.52, 0.46, 0.10), vinBlack); vNose.position.set(0, 0.42, 0.56);
+      const vLamp = noOut(new THREE.Mesh(sphere(0.095, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff3b0 }))); vLamp.position.set(0, 0.50, 0.82);
+      const vBar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.54, 8), rkChrome); vBar.rotation.z = Math.PI / 2; vBar.position.set(0, 0.78, 0.34);
+      const vRoof = new THREE.Mesh(rbox(0.92, 0.09, 1.08, 0.04), vinCanvas);
+      vRoof.position.set(0, 1.59, -0.10);
+      for (const sx of [-0.46, 0.46]) {
+        const sp = new THREE.Mesh(rbox(0.08, 0.28, 1.00, 0.03), vinYellow); sp.position.set(sx, 0.32, -0.12);
+        const pF = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.022, 1.12, 8), rkChrome); pF.position.set(sx * 0.88, 1.00, 0.40); pF.rotation.x = -0.12;
+        const pB = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.022, 1.10, 8), rkChrome); pB.position.set(sx * 0.92, 0.99, -0.56);
+        rkVintage.add(sp, pF, pB);
+      }
+      rkVintage.add(vDeck, vNose, vLamp, vBar, vRoof);
+      this._rickWheelsVintage = [];
+      for (const [wx, wy, wz] of [[0, 0.15, 0.62], [-0.46, 0.15, -0.46], [0.46, 0.15, -0.46]]) {
+        const wg = new THREE.Group();
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.10, 12), rkTire); tire.rotation.z = Math.PI / 2;
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.11, 8), vinYellow); rim.rotation.z = Math.PI / 2;
+        wg.add(tire, rim); wg.position.set(wx, wy, wz);
+        rkVintage.add(wg); this._rickWheelsVintage.push(wg);
+      }
+      rkVintage.visible = false;
+
+      this._boardFlames = [];
+      for (const sx of [-0.24, 0.24]) {
+        const fl = noOut(new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.44, 10), outerFlameMat));
+        fl.rotation.x = -Math.PI / 2; fl.position.set(sx, 0.20, -1.04);
+        this.rickshawGear.add(fl); this._boardFlames.push(fl);
+      }
+      this.rickshawGear.add(rkLahore, rkVintage);
+      this._rickLahore = rkLahore;
+      this._rickVintage = rkVintage;
+      this._rickVariant = 0;
+      this._wasRidingRickshaw = false;
+      this._rickshawAura = buildRickshawRushAura();
+      this.rickshawGear.add(this._rickshawAura.group);
       this.rickshawGear.visible = false;
       this.root.add(this.rickshawGear);
+
+      // 3b) Rideable Lahore BMX Street Cycle + Parkour Aura
+      this.cycleGear = new THREE.Group();
+      const cyRed = new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xbe123c, emissiveIntensity: 0.24, roughness: 0.26, metalness: 0.48 });
+      this._cycleWheels = [];
+      for (const wz of [0.50, -0.46]) {
+        const wg = new THREE.Group();
+        const tire = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.042, 8, 20), rkTire); tire.rotation.y = Math.PI / 2;
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.015, 6, 16), rkChrome); rim.rotation.y = Math.PI / 2;
+        const spA = new THREE.Mesh(rbox(0.018, 0.38, 0.022, 0.004), rkChrome);
+        const spB = new THREE.Mesh(rbox(0.018, 0.022, 0.38, 0.004), rkChrome);
+        wg.add(tire, rim, spA, spB); wg.position.set(0, 0.28, wz);
+        this.cycleGear.add(wg); this._cycleWheels.push(wg);
+      }
+      const mkTube = (x1, y1, z1, x2, y2, z2, r, mat) => {
+        const p1 = new THREE.Vector3(x1, y1, z1), p2 = new THREE.Vector3(x2, y2, z2);
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, p1.distanceTo(p2), 8), mat);
+        m.position.copy(p1).add(p2).multiplyScalar(0.5);
+        m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
+        return m;
+      };
+      this.cycleGear.add(
+        mkTube(0, 0.62, -0.14, 0, 0.66, 0.36, 0.025, cyRed),
+        mkTube(0, 0.30, 0.02, 0, 0.64, 0.36, 0.028, cyRed),
+        mkTube(0, 0.30, 0.02, 0, 0.66, -0.14, 0.025, cyRed),
+        mkTube(0, 0.28, 0.50, 0, 0.68, 0.36, 0.024, rkGold),
+        mkTube(0, 0.68, 0.36, 0, 0.88, 0.32, 0.022, rkChrome)
+      );
+      const cBar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.52, 8), rkChrome);
+      cBar.rotation.z = Math.PI / 2; cBar.position.set(0, 0.88, 0.32);
+      const cSad = new THREE.Mesh(rbox(0.15, 0.06, 0.24, 0.02), rkTire); cSad.position.set(0, 0.70, -0.15);
+      this.cycleGear.add(cBar, cSad);
+      this._cycleAura = buildCycleParkourAura();
+      this.cycleGear.add(this._cycleAura.group);
+      this.cycleGear.visible = false;
+      this.root.add(this.cycleGear);
+
+      // 4) Lahore Express / Boost Solar Supersonic Speed-Cone Aura
+      this._boostAura = buildBoostSpeedAura();
+      this.boostAura = this._boostAura.group;
+      this.root.add(this.boostAura);
+
+      // 5) Coin Magnet Subway Surfers Pulsing Electromagnetic Field Aura + Floating Magnet
+      this._magnetFieldAura = buildMagnetFieldAura();
+      this.root.add(this._magnetFieldAura.group);
+
+      // 5b) 2x Multiplier Floating Golden "×2" Medallion & Halo
+      this._doubleAura = buildDoubleMultiplierAura();
+      this.root.add(this._doubleAura.group);
+
+      // 6) Super Sneakers winged boots attached directly to left and right knees/ankles + Spring Wave Aura
+      this._sneakerAura = buildSneakerFieldAura();
+      this.root.add(this._sneakerAura.group);
+      const sLime = new THREE.MeshStandardMaterial({ color: 0x84cc16, emissive: 0x4d7c0f, emissiveIntensity: 0.35, roughness: 0.28 });
+      const sWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.26 });
+      const sCyan = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+      const sGold = new THREE.MeshStandardMaterial({ color: 0xfde047, metalness: 0.7, roughness: 0.2 });
+      this._sneakerPair = [];
+      for (const [leg, side] of [[this.legL, -1], [this.legR, 1]]) {
+        if (!leg?.knee) continue;
+        const boot = new THREE.Group();
+        const sole = new THREE.Mesh(rbox(0.145, 0.055, 0.28, 0.022), sWhite); sole.position.set(0, -0.275, 0.035);
+        const pod = noOut(new THREE.Mesh(rbox(0.15, 0.024, 0.10, 0.01), sCyan)); pod.position.set(0, -0.275, -0.05);
+        const upper = new THREE.Mesh(rbox(0.135, 0.095, 0.22, 0.03), sLime); upper.position.set(0, -0.225, 0.025);
+        const wing = new THREE.Mesh(rbox(0.025, 0.09, 0.14, 0.01), sGold);
+        wing.position.set(side * 0.082, -0.20, -0.04); wing.rotation.x = 0.35; wing.rotation.y = side * 0.35;
+        boot.add(sole, pod, upper, wing);
+        boot.visible = false;
+        leg.knee.add(boot);
+        this._sneakerPair.push(boot);
+      }
     }
   }
 
   _buildCharacterStyle(style) {
     if (!this.charProps) return;
     this.charProps.clear();
+    if (this.bodyProps) this.bodyProps.clear();
+    if (this.hipProps) this.hipProps.clear();
     const M = this.mats;
     if (style === 'zara') {
-      // Zara: vibrant headband + high flowing ponytail!
       this.charProps.add(meshOf([
         at(rbox(0.28, 0.05, 0.28, 0.02), 0, 0.09, 0),
         at(sphere(0.085, 10), 0, 0.09, -0.17),
         at(capsule(0.055, 0.24), 0, -0.04, -0.22, 0.32)
       ], M.accent));
+    } else if (style === 'mehak') {
+      this.charProps.add(meshOf([
+        at(rbox(0.28, 0.04, 0.28, 0.018), 0, 0.09, 0),
+        at(capsule(0.032, 0.22), -0.135, -0.06, -0.10, 0.16, 0, -0.15),
+        at(capsule(0.032, 0.22), 0.135, -0.06, -0.10, 0.16, 0, 0.15)
+      ], M.hair));
+      this.charProps.add(meshOf([at(sphere(0.026, 8), 0, 0.07, 0.138)], M.capsule, { cast: false }));
+      if (this.hipProps) this.hipProps.add(meshOf([at(new THREE.CylinderGeometry(0.18, 0.28, 0.28, 14), 0, 0.02, 0)], M.hoodie));
+    } else if (style === 'areeba') {
+      this.charProps.add(meshOf([
+        at(rbox(0.29, 0.04, 0.22, 0.015), 0, 0.13, 0),
+        at(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 10), -0.155, 0.02, 0, 0, 0, Math.PI / 2),
+        at(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 10), 0.155, 0.02, 0, 0, 0, Math.PI / 2),
+        at(new THREE.ConeGeometry(0.032, 0.07, 4), -0.10, 0.18, 0, 0, 0, 0.3),
+        at(new THREE.ConeGeometry(0.032, 0.07, 4), 0.10, 0.18, 0, 0, 0, -0.3)
+      ], M.accent));
+      this.charProps.add(meshOf([at(rbox(0.20, 0.045, 0.05, 0.02), 0, 0.018, 0.132)], M.capsule, { cast: false }));
+    } else if (style === 'noor') {
+      this.charProps.add(meshOf([
+        at(new THREE.CylinderGeometry(0.12, 0.11, 0.05, 14), 0, 0.145, 0),
+        at(new THREE.ConeGeometry(0.035, 0.09, 5), 0, 0.20, 0.09),
+        at(new THREE.ConeGeometry(0.028, 0.075, 5), -0.095, 0.18, 0.04),
+        at(new THREE.ConeGeometry(0.028, 0.075, 5), 0.095, 0.18, 0.04)
+      ], M.accent));
+      if (this.bodyProps) this.bodyProps.add(meshOf([at(rbox(0.42, 0.66, 0.03, 0.01), 0, -0.22, -0.25, 0.18)], M.hoodieDark));
+    } else if (style === 'robot') {
+      this.charProps.add(meshOf([
+        at(sphere(0.155, 14, 12), 0, 0.02, 0),
+        at(new THREE.CylinderGeometry(0.008, 0.012, 0.12, 6), -0.10, 0.21, 0),
+        at(new THREE.CylinderGeometry(0.008, 0.012, 0.12, 6), 0.10, 0.21, 0)
+      ], M.hoodie));
+      this.charProps.add(meshOf([at(rbox(0.18, 0.048, 0.05, 0.015), 0, 0.02, 0.145)], M.capsule, { cast: false }));
+      if (this.bodyProps) this.bodyProps.add(meshOf([at(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12), 0, 0.02, 0.142, Math.PI / 2)], M.capsule, { cast: false }));
+    } else if (style === 'dino') {
+      this.charProps.add(meshOf([
+        at(rbox(0.26, 0.22, 0.26, 0.04), 0, 0.03, 0),
+        at(rbox(0.19, 0.12, 0.22, 0.03), 0, 0.03, 0.18),
+        at(rbox(0.16, 0.055, 0.19, 0.02), 0, -0.07, 0.16, 0.15)
+      ], M.hoodie));
+      this.charProps.add(meshOf([
+        at(new THREE.ConeGeometry(0.03, 0.075, 5), 0, 0.17, -0.02, -0.35),
+        at(new THREE.ConeGeometry(0.03, 0.075, 5), 0, 0.12, -0.12, -0.65)
+      ], M.accent));
+      if (this.hipProps) this.hipProps.add(meshOf([
+        at(new THREE.CylinderGeometry(0.04, 0.12, 0.62, 10), 0, -0.04, -0.40, Math.PI / 2 + 0.18)
+      ], M.hoodie));
+    } else if (style === 'cricket') {
+      this.charProps.add(meshOf([
+        at(sphere(0.145, 14, 10), 0, 0.07, 0, 0, 0, 0, [1.02, 0.85, 1.05]),
+        at(rbox(0.20, 0.025, 0.13, 0.01), 0, 0.06, 0.14)
+      ], M.accent));
+      if (this.bodyProps) this.bodyProps.add(meshOf([at(rbox(0.10, 0.56, 0.035, 0.01), 0.02, 0.0, -0.28, 0, 0, -0.45)], M.shoe));
+    } else if (style === 'dervish') {
+      this.charProps.add(meshOf([
+        at(new THREE.CylinderGeometry(0.075, 0.13, 0.26, 16), 0, 0.22, 0)
+      ], M.accent));
+      if (this.bodyProps) this.bodyProps.add(meshOf([at(rbox(0.42, 0.66, 0.03, 0.01), 0, -0.22, -0.25, 0.18)], M.accent));
+    } else if (style === 'ustad') {
+      this.charProps.add(meshOf([
+        at(new THREE.TorusGeometry(0.12, 0.045, 8, 16), 0, 0.11, 0, Math.PI / 2),
+        at(new THREE.ConeGeometry(0.035, 0.12, 6), 0.02, 0.21, 0.08)
+      ], M.accent));
+    } else if (style === 'warden_runner') {
+      this.charProps.add(meshOf([
+        at(new THREE.CylinderGeometry(0.16, 0.13, 0.09, 14), 0, 0.15, 0),
+        at(rbox(0.22, 0.022, 0.13, 0.01), 0, 0.105, 0.14)
+      ], M.shoe));
     } else if (style === 'bilal') {
-      // Bilal: sleek visor cap + cool dark shades!
       this.charProps.add(meshOf([
         at(rbox(0.27, 0.07, 0.27, 0.03), 0, 0.13, 0.01),
         at(rbox(0.22, 0.025, 0.13, 0.01), 0, 0.105, 0.15)
@@ -342,7 +711,6 @@ export class Character3D {
         at(rbox(0.21, 0.055, 0.05, 0.02), 0, 0.018, 0.132)
       ], M.eyeDark, { cast: false }));
     } else {
-      // Rumi: iconic backwards graffiti street cap!
       this.charProps.add(meshOf([
         at(rbox(0.27, 0.07, 0.27, 0.03), 0, 0.135, -0.01),
         at(rbox(0.20, 0.025, 0.13, 0.01), 0, 0.11, -0.15)
@@ -350,13 +718,20 @@ export class Character3D {
     }
   }
 
-  setPowerGear({ jetpack = false, shield = false, rickshaw = false, rush = false } = {}) {
-    if (this.jetpackGear) this.jetpackGear.visible = !!jetpack;
-    if (this.shieldBubble) {
-      this.shieldBubble.visible = !!shield || !!rush;
-      this.shieldBubble.material.color.setHex(rush ? 0xfacc15 : 0x38bdf8);
-    }
-    if (this.rickshawGear) this.rickshawGear.visible = !!rickshaw;
+  setPowerGear(flags = {}) {
+    this._powerFlags = flags;
+    if (this.jetpackGear) this.jetpackGear.visible = !!flags.jetpack;
+    if (this._jetpackAura) this._jetpackAura.group.visible = !!flags.jetpack;
+    if (this.shieldBubble) this.shieldBubble.visible = !!flags.shield;
+    if (this.rickshawGear) this.rickshawGear.visible = !!flags.rickshaw && !flags.jetpack;
+    if (this._rickshawAura) this._rickshawAura.group.visible = !!flags.rickshaw && !flags.jetpack;
+    if (this.cycleGear) this.cycleGear.visible = !!flags.cycle && !flags.jetpack && !flags.rickshaw;
+    if (this._cycleAura) this._cycleAura.group.visible = !!flags.cycle && !flags.jetpack && !flags.rickshaw;
+    if (this.boostAura) this.boostAura.visible = !!(flags.boost || flags.rush);
+    if (this._magnetFieldAura) this._magnetFieldAura.group.visible = !!flags.magnet;
+    if (this._doubleAura) this._doubleAura.group.visible = !!(flags.double || flags.rush);
+    if (this._sneakerAura) this._sneakerAura.group.visible = !!flags.sneakers;
+    if (this._sneakerPair) for (const b of this._sneakerPair) b.visible = !!flags.sneakers;
   }
 
   _buildHead() {
@@ -422,7 +797,11 @@ export class Character3D {
         at(rbox(0.03, 0.045, 0.03, 0.012), side * -0.042, -0.215, 0.012)
       ], M.skin));
 
-      return { hip: shoulder, knee: elbow };
+      const handAnchor = new THREE.Object3D();
+      handAnchor.position.set(0, -0.24, 0.015);
+      elbow.add(handAnchor);
+
+      return { hip: shoulder, knee: elbow, fore: elbow, handAnchor };
     };
     this.armL = mk(-1);
     this.armR = mk(1);
@@ -457,10 +836,32 @@ export class Character3D {
         at(rbox(0.115, 0.018, 0.09, 0.008), 0, -0.238, 0.03)
       ], M.accent, { cast: false }));
 
-      return { hip, knee };
+      const ankleAnchor = new THREE.Object3D();
+      ankleAnchor.position.set(0, -0.22, 0.0);
+      knee.add(ankleAnchor);
+
+      return { hip, knee, ankleAnchor };
     };
     this.legL = mk(-1);
     this.legR = mk(1);
+  }
+
+  getCaptureGripWorldPos(out = new THREE.Vector3()) {
+    this.root.updateMatrixWorld(true);
+    if (this.armL?.handAnchor) return this.armL.handAnchor.getWorldPosition(out);
+    return this.root.getWorldPosition(out).add(new THREE.Vector3(0, 1.65, 0));
+  }
+
+  getCapturedAnkleWorldPos(out = new THREE.Vector3()) {
+    this.root.updateMatrixWorld(true);
+    if (this.legR?.ankleAnchor) return this.legR.ankleAnchor.getWorldPosition(out);
+    return this.root.getWorldPosition(out);
+  }
+
+  getHeadWorldPos(out = new THREE.Vector3()) {
+    this.root.updateMatrixWorld(true);
+    if (this.head) return this.head.getWorldPosition(out);
+    return this.root.getWorldPosition(out);
   }
 
   _makeGhost() {
@@ -473,6 +874,10 @@ export class Character3D {
     if (this.ghost) return;
     const c = cosmeticById(id);
     this.modelStyle = characterMeta(id).modelStyle || 'rumi';
+    const skinHex = this.modelStyle === 'robot' ? 0x64748b : this.modelStyle === 'dino' ? 0x16a34a : 0xf0b891;
+    this.mats.skin?.color.setHex(skinHex);
+    this.mats.skinShade?.color.setHex(mul(skinHex, 0.85));
+    this.mats.hair?.color.setHex(this.modelStyle === 'ustad' || this.modelStyle === 'warden_runner' ? 0x475569 : 0x2b1d16);
     if (this.charProps) this._buildCharacterStyle(this.modelStyle);
     this.mats.hoodie.color.setHex(c.jacket);
     this.mats.hoodieDark.color.setHex(mul(c.jacket, 0.72));
@@ -514,9 +919,17 @@ export class Character3D {
 
     // lean into the lane change, carried on the whole body
     this.lean += ((s.lean || 0) - this.lean) * Math.min(1, dt * 12);
-    this.root.rotation.z = -this.lean * 0.26;
-    this.torso.rotation.y = this.lean * 0.2;
-    this.head.rotation.y = -this.lean * 0.12;
+    if (mode === 'captured') {
+      const capK = s.captureBlend ?? 1;
+      const flipK = s.flipBlend ?? capK;
+      this.root.rotation.z = Math.PI * flipK + Math.sin(performance.now() * 0.0068) * 0.06 * flipK;
+      this.torso.rotation.y = 0;
+      this.head.rotation.y = 0;
+    } else {
+      this.root.rotation.z = -this.lean * 0.26;
+      this.torso.rotation.y = this.lean * 0.2;
+      this.head.rotation.y = -this.lean * 0.12;
+    }
 
     // blink on a timer, in every state — it is most of what makes a face
     // look alive rather than moulded
@@ -527,50 +940,128 @@ export class Character3D {
       this.eyes.scale.y = 1 - Math.sin(this.blink * Math.PI) * 0.92;
     }
 
+    const merged = this._powerFlags ? { ...this._powerFlags, ...s } : s;
+    const ridingRickshaw = !!merged.rickshaw && !merged.jetpack && mode !== 'crash';
+    const ridingCycle = !!merged.cycle && !merged.jetpack && !ridingRickshaw && mode !== 'crash';
+
     switch (mode) {
+      case 'opening': {
+        reset();
+        if (s.openingBeat === 'steal') {
+          this.hips.position.y = 0.88;
+          this.torso.rotation.x = 0.10;
+          this.head.rotation.y = 0.55;
+          AL.hip.rotation.x = -1.45 * (s.stealReach ?? 0.85);
+          AL.hip.rotation.z = 0.72 * (s.stealReach ?? 0.85);
+          set(L, 0.10); set(R, -0.10);
+        } else {
+          const hoist = s.hoistBlend ?? 1;
+          const stride = 1.45 + Math.min(1.5, speed * 0.05);
+          this.phase += dt * (speed / stride) * Math.PI;
+          const p = this.phase;
+          set(L, Math.sin(p) * 0.95);
+          set(R, Math.sin(p + Math.PI) * 0.95);
+          L.knee.rotation.x = -Math.max(0, Math.sin(p - 0.85)) * 1.4;
+          R.knee.rotation.x = -Math.max(0, Math.sin(p + Math.PI - 0.85)) * 1.4;
+          const swingAL = Math.sin(p + Math.PI) * 0.72;
+          AL.hip.rotation.x = swingAL * (1 - hoist) + (-2.05 + Math.sin(p) * 0.12) * hoist;
+          AL.hip.rotation.z = 0.12 * (1 - hoist) + 0.28 * hoist;
+          AR.hip.rotation.x = Math.sin(p) * 0.72;
+          AL.knee.rotation.x = -0.65 * (1 - hoist) - 0.35 * hoist;
+          AR.knee.rotation.x = -0.75 - Math.max(0, Math.sin(p + Math.PI)) * 0.45;
+          this.hips.position.y = 0.88 + Math.abs(Math.sin(p)) * 0.042;
+          this.torso.rotation.x = 0.14 * (1 - hoist) + 0.04 * hoist;
+          this.head.rotation.y = (s.openingLook ?? 0.52) * hoist;
+        }
+        break;
+      }
+      case 'alert': {
+        reset();
+        const w = Math.sin(this.stateT * 18) * 0.28;
+        this.torso.rotation.x = -0.06;
+        AR.hip.rotation.x = -2.2 + w;
+        AL.hip.rotation.x = -1.45;
+        AL.hip.rotation.z = 0.35;
+        break;
+      }
       case 'run': {
         reset();
-        // Stride length grows with speed so cadence follows pace and the feet
-        // do not skate across the ground.
-        const stride = 1.45 + Math.min(1.5, speed * 0.05);
-        this.phase += dt * (speed / stride) * Math.PI;
-        const p = this.phase;
+        if (ridingRickshaw) {
+          this.hips.position.y = 0.56 + Math.sin(performance.now() * 0.014) * 0.015;
+          this.torso.rotation.x = 0.12;
+          set(L, 1.30); set(R, 1.30);
+          L.knee.rotation.x = -1.35; R.knee.rotation.x = -1.35;
+          AL.hip.rotation.x = -1.05; AR.hip.rotation.x = -1.05;
+          AL.knee.rotation.x = -0.35; AR.knee.rotation.x = -0.35;
+        } else if (ridingCycle) {
+          const p = this.phase + dt * Math.max(8, speed * 0.85);
+          this.phase = p;
+          this.hips.position.y = 0.78;
+          this.torso.rotation.x = 0.24;
+          set(L, 1.05 + Math.sin(p) * 0.36); set(R, 1.05 + Math.sin(p + Math.PI) * 0.36);
+          L.knee.rotation.x = -1.1 + Math.sin(p) * 0.3; R.knee.rotation.x = -1.1 + Math.sin(p + Math.PI) * 0.3;
+          AL.hip.rotation.x = -1.18; AR.hip.rotation.x = -1.18;
+          AL.knee.rotation.x = -0.3; AR.knee.rotation.x = -0.3;
+        } else {
+          const stride = 1.45 + Math.min(1.5, speed * 0.05);
+          this.phase += dt * (speed / stride) * Math.PI;
+          const p = this.phase;
 
-        set(L, Math.sin(p) * 1.0);
-        set(R, Math.sin(p + Math.PI) * 1.0);
-        L.knee.rotation.x = -Math.max(0, Math.sin(p - 0.85)) * 1.5;
-        R.knee.rotation.x = -Math.max(0, Math.sin(p + Math.PI - 0.85)) * 1.5;
+          set(L, Math.sin(p) * 1.0);
+          set(R, Math.sin(p + Math.PI) * 1.0);
+          L.knee.rotation.x = -Math.max(0, Math.sin(p - 0.85)) * 1.5;
+          R.knee.rotation.x = -Math.max(0, Math.sin(p + Math.PI - 0.85)) * 1.5;
 
-        AL.hip.rotation.x = Math.sin(p + Math.PI) * 0.78;
-        AR.hip.rotation.x = Math.sin(p) * 0.78;
-        AL.knee.rotation.x = -0.75 - Math.max(0, Math.sin(p)) * 0.45;
-        AR.knee.rotation.x = -0.75 - Math.max(0, Math.sin(p + Math.PI)) * 0.45;
-        AL.hip.rotation.z = 0.12; AR.hip.rotation.z = -0.12;
+          AL.hip.rotation.x = Math.sin(p + Math.PI) * 0.78;
+          AR.hip.rotation.x = Math.sin(p) * 0.78;
+          AL.knee.rotation.x = -0.75 - Math.max(0, Math.sin(p)) * 0.45;
+          AR.knee.rotation.x = -0.75 - Math.max(0, Math.sin(p + Math.PI)) * 0.45;
+          AL.hip.rotation.z = 0.12; AR.hip.rotation.z = -0.12;
 
-        // bob twice per stride, forward pitch with pace, counter-rotation
-        this.hips.position.y = 0.88 + Math.abs(Math.sin(p)) * 0.045;
-        this.torso.rotation.x = 0.17 + Math.min(0.1, speed * 0.004);
-        this.chest.rotation.y = Math.sin(p) * 0.1;
-        this.hips.rotation.y = -Math.sin(p) * 0.08;
-        this.head.rotation.x = -this.torso.rotation.x * 0.55;
+          this.hips.position.y = 0.88 + Math.abs(Math.sin(p)) * 0.045;
+          this.torso.rotation.x = 0.17 + Math.min(0.1, speed * 0.004);
+          this.chest.rotation.y = Math.sin(p) * 0.1;
+          this.hips.rotation.y = -Math.sin(p) * 0.08;
+          this.head.rotation.x = -this.torso.rotation.x * 0.55;
+        }
         break;
       }
       case 'air': {
         reset();
-        const falling = (s.vy ?? 0) < 0;
-        const k = Math.min(1, this.stateT * 4);
-        set(L, 1.25 * k); set(R, 0.5 * k);
-        L.knee.rotation.x = -1.7 * k; R.knee.rotation.x = -0.85 * k;
-        AL.hip.rotation.x = -1.35 * k; AR.hip.rotation.x = -1.0 * k;
-        AL.knee.rotation.x = -0.5; AR.knee.rotation.x = -0.35;
-        this.torso.rotation.x = falling ? 0.06 : 0.3;
-        this.head.rotation.x = falling ? 0.1 : -0.12;
+        if (s.jetpack) {
+          this.hips.position.y = 0.78 + Math.sin(performance.now() * 0.008) * 0.04;
+          this.torso.rotation.x = 0.14;
+          this.head.rotation.x = -0.10;
+          set(L, 0.56); set(R, 0.25);
+          L.knee.rotation.x = -0.82; R.knee.rotation.x = -0.58;
+          AL.hip.rotation.x = -0.35; AR.hip.rotation.x = -0.35;
+          AL.hip.rotation.z = 0.78; AR.hip.rotation.z = -0.78;
+        } else if (ridingRickshaw) {
+          this.hips.position.y = 0.56;
+          this.torso.rotation.x = 0.08;
+          set(L, 1.30); set(R, 1.30);
+          L.knee.rotation.x = -1.35; R.knee.rotation.x = -1.35;
+          AL.hip.rotation.x = -1.05; AR.hip.rotation.x = -1.05;
+        } else if (ridingCycle) {
+          this.hips.position.y = 0.82;
+          this.torso.rotation.x = (s.vy ?? 0) > 0 ? -0.16 : 0.24;
+          set(L, 1.25); set(R, 0.85);
+          L.knee.rotation.x = -1.45; R.knee.rotation.x = -1.15;
+          AL.hip.rotation.x = -1.25; AR.hip.rotation.x = -1.25;
+        } else {
+          const falling = (s.vy ?? 0) < 0;
+          const k = Math.min(1, this.stateT * 4);
+          set(L, 1.25 * k); set(R, 0.5 * k);
+          L.knee.rotation.x = -1.7 * k; R.knee.rotation.x = -0.85 * k;
+          AL.hip.rotation.x = -1.35 * k; AR.hip.rotation.x = -1.0 * k;
+          AL.knee.rotation.x = -0.5; AR.knee.rotation.x = -0.35;
+          this.torso.rotation.x = falling ? 0.06 : 0.3;
+          this.head.rotation.x = falling ? 0.1 : -0.12;
+        }
         break;
       }
       case 'slide': {
         reset();
-        // knees-forward baseball slide: hips drop and rotate back, torso stays
-        // up enough that the face is still readable
         const k = Math.min(1, this.stateT * 10);
         this.hips.position.y = 0.88 - 0.46 * k;
         this.hips.rotation.x = -0.85 * k;
@@ -603,6 +1094,38 @@ export class Character3D {
         set(L, 1.6 * t); set(R, 0.5 * t);
         L.knee.rotation.x = -1.3 * t; R.knee.rotation.x = -0.5 * t;
         AL.hip.rotation.x = -2.1 * t; AR.hip.rotation.x = -1.5 * t;
+        break;
+      }
+      case 'captured': {
+        reset();
+        const capK = s.captureBlend ?? 1;
+        const w = this.stateT * 9.5;
+        this.hips.position.y = 0.88;
+        this.torso.rotation.x = 0.12 * capK;
+        set(R, 0.04 * capK);
+        R.knee.rotation.x = 0;
+        set(L, (0.55 + Math.sin(w) * 0.34) * capK);
+        L.knee.rotation.x = (-1.1 + Math.cos(w) * 0.25) * capK;
+        AL.hip.rotation.x = (-1.85 + Math.sin(w * 1.1) * 0.28) * capK;
+        AR.hip.rotation.x = (-1.85 + Math.cos(w * 1.05) * 0.28) * capK;
+        AL.hip.rotation.z = -0.76 * capK;
+        AR.hip.rotation.z = 0.76 * capK;
+        break;
+      }
+      case 'capture': {
+        reset();
+        const grab = s.grabBlend ?? 1;
+        const hoist = Math.max(0, Math.min(1, (grab - 0.35) / 0.65));
+        const reachLow = 1 - hoist;
+        const w = Math.sin(this.stateT * 12) * 0.28;
+        this.torso.rotation.x = 0.34 * reachLow - 0.05 * hoist;
+        // Left arm reaches down to snatch Rumi's ankle, then hoists high overhead!
+        AL.hip.rotation.x = -1.25 * reachLow - 2.38 * hoist;
+        AL.hip.rotation.z = -0.22;
+        AL.knee.rotation.x = -0.25;
+        // Right arm brandishes wooden lathi baton high!
+        AR.hip.rotation.x = -2.05 + w;
+        AR.hip.rotation.z = 0.38;
         break;
       }
       case 'glance': {
@@ -638,16 +1161,141 @@ export class Character3D {
       }
     }
 
+    if ((s.snatchT || 0) > 0) {
+      const side = Math.sign(s.snatchSide || 1) || 1;
+      const reach = Math.sin(Math.min(1, s.snatchT * 2.5) * Math.PI);
+      const arm = side > 0 ? AL : AR;
+      arm.hip.rotation.x = -1.45 * reach;
+      arm.hip.rotation.z = side * 0.85 * reach;
+      this.head.rotation.y = side * 0.45 * reach;
+    }
+
+    const now = performance.now() * 0.001;
+    if (this._rimUniforms) {
+      const palette = [];
+      if (merged.hyper) palette.push([0xa855f7, 0xfacc15, 1.75]);
+      if (merged.boost || merged.rush) palette.push([0xfbbf24, 0xff5722, 1.8]);
+      if (merged.magnet) palette.push([0x22d3ee, 0x2dd4bf, 1.5]);
+      if (merged.double) palette.push([0xffd400, 0xf59e0b, 1.45]);
+      if (merged.jetpack) palette.push([0x38bdf8, 0xe0f2fe, 1.45]);
+      if (merged.sneakers) palette.push([0xa3e635, 0x22d3ee, 1.35]);
+      if (merged.shield) palette.push([0x60a5fa, 0x38bdf8, 1.35]);
+      if (ridingRickshaw) palette.push([0x22c55e, 0xfacc15, 1.35]);
+      if (ridingCycle) palette.push([0xf43f5e, 0xfacc15, 1.40]);
+      this._rimUniforms.uAuraTime.value = now;
+      if (!palette.length) {
+        this._rimUniforms.uAuraStrength.value = 0;
+      } else {
+        const idx = palette.length === 1 ? 0 : Math.floor(now * 2.2) % palette.length;
+        const [c1, c2, str] = palette[idx];
+        this._rimUniforms.uAuraColor.value.setHex(c1);
+        this._rimUniforms.uAuraColor2.value.setHex(c2);
+        this._rimUniforms.uAuraStrength.value = str;
+      }
+    }
+
     if (this.scarf) {
       const wave = Math.sin(this.phase * 2.0) * 0.24;
       this.scarf.rotation.x = -0.12 + Math.abs(wave) * 0.4;
       this.scarf.rotation.y = wave * 0.7 - this.lean * 0.35;
     }
+    if (this.shahiKite) {
+      const preGrab = mode === 'opening' && s.openingBeat === 'steal' && !s.kiteGrabbed;
+      const showBackKite = mode === 'opening' || !this.modelStyle || this.modelStyle === 'rumi' || this.modelStyle === 'mehak' || this.modelStyle === 'ustad';
+      this.shahiKite.visible = !preGrab && showBackKite;
+      if (this.shahiKite.visible) {
+        if (mode === 'opening' && s.openingBeat !== 'steal') {
+          const hoist = s.hoistBlend ?? 1;
+          this.shahiKite.position.set(
+            0.38 * hoist,
+            0.46 + (0.98 - 0.46) * hoist + Math.sin(now * 7) * 0.025 * hoist,
+            -0.22 + (-0.06 - (-0.22)) * hoist
+          );
+          this.shahiKite.rotation.set(-0.18 + 0.08 * hoist, -0.30 * hoist, -0.14 * hoist);
+          this.shahiKite.scale.setScalar(1.0 + 0.25 * hoist);
+        } else if (mode === 'slide') {
+          const k = Math.min(1, this.stateT * 10);
+          this.shahiKite.position.set(0, 0.46 - 0.12 * k, -0.22);
+          this.shahiKite.rotation.set(-0.18 - 0.32 * k, 0, 0);
+          this.shahiKite.scale.setScalar(1.0);
+        } else {
+          this.shahiKite.position.set(0, 0.46, -0.22);
+          this.shahiKite.rotation.set(-0.18, 0, 0);
+          this.shahiKite.scale.setScalar(1.0);
+        }
+      }
+    }
+    if (this.headAlert) {
+      this.headAlert.visible = !!s.alertActive;
+      if (s.alertActive && this._alertRings) {
+        for (let i = 0; i < this._alertRings.length; i++) {
+          const ph = (now * 2.2 + i * 0.5) % 1;
+          this._alertRings[i].scale.setScalar(0.55 + ph * 1.45);
+          this._alertRings[i].position.y = 0.05 + ph * 0.22;
+          this._alertRings[i].material.opacity = (1 - ph) * 0.88;
+        }
+      }
+    }
+    if (this.jetpackGear?.visible) {
+      if (this._carpetStrips) {
+        for (let i = 0; i < this._carpetStrips.length; i++) {
+          this._carpetStrips[i].position.y = 0.04 + Math.sin(now * 9.5 - i * 0.9) * 0.036;
+          this._carpetStrips[i].rotation.x = Math.cos(now * 9.5 - i * 0.9) * 0.15;
+        }
+      }
+      if (this._carpetTassels) {
+        for (let i = 0; i < this._carpetTassels.length; i++) {
+          this._carpetTassels[i].rotation.x = 0.45 + Math.sin(now * 12 + i) * 0.28;
+          this._carpetTassels[i].rotation.z = Math.cos(now * 9 + i) * 0.22;
+        }
+      }
+    }
+    if (this._jetpackAura?.group.visible) this._jetpackAura.update(now, dt);
+    if (this._shieldAura?.group.visible) this._shieldAura.update(now, dt);
+    if (ridingRickshaw && !this._wasRidingRickshaw) {
+      this._rickVariant = ((this._rickVariant ?? -1) + 1) % 2;
+      if (this._rickLahore) this._rickLahore.visible = (this._rickVariant === 0);
+      if (this._rickVintage) this._rickVintage.visible = (this._rickVariant === 1);
+    }
+    this._wasRidingRickshaw = ridingRickshaw;
+    if (this.rickshawGear) {
+      this.rickshawGear.visible = ridingRickshaw;
+      if (ridingRickshaw) {
+        const wheels = this._rickVariant === 1 ? this._rickWheelsVintage : this._rickWheels;
+        if (wheels) for (const w of wheels) w.rotation.x += dt * Math.max(12, speed * 1.4);
+        if (this._boardFlames) {
+          const bf = 0.8 + Math.sin(performance.now() * 0.05) * 0.28;
+          for (const fl of this._boardFlames) fl.scale.set(1, bf, 1);
+        }
+        if (this._rickshawAura) {
+          this._rickshawAura.group.visible = true;
+          this._rickshawAura.update(now, dt);
+        }
+      }
+    }
+    if (this.cycleGear) {
+      this.cycleGear.visible = ridingCycle;
+      if (ridingCycle) {
+        this.cycleGear.rotation.x = mode === 'air' && (s.vy ?? 0) > 0 ? -0.26 : 0;
+        if (this._cycleWheels) for (const w of this._cycleWheels) w.rotation.x += dt * Math.max(12, speed * 1.6);
+        if (this._cycleAura) {
+          this._cycleAura.group.visible = true;
+          this._cycleAura.update(now, dt, { inAir: mode === 'air' });
+        }
+      }
+    }
+    if (this._boostAura?.group.visible) this._boostAura.update(now, dt);
+    if (this._magnetFieldAura?.group.visible) this._magnetFieldAura.update(now, dt);
+    if (this._doubleAura?.group.visible) this._doubleAura.update(now, dt);
+    if (this._sneakerAura?.group.visible) this._sneakerAura.update(now, dt, { inAir: mode === 'air', vy: merged.vy ?? 0 });
     if (this.blob) {
-      const air = Math.max(0, (s.y || 0) - (s.groundY || 0));
-      this.blob.position.y = 0.02 - (s.y || 0);
-      this.blob.material.opacity = Math.max(0.05, 0.32 - air * 0.12);
-      this.blob.scale.setScalar(Math.max(0.5, 1 - air * 0.11));
+      this.blob.visible = mode !== 'captured';
+      if (this.blob.visible) {
+        const air = Math.max(0, (s.y || 0) - (s.groundY || 0));
+        this.blob.position.y = 0.02 - (s.y || 0);
+        this.blob.material.opacity = Math.max(0.05, 0.32 - air * 0.12);
+        this.blob.scale.setScalar(Math.max(0.5, 1 - air * 0.12));
+      }
     }
   }
 

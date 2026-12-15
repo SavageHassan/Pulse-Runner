@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from './Materials.js';
 import { getLahoreAssets } from './LahoreTextures.js';
+import { buildParkedVehicle, VEHICLE_TYPES } from './RailKit.js';
 
 /**
  * Modular Harborline construction kit.
@@ -86,94 +87,51 @@ function chevrons() {
 
 const flatMats = new Map();
 function flatMat(hex, opts = {}) {
-  const k = `${hex}_${opts.emissive || 0}_${opts.roughness ?? 0.6}`;
+  const k = `${hex}_${opts.emissive || 0}_${opts.emissiveColor || 0}_${opts.roughness ?? 0.6}_${opts.metalness ?? 0.12}_${!!opts.vertexColors}`;
   if (!flatMats.has(k)) {
     flatMats.set(k, new THREE.MeshStandardMaterial({
       color: hex,
+      vertexColors: !!opts.vertexColors,
       roughness: opts.roughness ?? 0.6,
       metalness: opts.metalness ?? 0.12,
-      emissive: opts.emissive ? hex : 0x000000,
+      emissive: opts.emissive ? (opts.emissiveColor ?? hex) : 0x000000,
       emissiveIntensity: opts.emissive || 0
     }));
   }
   return flatMats.get(k);
 }
 
+const JUMPABLE_CARS = VEHICLE_TYPES.filter((t) => t !== 'truck' && t !== 'monsterTruck');
+let blockerSeq = 0;
+
 /**
- * Authentic Pakistani street blockers (dodge left/right):
- *  - Androon Food Street: Fruit / Chai / Samosa Thela (vendor pushcart)
- *  - Anarkali & Liberty: Parked Green-Yellow Auto-Rickshaw with Truck-Art stripes
- *  - Canal Road & Gulberg: Street Vendor Kiosk / Roadblock Stall
+ * Randomized Lahore traffic blockers (from the 7 requested Sketchfab vehicle classes):
+ *  - 5 jumpable cars (WagonR, Gypsy, Kizashi, Mehran, Honda City 2017): jump onto roofs or clear over!
+ *  - 2 tall non-jumpable trucks (Cargo Box Truck, Monster Truck): MUST dodge lanes or crash!
  */
 export function buildBlocker(M, beat) {
   const g = new THREE.Group();
-  const assets = getLahoreAssets();
-  if (beat === 'flooded' || beat === 'seawall') {
-    // Sculpted Parked Pakistani Auto-Rickshaw with 512px Truck-Art painted body!
-    g.add(mesh(box(1.58, 0.84, 2.30), assets.truckArt, { y: 0.68 }));
-    // Curved green nose fairing & chrome handlebar mudguard
-    g.add(mesh(box(1.22, 0.72, 0.62), flatMat(0x0f8a4b), { y: 0.66, z: -1.25 }));
-    g.add(mesh(box(0.55, 0.16, 0.55), flatMat(0xffc72c), { y: 0.52, z: -1.48 }));
-    // Ribbed dark curved canopy + golden Truck-Art crown (Taj)
-    g.add(mesh(box(1.50, 0.74, 1.92), flatMat(0x1e293b), { y: 1.44, z: 0.12 }));
-    g.add(mesh(cyl(0.68, 0.68, 1.88, 10), flatMat(0x1e293b), { y: 1.76, z: 0.12, rx: Math.PI / 2 }));
-    g.add(mesh(box(1.32, 0.22, 0.28), flatMat(0xffc72c), { y: 2.02, z: -0.68 }));
-    g.add(mesh(box(0.76, 0.18, 0.20), flatMat(0xe11d74), { y: 2.18, z: -0.68 }));
-    // Glossy windshield & bright headlight facing runner
-    g.add(mesh(box(1.26, 0.54, 0.10), M.glass, { y: 1.38, z: -0.88, cast: false }));
-    g.add(mesh(sphere(0.16, 10), M.amberLamp, { y: 0.82, z: -1.56, cast: false }));
-    // 3 tyres with golden rims
-    g.add(mesh(cyl(0.28, 0.28, 0.18, 10), M.rubber, { x: 0, y: 0.28, z: -1.38, rz: Math.PI / 2 }));
-    g.add(mesh(cyl(0.30, 0.30, 0.20, 10), M.rubber, { x: -0.78, y: 0.30, z: 0.72, rz: Math.PI / 2 }));
-    g.add(mesh(cyl(0.30, 0.30, 0.20, 10), M.rubber, { x: 0.78, y: 0.30, z: 0.72, rz: Math.PI / 2 }));
-    g.add(mesh(box(1.66, 0.16, 0.14), chevrons(), { y: 0.24, z: -1.56 }));
-  } else if (beat === 'viaduct' || beat === 'surge') {
-    // Painted Truck-Art Lahore Street Vendor Kiosk
-    g.add(mesh(box(1.90, 1.08, 1.48), assets.truckArt, { y: 0.60 }));
-    g.add(mesh(box(1.98, 0.16, 1.56), flatMat(0xffc72c), { y: 1.16 }));
-    g.add(mesh(box(1.92, 0.20, 0.16), chevrons(), { y: 0.20, z: -0.78 }));
-    g.add(mesh(cyl(0.05, 0.05, 1.2, 8), M.steel, { x: -0.88, y: 1.72, z: -0.64 }));
-    g.add(mesh(cyl(0.05, 0.05, 1.2, 8), M.steel, { x: 0.88, y: 1.72, z: -0.64 }));
-    g.add(mesh(box(2.12, 0.14, 1.70), assets.awnings[0], { y: 2.32, rx: -0.10 }));
-    g.add(mesh(sphere(0.13, 8), M.amberLamp, { y: 2.12, z: -0.64, cast: false }));
-    g.add(mesh(cyl(0.16, 0.20, 0.44, 10), flatMat(0xffc72c, { roughness: 0.25, metalness: 0.7 }), { x: -0.45, y: 1.44 }));
-    g.add(mesh(box(0.58, 0.28, 0.48), flatMat(0xe11d48), { x: 0.36, y: 1.36 }));
+  const seq = blockerSeq++;
+  const colorIdx = (seq * 3 + Math.floor(Math.random() * 5)) % 6;
+
+  let vehicleType;
+  if (beat === 'market') {
+    // Early bazaar: mostly jumpable cars + occasional towering truck to teach both mechanics
+    vehicleType = (seq % 6 === 4)
+      ? (seq % 12 === 4 ? 'truck' : 'monsterTruck')
+      : JUMPABLE_CARS[(seq + Math.floor(Math.random() * JUMPABLE_CARS.length)) % JUMPABLE_CARS.length];
   } else {
-    // Sculpted Androon Food Street Fruit & Chai Thela (Pushcart with spoked wheels & mangoes!)
-    g.add(mesh(box(1.86, 0.22, 1.58), M.woodDark, { y: 0.64 }));
-    g.add(mesh(box(1.76, 0.28, 1.46), M.wood, { y: 0.86 }));
-    // Pushcart wooden handles extending out the back
-    g.add(mesh(cyl(0.04, 0.04, 0.8, 6), M.woodDark, { x: -0.75, y: 0.76, z: 1.05, rx: Math.PI / 2 }));
-    g.add(mesh(cyl(0.04, 0.04, 0.8, 6), M.woodDark, { x: 0.75, y: 0.76, z: 1.05, rx: Math.PI / 2 }));
-    // Large wooden spoked wheels (outer rim + hub + cross spokes)
-    const wheelRim = new THREE.TorusGeometry(0.36, 0.045, 6, 14);
-    for (const sx of [-0.94, 0.94]) {
-      for (const sz of [-0.48, 0.48]) {
-        g.add(mesh(wheelRim, M.woodDark, { x: sx, y: 0.38, z: sz, ry: Math.PI / 2 }));
-        g.add(mesh(box(0.05, 0.68, 0.05), M.wood, { x: sx, y: 0.38, z: sz }));
-        g.add(mesh(box(0.05, 0.05, 0.68), M.wood, { x: sx, y: 0.38, z: sz }));
-      }
-    }
-    // Pyramids of vibrant Pakistani mangoes, oranges & watermelons + gleaming brass samovar!
-    const mangoMat = flatMat(0xffb703, { roughness: 0.4 });
-    const orangeMat = flatMat(0xfb5607, { roughness: 0.45 });
-    const melonMat = flatMat(0x16a34a, { roughness: 0.45 });
-    for (const [x, y, z] of [[-0.55, 1.12, -0.3], [-0.35, 1.12, -0.3], [-0.45, 1.28, -0.3]]) {
-      g.add(mesh(sphere(0.16, 8), mangoMat, { x, y, z }));
-    }
-    for (const [x, y, z] of [[-0.02, 1.12, -0.25], [0.16, 1.12, -0.25], [0.07, 1.27, -0.25]]) {
-      g.add(mesh(sphere(0.15, 8), orangeMat, { x, y, z }));
-    }
-    g.add(mesh(sphere(0.24, 9), melonMat, { x: 0.56, y: 1.16, z: -0.22 }));
-    g.add(mesh(cyl(0.16, 0.22, 0.52, 10), flatMat(0xffc83d, { roughness: 0.22, metalness: 0.78 }), { x: 0.40, y: 1.28, z: 0.38 }));
-    // Vibrant striped scalloped bazaar umbrella + warm bulb
-    g.add(mesh(cyl(0.045, 0.045, 1.75, 8), M.steel, { y: 1.62 }));
-    g.add(mesh(cyl(0.12, 1.28, 0.48, 10), assets.awnings[0], { y: 2.45 }));
-    g.add(mesh(sphere(0.12, 8), M.amberLamp, { y: 2.14, z: -0.45, cast: false }));
-    g.add(mesh(box(1.88, 0.18, 0.16), chevrons(), { y: 0.22, z: -0.84 }));
+    vehicleType = VEHICLE_TYPES[(seq + Math.floor(Math.random() * VEHICLE_TYPES.length)) % VEHICLE_TYPES.length];
   }
-  g.scale.set(1.12, 1.16, 1.05);
+
+  const car = buildParkedVehicle(M, vehicleType, colorIdx);
+  g.add(car);
   g.userData.kind = 'blocker';
+  g.userData.vehicleType = car.userData.vehicleType;
+  g.userData.clearHeight = car.userData.clearHeight;
+  g.userData.roofY = car.userData.roofY;
+  g.userData.jumpable = car.userData.jumpable;
+  g.userData.halfLength = car.userData.halfLength;
   return g;
 }
 
@@ -237,15 +195,40 @@ export function buildTram(M) {
   return g;
 }
 
+let _coinSideGeo = null;
+let _coinFaceGeo = null;
+function getCoinGeos() {
+  if (!_coinSideGeo) {
+    const prep = (g) => {
+      const ng = g.index ? g.toNonIndexed() : g.clone();
+      for (const a of Object.keys(ng.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv') ng.deleteAttribute(a);
+      return ng;
+    };
+    const body = cyl(0.16, 0.16, 0.048, 16, 1, true);
+    body.rotateX(Math.PI / 2);
+    const rim = new THREE.TorusGeometry(0.16, 0.022, 6, 16);
+    _coinSideGeo = BufferGeometryUtils.mergeGeometries([prep(body), prep(rim)], false);
+
+    const f1 = new THREE.CircleGeometry(0.158, 16);
+    f1.translate(0, 0, 0.025);
+    const f2 = new THREE.CircleGeometry(0.158, 16);
+    f2.rotateY(Math.PI);
+    f2.translate(0, 0, -0.025);
+    _coinFaceGeo = BufferGeometryUtils.mergeGeometries([prep(f1), prep(f2)], false);
+  }
+  return { sideGeo: _coinSideGeo, faceGeo: _coinFaceGeo };
+}
+
 export function buildCapsule(M) {
   const g = new THREE.Group();
   const assets = getLahoreAssets();
-  // Gleaming Subway Surfers-style embossed golden coin!
+  const { sideGeo, faceGeo } = getCoinGeos();
   const coin = new THREE.Group();
   const faceMat = assets.coinFace || assets.goldCoin;
-  const disc = mesh(cyl(0.16, 0.16, 0.048, 18), [assets.goldCoin, faceMat, faceMat], { rx: Math.PI / 2, cast: false });
-  const rim = mesh(new THREE.TorusGeometry(0.16, 0.022, 8, 18), assets.goldCoin, { cast: false });
-  coin.add(disc, rim);
+  const sideM = new THREE.Mesh(sideGeo, assets.goldCoin);
+  const faceM = new THREE.Mesh(faceGeo, faceMat);
+  sideM.castShadow = faceM.castShadow = false;
+  coin.add(sideM, faceM);
   g.add(coin);
   g.userData.kind = 'capsule';
   g.userData.spin = [coin];
@@ -392,17 +375,50 @@ export function buildShopfront(M, rng, h = 6.8) {
   return g;
 }
 
+function mergeColoredSpecs(specs, { roughness = 0.82, metalness = 0.05, emissive = 0 } = {}) {
+  const geos = [];
+  const tmpM = new THREE.Matrix4();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const scl = new THREE.Vector3();
+  const col = new THREE.Color();
+  for (const s of specs) {
+    const ng = s.geo.index ? s.geo.toNonIndexed() : s.geo.clone();
+    for (const a of Object.keys(ng.attributes)) if (a !== 'position' && a !== 'normal') ng.deleteAttribute(a);
+    pos.set(s.x || 0, s.y || 0, s.z || 0);
+    euler.set(s.rx || 0, s.ry || 0, s.rz || 0);
+    quat.setFromEuler(euler);
+    scl.set(s.sx ?? 1, s.sy ?? 1, s.sz ?? 1);
+    tmpM.compose(pos, quat, scl);
+    ng.applyMatrix4(tmpM);
+    col.setHex(s.color);
+    const n = ng.getAttribute('position').count;
+    const cols = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b; }
+    ng.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geos.push(ng);
+  }
+  const merged = geos.length === 1 ? geos[0] : BufferGeometryUtils.mergeGeometries(geos, false);
+  const mat = flatMat(0xffffff, { vertexColors: true, roughness, metalness, emissive });
+  const m = new THREE.Mesh(merged, mat);
+  m.castShadow = false;
+  m.receiveShadow = true;
+  return m;
+}
+
 /** Lush green neem / banyan tree for Canal Road. */
 export function buildCanalTree(M, rng) {
   const g = new THREE.Group();
   const h = 3.2 + rng.next() * 1.4;
-  g.add(mesh(cyl(0.24, 0.38, h, 8), flatMat(0x5c3d28, { roughness: 0.9 }), { y: h / 2, cast: false }));
   const leafColors = [0x1f7a44, 0x288c4e, 0x186637];
-  const c1 = flatMat(leafColors[Math.floor(rng.next() * leafColors.length)], { roughness: 0.85 });
-  const c2 = flatMat(0x34a85a, { roughness: 0.85 });
-  g.add(mesh(sphere(1.85, 10), c1, { y: h + 1.1, cast: false }));
-  g.add(mesh(sphere(1.35, 9), c2, { x: 1.0, y: h + 0.6, z: 0.5, cast: false }));
-  g.add(mesh(sphere(1.25, 9), c1, { x: -0.95, y: h + 0.8, z: -0.45, cast: false }));
+  const c1 = leafColors[Math.floor(rng.next() * leafColors.length)];
+  g.add(mergeColoredSpecs([
+    { geo: cyl(0.24, 0.38, h, 8), color: 0x5c3d28, y: h / 2 },
+    { geo: sphere(1.85, 10), color: c1, y: h + 1.1 },
+    { geo: sphere(1.35, 9), color: 0x34a85a, x: 1.0, y: h + 0.6, z: 0.5 },
+    { geo: sphere(1.25, 9), color: c1, x: -0.95, y: h + 0.8, z: -0.45 }
+  ], { roughness: 0.86, metalness: 0.04 }));
   return g;
 }
 
@@ -442,62 +458,114 @@ export function buildNeonCafe(M, rng) {
   return g;
 }
 
-/** Stylish roadside palm tree for Gulberg / Liberty boulevards. */
+/** Stylish roadside palm tree for Gulberg / Liberty boulevards with arched tapered fronds (merged into 1 mesh). */
 export function buildPalmTree(M, rng) {
   const g = new THREE.Group();
   const h = 5.0 + rng.next() * 1.4;
-  g.add(mesh(cyl(0.16, 0.28, h, 8), flatMat(0x6b4c35, { roughness: 0.9 }), { y: h / 2, cast: false }));
-  const frondMat = flatMat(0x1e7f4c, { roughness: 0.8 });
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const frond = mesh(box(0.42, 0.08, 2.2), frondMat, {
-      x: Math.sin(a) * 1.0, y: h + 0.15, z: Math.cos(a) * 1.0, rx: 0.32, ry: a, cast: false
-    });
-    g.add(frond);
+  const segs = 5;
+  const segH = h / segs;
+  const bend = (rng.next() - 0.5) * 0.25;
+  const specs = [];
+  for (let s = 0; s < segs; s++) {
+    const t0 = s / segs;
+    const t1 = (s + 1) / segs;
+    const rBot = 0.29 - t0 * 0.12;
+    const rTop = 0.29 - t1 * 0.12;
+    const ox = Math.sin(t0 * Math.PI * 0.6) * bend;
+    specs.push({ geo: cyl(rTop, rBot, segH + 0.05, 8), color: s % 2 === 0 ? 0x78553a : 0x5c3e28, x: ox, y: (s + 0.5) * segH, rz: bend * 0.06 });
   }
-  return g;
-}
-
-/** Iconic Badshahi Mosque silhouette for the Lahore horizon (3 marble domes + 4 red minarets). */
-export function buildBadshahiMosque(M) {
-  const g = new THREE.Group();
-  const redStone = flatMat(0x9f3c2d, { roughness: 0.85 });
-  const marble = flatMat(0xf5efe6, { roughness: 0.45 });
-  const gold = flatMat(0xffc83d, { emissive: 0.6, roughness: 0.3 });
-
-  // Main sandstone sanctuary plinth & facade
-  g.add(mesh(box(52, 16, 22), redStone, { y: 8, cast: false }));
-  g.add(mesh(box(18, 22, 23), redStone, { y: 11, cast: false }));
-  // Three iconic bulbous white marble domes
-  g.add(mesh(sphere(9.5, 14), marble, { y: 24, cast: false }));
-  g.add(mesh(cyl(0.35, 0.8, 5, 8), gold, { y: 34, cast: false }));
-  for (const sx of [-16, 16]) {
-    g.add(mesh(sphere(6.2, 12), marble, { x: sx, y: 20, cast: false }));
-    g.add(mesh(cyl(0.25, 0.6, 3.5, 8), gold, { x: sx, y: 27, cast: false }));
+  const crownX = Math.sin(Math.PI * 0.6) * bend;
+  for (let c = 0; c < 4; c++) {
+    const ca = (c / 4) * Math.PI * 2;
+    specs.push({ geo: sphere(0.14, 7), color: 0x4a2e16, x: crownX + Math.cos(ca) * 0.18, y: h - 0.12, z: Math.sin(ca) * 0.18 });
   }
-  // Four corner sandstone minarets with marble cupolas
-  for (const sx of [-32, 32]) {
-    for (const sz of [-12, 12]) {
-      g.add(mesh(cyl(1.8, 2.6, 44, 10), redStone, { x: sx, y: 22, z: sz, cast: false }));
-      g.add(mesh(sphere(2.4, 10), marble, { x: sx, y: 45, z: sz, cast: false }));
-      g.add(mesh(cyl(0.2, 0.5, 3, 6), gold, { x: sx, y: 48, z: sz, cast: false }));
+  const tiers = [
+    { count: 6, pitch: 0.25, scale: 1.05, yOff: 0.06, col: 0x1f8a52 },
+    { count: 4, pitch: -0.22, scale: 0.82, yOff: 0.24, col: 0x2ea362 }
+  ];
+  const mPivot = new THREE.Matrix4();
+  const mLocal = new THREE.Matrix4();
+  const mFinal = new THREE.Matrix4();
+  const vPos = new THREE.Vector3();
+  const qRot = new THREE.Quaternion();
+  const eRot = new THREE.Euler();
+  const vScl = new THREE.Vector3(1, 1, 1);
+  const frondBucket = [];
+  for (const tier of tiers) {
+    for (let i = 0; i < tier.count; i++) {
+      const a = (i / tier.count) * Math.PI * 2 + (tier.yOff * 2.1);
+      eRot.set(tier.pitch, a, 0, 'YXZ');
+      qRot.setFromEuler(eRot);
+      vPos.set(crownX, h + tier.yOff, 0);
+      mPivot.compose(vPos, qRot, vScl);
+      const frParts = [
+        { geo: box(0.32 * tier.scale, 0.06, 0.82 * tier.scale, 0.02), z: 0.44 * tier.scale, rx: -0.14, col: tier.col },
+        { geo: box(0.24 * tier.scale, 0.05, 0.82 * tier.scale, 0.02), y: -0.12 * tier.scale, z: 1.15 * tier.scale, rx: 0.28, col: tier.col },
+        { geo: box(0.13 * tier.scale, 0.04, 0.66 * tier.scale, 0.015), y: -0.44 * tier.scale, z: 1.72 * tier.scale, rx: 0.66, col: 0x2ea362 }
+      ];
+      for (const fp of frParts) {
+        const ng = fp.geo.index ? fp.geo.toNonIndexed() : fp.geo.clone();
+        for (const k of Object.keys(ng.attributes)) if (k !== 'position' && k !== 'normal') ng.deleteAttribute(k);
+        eRot.set(fp.rx || 0, 0, 0);
+        qRot.setFromEuler(eRot);
+        vPos.set(0, fp.y || 0, fp.z || 0);
+        mLocal.compose(vPos, qRot, vScl);
+        mFinal.multiplyMatrices(mPivot, mLocal);
+        ng.applyMatrix4(mFinal);
+        const col = new THREE.Color(fp.col);
+        const n = ng.getAttribute('position').count;
+        const cols = new Float32Array(n * 3);
+        for (let vi = 0; vi < n; vi++) { cols[vi * 3] = col.r; cols[vi * 3 + 1] = col.g; cols[vi * 3 + 2] = col.b; }
+        ng.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        frondBucket.push(ng);
+      }
     }
   }
+  const baseMesh = mergeColoredSpecs(specs, { roughness: 0.82, metalness: 0.04 });
+  const baseGeo = baseMesh.geometry;
+  const allPalmGeos = [baseGeo, ...frondBucket];
+  const merged = BufferGeometryUtils.mergeGeometries(allPalmGeos, false);
+  const palmMesh = new THREE.Mesh(merged, baseMesh.material);
+  palmMesh.castShadow = false;
+  palmMesh.receiveShadow = true;
+  g.add(palmMesh);
   return g;
 }
 
-/** Iconic Minar-e-Pakistan tower for the Lahore skyline. */
+/** Iconic Badshahi Mosque silhouette for the Lahore horizon (merged into 1 mesh). */
+export function buildBadshahiMosque(M) {
+  const g = new THREE.Group();
+  const specs = [
+    { geo: box(52, 16, 22), color: 0x9f3c2d, y: 8 },
+    { geo: box(18, 22, 23), color: 0x9f3c2d, y: 11 },
+    { geo: sphere(9.5, 14), color: 0xf5efe6, y: 24 },
+    { geo: cyl(0.35, 0.8, 5, 8), color: 0xffc83d, y: 34 }
+  ];
+  for (const sx of [-16, 16]) {
+    specs.push({ geo: sphere(6.2, 12), color: 0xf5efe6, x: sx, y: 20 });
+    specs.push({ geo: cyl(0.25, 0.6, 3.5, 8), color: 0xffc83d, x: sx, y: 27 });
+  }
+  for (const sx of [-32, 32]) {
+    for (const sz of [-12, 12]) {
+      specs.push({ geo: cyl(1.8, 2.6, 44, 10), color: 0x9f3c2d, x: sx, y: 22, z: sz });
+      specs.push({ geo: sphere(2.4, 10), color: 0xf5efe6, x: sx, y: 45, z: sz });
+      specs.push({ geo: cyl(0.2, 0.5, 3, 6), color: 0xffc83d, x: sx, y: 48, z: sz });
+    }
+  }
+  g.add(mergeColoredSpecs(specs, { roughness: 0.72, metalness: 0.08 }));
+  return g;
+}
+
+/** Iconic Minar-e-Pakistan tower for the Lahore skyline (merged into 2 meshes). */
 export function buildMinarEPakistan(M) {
   const g = new THREE.Group();
-  const stone = flatMat(0xe5ddd0, { roughness: 0.65 });
-  const petal = flatMat(0xc4b8a4, { roughness: 0.7 });
-  const lamp = flatMat(0xffd15c, { emissive: 1.5, roughness: 0.2 });
-
-  g.add(mesh(cyl(9, 13, 6, 10), petal, { y: 3, cast: false }));
-  g.add(mesh(cyl(4.5, 8.5, 12, 10), stone, { y: 12, cast: false }));
-  g.add(mesh(cyl(2.2, 4.2, 38, 10), stone, { y: 37, cast: false }));
-  g.add(mesh(sphere(3.0, 10), stone, { y: 57, cast: false }));
-  g.add(mesh(cyl(0.3, 0.8, 7, 8), lamp, { y: 62, cast: false }));
+  g.add(mergeColoredSpecs([
+    { geo: cyl(9, 13, 6, 10), color: 0xc4b8a4, y: 3 },
+    { geo: cyl(4.5, 8.5, 12, 10), color: 0xe5ddd0, y: 12 },
+    { geo: cyl(2.2, 4.2, 38, 10), color: 0xe5ddd0, y: 37 },
+    { geo: sphere(3.0, 10), color: 0xe5ddd0, y: 57 }
+  ], { roughness: 0.65, metalness: 0.06 }));
+  g.add(mesh(cyl(0.3, 0.8, 7, 8), flatMat(0xffd15c, { emissive: 1.5, roughness: 0.2 }), { y: 62, cast: false }));
   return g;
 }
 
@@ -680,89 +748,736 @@ export function buildSurgeWall(M) {
   return g;
 }
 
+let puGlowTex = null;
+function getPowerupGlowTex() {
+  if (puGlowTex) return puGlowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  const cx = 64, cy = 64;
+  const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 62);
+  g.addColorStop(0, 'rgba(255,255,255,0.95)');
+  g.addColorStop(0.28, 'rgba(255,255,255,0.48)');
+  g.addColorStop(0.65, 'rgba(255,255,255,0.12)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  // Subtle 4-point star flare
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 4);
+    const sg = ctx.createLinearGradient(-56, 0, 56, 0);
+    sg.addColorStop(0, 'rgba(255,255,255,0)');
+    sg.addColorStop(0.5, 'rgba(255,255,255,0.55)');
+    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(-56, -3, 112, 6);
+  }
+  ctx.restore();
+  puGlowTex = new THREE.CanvasTexture(c);
+  puGlowTex.colorSpace = THREE.SRGBColorSpace;
+  return puGlowTex;
+}
+
+function extrudeCached(key, buildShape, opts) {
+  if (!geoCache.has(key)) {
+    const g = new THREE.ExtrudeGeometry(buildShape(), opts);
+    g.center();
+    geoCache.set(key, g);
+  }
+  return geoCache.get(key);
+}
+
 /**
- * Power-up pickup. Shape carries the identity first (ring / shell / arrow /
- * cluster), colour second, so the four read apart for colour-blind players and
- * at speed.
+ * Power-up pickup. Each of the 7 power-ups is a distinct multi-part sculpted
+ * 3D icon with metallic/glossy PBR contrast and clean additive glow FX.
  */
 export function buildPowerup(M, kind = 'magnet') {
   const g = new THREE.Group();
   const core = new THREE.Group();
 
   const colors = {
-    magnet: 0xef4444, jetpack: 0x38bdf8, sneakers: 0xa3e635,
-    shield: 0x60a5fa, boost: 0xffb24d, rickshaw: 0x22c55e, double: 0xffd400
+    magnet: 0x2dd4bf, jetpack: 0x38bdf8, sneakers: 0xa3e635,
+    shield: 0x60a5fa, boost: 0xffb24d, rickshaw: 0x22c55e, cycle: 0xf43f5e, hyper: 0xa855f7, double: 0xffd400
   };
   const col = colors[kind] || 0xffd400;
-  const glowMat = (hex, intensity = 1.4) => new THREE.MeshStandardMaterial({
-    color: hex, emissive: hex, emissiveIntensity: intensity, roughness: 0.25, metalness: 0.35
-  });
+
+  const paint = (hex, { metal = 0.25, rough = 0.28, em = 0.28, emHex = hex } = {}) =>
+    new THREE.MeshStandardMaterial({
+      color: hex, metalness: metal, roughness: rough,
+      emissive: emHex, emissiveIntensity: em, envMapIntensity: 1.15
+    });
+  const chrome = (hex = 0xe2e8f0) =>
+    new THREE.MeshStandardMaterial({
+      color: hex, metalness: 0.88, roughness: 0.16, envMapIntensity: 1.35
+    });
+  const glow = (hex, intensity = 1.6, opacity = 1) => {
+    const m = new THREE.MeshStandardMaterial({
+      color: hex, emissive: hex, emissiveIntensity: intensity,
+      roughness: 0.2, metalness: 0.1,
+      transparent: opacity < 1, opacity
+    });
+    return m;
+  };
+  const fxPart = (geo, mat, opts = {}) => {
+    const m = mesh(geo, mat, { cast: false, receive: false, ...opts });
+    m.userData.noOutline = true;
+    return m;
+  };
+
+  let flames = null;
+  let tassels = null;
 
   if (kind === 'magnet') {
-    // Iconic Red & Silver U-shaped Horseshoe Magnet!
-    const arch = mesh(new THREE.TorusGeometry(0.32, 0.11, 10, 18, Math.PI), glowMat(0xef4444, 1.1), { y: 0.08, cast: false });
-    const legL = mesh(box(0.20, 0.30, 0.20), glowMat(0xef4444, 1.0), { x: -0.32, y: -0.08, cast: false });
-    const legR = mesh(box(0.20, 0.30, 0.20), glowMat(0xef4444, 1.0), { x: 0.32, y: -0.08, cast: false });
-    const tipL = mesh(box(0.22, 0.14, 0.22), glowMat(0xe2e8f0, 1.2), { x: -0.32, y: -0.26, cast: false });
-    const tipR = mesh(box(0.22, 0.14, 0.22), glowMat(0xe2e8f0, 1.2), { x: 0.32, y: -0.26, cast: false });
-    core.add(arch, legL, legR, tipL, tipR);
-  } else if (kind === 'jetpack') {
-    // Twin Emerald & Gold Rocket Jetpack with orange flame cones!
-    for (const sx of [-0.18, 0.18]) {
-      core.add(mesh(cyl(0.12, 0.13, 0.56, 10), glowMat(0x0ea5e9, 1.1), { x: sx, y: 0.05, cast: false }));
-      core.add(mesh(sphere(0.13, 8), glowMat(0xfacc15, 1.4), { x: sx, y: 0.33, cast: false }));
-      core.add(mesh(new THREE.ConeGeometry(0.11, 0.30, 8), glowMat(0xf97316, 2.0), { x: sx, y: -0.34, rx: Math.PI, cast: false }));
+    // Sculpted Candy-Red & Brushed-Chrome Horseshoe Magnet with pulsing cyan field arcs
+    const redMat = paint(0xef4444, { metal: 0.35, rough: 0.22, em: 0.32 });
+    const silverMat = chrome(0xf1f5f9);
+    const goldMat = chrome(0xfbbf24);
+
+    const arch = mesh(new THREE.TorusGeometry(0.32, 0.115, 14, 24, Math.PI), redMat, { y: 0.08, cast: false });
+    const legGeo = cyl(0.115, 0.115, 0.28, 14);
+    const tipGeo = cyl(0.122, 0.118, 0.16, 14);
+    const collarGeo = new THREE.TorusGeometry(0.12, 0.024, 8, 16);
+
+    for (const sx of [-0.32, 0.32]) {
+      core.add(mesh(legGeo, redMat, { x: sx, y: -0.06, cast: false }));
+      core.add(mesh(tipGeo, silverMat, { x: sx, y: -0.28, cast: false }));
+      core.add(mesh(collarGeo, goldMat, { x: sx, y: -0.19, rx: Math.PI / 2, cast: false }));
     }
-    core.add(mesh(box(0.42, 0.16, 0.16), glowMat(0xfacc15, 1.0), { y: 0.08, cast: false }));
+    // Electric field arcs jumping between poles
+    const arcMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false
+    });
+    core.add(fxPart(new THREE.TorusGeometry(0.24, 0.022, 8, 18, Math.PI * 0.78), arcMat, {
+      y: -0.34, rz: Math.PI * 1.11
+    }));
+    core.add(fxPart(new THREE.TorusGeometry(0.15, 0.018, 8, 16, Math.PI * 0.72), arcMat, {
+      y: -0.33, rz: Math.PI * 1.14
+    }));
+  } else if (kind === 'jetpack') {
+    // Enchanted Sheesh Mahal Flying Carpet pickup with Hall-of-Mirrors mosaic weave, gold trim & 4 swaying corner tassels
+    const assets = getLahoreAssets();
+    const goldMat = chrome(0xfacc15);
+    const rubyTrim = paint(0xbe123c, { metal: 0.25, rough: 0.35, em: 0.35 });
+    const mirrorGemMat = glow(0x38bdf8, 1.35);
+
+    const rug = new THREE.Group();
+    const stripGeo = box(0.70, 0.042, 0.22, 0.014);
+    const edgeGeo = box(0.76, 0.052, 0.055, 0.018);
+    const sideRailGeo = box(0.055, 0.048, 0.96, 0.018);
+    const zSlices = [-0.35, -0.175, 0, 0.175, 0.35];
+    const yWave = [0.045, 0.012, -0.018, 0.018, 0.055];
+    const rWave = [-0.24, -0.10, 0.04, 0.14, 0.26];
+    for (let i = 0; i < zSlices.length; i++) {
+      rug.add(mesh(stripGeo, assets.flyingCarpet, { y: yWave[i], z: zSlices[i], rx: rWave[i], cast: false }));
+    }
+    rug.add(mesh(edgeGeo, goldMat, { y: 0.06, z: -0.46, rx: -0.22, cast: false }));
+    rug.add(mesh(edgeGeo, goldMat, { y: 0.07, z: 0.46, rx: 0.24, cast: false }));
+    for (const sx of [-0.36, 0.36]) {
+      rug.add(mesh(sideRailGeo, rubyTrim, { x: sx, y: 0.02, cast: false }));
+    }
+    // Luminous mirror jewel at carpet heart
+    rug.add(fxPart(new THREE.OctahedronGeometry(0.085, 0), mirrorGemMat, { y: 0.055, sx: 1.0, sy: 0.45, sz: 1.0 }));
+
+    // 4 dangling corner golden tassels
+    tassels = [];
+    const cordGeo = cyl(0.016, 0.028, 0.15, 8);
+    const beadGeo = sphere(0.032, 8);
+    for (const [tx, ty, tz] of [[-0.36, 0.04, -0.45], [0.36, 0.04, -0.45], [-0.36, 0.05, 0.45], [0.36, 0.05, 0.45]]) {
+      const tp = new THREE.Group();
+      tp.position.set(tx, ty, tz);
+      tp.add(mesh(beadGeo, rubyTrim, { cast: false }));
+      tp.add(mesh(cordGeo, goldMat, { y: -0.085, cast: false }));
+      rug.add(tp);
+      tassels.push(tp);
+    }
+    rug.rotation.set(0.32, 0.42, -0.14);
+    core.add(rug);
   } else if (kind === 'sneakers') {
-    // Oversized Neon-Lime & White High-Top Super Sneakers!
-    core.add(mesh(box(0.32, 0.26, 0.62), glowMat(0x84cc16, 1.2), { y: 0.04, cast: false }));
-    core.add(mesh(box(0.36, 0.12, 0.66), glowMat(0xffffff, 1.2), { y: -0.14, cast: false }));
-    core.add(mesh(box(0.30, 0.28, 0.30), glowMat(0xa3e635, 1.2), { y: 0.24, z: -0.14, cast: false }));
-    core.add(mesh(box(0.46, 0.12, 0.22), glowMat(0xfacc15, 1.5), { y: 0.24, z: -0.14, cast: false }));
+    // Sculpted Winged High-Top Super Sneaker
+    const upperMat = paint(0x65a30d, { metal: 0.18, rough: 0.34, em: 0.28 });
+    const collarMat = paint(0xa3e635, { metal: 0.2, rough: 0.3, em: 0.38 });
+    const soleMat = paint(0xf8fafc, { metal: 0.1, rough: 0.28, em: 0.18 });
+    const airPodMat = glow(0x22d3ee, 1.5);
+    const wingMat = chrome(0xfde047);
+
+    // Sculpted sole + cyan air-cushion heel
+    core.add(mesh(box(0.32, 0.10, 0.66, 0.045), soleMat, { y: -0.18, cast: false }));
+    core.add(mesh(box(0.33, 0.055, 0.22, 0.02), airPodMat, { y: -0.18, z: 0.16, cast: false }));
+    // Tapered shoe body & rounded toe cap
+    core.add(mesh(box(0.28, 0.20, 0.44, 0.06), upperMat, { y: -0.04, z: 0.06, cast: false }));
+    core.add(mesh(sphere(0.14, 14), soleMat, { y: -0.08, z: -0.20, cast: false }));
+    core.add(mesh(box(0.27, 0.12, 0.20, 0.06), upperMat, { y: -0.06, z: -0.14, cast: false }));
+    // High-top ankle cuff + tongue
+    core.add(mesh(cyl(0.135, 0.145, 0.24, 14), collarMat, { y: 0.14, z: 0.14, cast: false }));
+    core.add(mesh(box(0.18, 0.18, 0.08, 0.03), soleMat, { y: 0.14, z: 0.02, rx: -0.22, cast: false }));
+
+    // Swept extruded golden speed wings on both sides!
+    const wingGeo = extrudeCached('pu_wing', () => {
+      const s = new THREE.Shape();
+      s.moveTo(0, 0);
+      s.lineTo(0.34, 0.18);
+      s.lineTo(0.24, 0.04);
+      s.lineTo(0.32, 0.01);
+      s.lineTo(0.18, -0.07);
+      s.lineTo(0.24, -0.11);
+      s.lineTo(0, -0.09);
+      s.closePath();
+      return s;
+    }, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 });
+
+    for (const sx of [-1, 1]) {
+      const w = mesh(wingGeo, wingMat, { x: sx * 0.18, y: 0.14, z: 0.14, ry: sx > 0 ? -0.45 : Math.PI + 0.45, rz: 0.22, cast: false });
+      core.add(w);
+    }
+    core.rotation.y = 0.45;
   } else if (kind === 'rickshaw') {
-    // Miniature Glowing Green & Gold Auto-Rickshaw!
-    core.add(mesh(box(0.56, 0.32, 0.72), glowMat(0x16a34a, 1.2), { y: -0.02, cast: false }));
-    core.add(mesh(box(0.52, 0.28, 0.54), glowMat(0xfacc15, 1.4), { y: 0.24, z: 0.04, cast: false }));
-    core.add(mesh(sphere(0.12, 8), glowMat(0xfff3b0, 2.0), { y: 0.02, z: -0.38, cast: false }));
+    // Iconic Miniature Pakistani Truck-Art Auto-Rickshaw!
+    const greenBody = paint(0x16a34a, { metal: 0.35, rough: 0.24, em: 0.25 });
+    const goldCanopy = paint(0xfacc15, { metal: 0.3, rough: 0.28, em: 0.32 });
+    const magentaTrim = paint(0xec4899, { metal: 0.25, rough: 0.28, em: 0.4 });
+    const tireMat = paint(0x1e293b, { metal: 0.1, rough: 0.7, em: 0 });
+    const rimMat = chrome(0xf1f5f9);
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.12, metalness: 0.4, transparent: true, opacity: 0.78 });
+
+    // Lower chassis & front cowling
+    core.add(mesh(box(0.56, 0.24, 0.76, 0.06), greenBody, { y: -0.08, cast: false }));
+    core.add(mesh(box(0.38, 0.26, 0.26, 0.06), greenBody, { y: 0.04, z: -0.34, rx: -0.22, cast: false }));
+    // Magenta + Gold Truck-Art side panels
+    core.add(mesh(box(0.59, 0.09, 0.56, 0.02), magentaTrim, { y: -0.06, z: 0.08, cast: false }));
+    core.add(mesh(box(0.58, 0.06, 0.62, 0.02), goldCanopy, { y: 0.04, z: 0.05, cast: false }));
+    // Arched Canopy Roof & Pillars
+    core.add(mesh(cyl(0.29, 0.29, 0.62, 16), goldCanopy, { y: 0.26, z: 0.04, rx: Math.PI / 2, cast: false }));
+    for (const sx of [-0.24, 0.24]) {
+      core.add(mesh(cyl(0.022, 0.022, 0.32, 8), rimMat, { x: sx, y: 0.14, z: -0.20, cast: false }));
+      core.add(mesh(cyl(0.022, 0.022, 0.32, 8), rimMat, { x: sx, y: 0.14, z: 0.30, cast: false }));
+    }
+    // Windshield + Glowing Headlight + Handlebars
+    core.add(mesh(box(0.36, 0.20, 0.03, 0.01), glassMat, { y: 0.20, z: -0.28, rx: -0.24, cast: false }));
+    core.add(fxPart(sphere(0.075, 10), glow(0xfff3b0, 2.2), { y: -0.02, z: -0.47 }));
+    core.add(mesh(box(0.38, 0.035, 0.035, 0.015), rimMat, { y: 0.16, z: -0.24, cast: false }));
+    // 3 Wheels (1 front, 2 rear)
+    const wheelPositions = [[0, -0.24, -0.34], [-0.28, -0.24, 0.22], [0.28, -0.24, 0.22]];
+    for (const [wx, wy, wz] of wheelPositions) {
+      core.add(mesh(cyl(0.13, 0.13, 0.08, 14), tireMat, { x: wx, y: wy, z: wz, rz: Math.PI / 2, cast: false }));
+      core.add(mesh(cyl(0.07, 0.07, 0.09, 10), rimMat, { x: wx, y: wy, z: wz, rz: Math.PI / 2, cast: false }));
+    }
+    core.rotation.y = 0.38;
+  } else if (kind === 'cycle') {
+    // Sculpted Crimson & Gold Lahore BMX / Street Parkour Cycle pickup!
+    const frameMat = paint(0xf43f5e, { metal: 0.45, rough: 0.22, em: 0.35 });
+    const goldMat = chrome(0xfacc15);
+    const tireMat = paint(0x1e293b, { metal: 0.1, rough: 0.72, em: 0 });
+    const rimMat = chrome(0xf1f5f9);
+    const wheelGeo = new THREE.TorusGeometry(0.22, 0.042, 10, 22);
+    const rimGeo = new THREE.TorusGeometry(0.16, 0.016, 8, 18);
+
+    // Front & Rear Spoked Wheels
+    for (const wx of [-0.34, 0.34]) {
+      core.add(mesh(wheelGeo, tireMat, { x: wx, y: -0.14, cast: false }));
+      core.add(mesh(rimGeo, rimMat, { x: wx, y: -0.14, cast: false }));
+      core.add(mesh(cyl(0.035, 0.035, 0.07, 10), goldMat, { x: wx, y: -0.14, rx: Math.PI / 2, cast: false }));
+      core.add(mesh(box(0.025, 0.32, 0.02), rimMat, { x: wx, y: -0.14, cast: false }));
+      core.add(mesh(box(0.32, 0.025, 0.02), rimMat, { x: wx, y: -0.14, cast: false }));
+    }
+    // Diamond Frame Tubes + Fork + Handlebars + Saddle
+    core.add(mesh(cyl(0.028, 0.028, 0.48, 8), frameMat, { x: 0.02, y: 0.10, rz: 1.44, cast: false })); // top tube
+    core.add(mesh(cyl(0.030, 0.030, 0.48, 8), frameMat, { x: 0.10, y: -0.02, rz: -0.78, cast: false })); // down tube
+    core.add(mesh(cyl(0.028, 0.028, 0.42, 8), frameMat, { x: -0.14, y: 0.02, rz: 0.25, cast: false })); // seat tube
+    core.add(mesh(cyl(0.028, 0.028, 0.44, 8), goldMat, { x: 0.28, y: 0.06, rz: 0.34, cast: false })); // front fork
+    core.add(mesh(box(0.18, 0.055, 0.10, 0.02), tireMat, { x: -0.19, y: 0.24, cast: false })); // saddle
+    core.add(mesh(cyl(0.024, 0.024, 0.34, 8), rimMat, { x: 0.21, y: 0.27, rx: Math.PI / 2, cast: false })); // handlebars
+    core.add(fxPart(sphere(0.065, 10), glow(0xfff3b0, 2.0), { x: 0.34, y: 0.18 })); // headlamp
+    core.rotation.y = 0.42;
   } else if (kind === 'shield') {
-    // Glowing Cyan Energy Shield Emblem!
-    core.add(mesh(new THREE.OctahedronGeometry(0.42, 0), glowMat(0x38bdf8, 1.4), { cast: false }));
-    core.add(mesh(new THREE.TorusGeometry(0.46, 0.055, 8, 18), glowMat(0xe0f2fe, 1.8), { cast: false }));
+    // Sculpted Heater Shield Crest with silver rim & glowing cyan energy chevron
+    const armorMat = paint(0x1d4ed8, { metal: 0.65, rough: 0.22, em: 0.28 });
+    const rimMat = chrome(0xe0f2fe);
+    const coreGlowMat = glow(0x38bdf8, 1.8);
+
+    const shieldGeo = extrudeCached('pu_shield_crest', () => {
+      const s = new THREE.Shape();
+      s.moveTo(0, 0.44);
+      s.lineTo(0.34, 0.34);
+      s.quadraticCurveTo(0.36, -0.08, 0, -0.46);
+      s.quadraticCurveTo(-0.36, -0.08, -0.34, 0.34);
+      s.closePath();
+      return s;
+    }, { depth: 0.09, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 3 });
+
+    const rimGeo = extrudeCached('pu_shield_rim', () => {
+      const s = new THREE.Shape();
+      s.moveTo(0, 0.49);
+      s.lineTo(0.39, 0.38);
+      s.quadraticCurveTo(0.41, -0.09, 0, -0.52);
+      s.quadraticCurveTo(-0.41, -0.09, -0.39, 0.38);
+      s.closePath();
+      return s;
+    }, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.015, bevelSegments: 2 });
+
+    core.add(mesh(rimGeo, rimMat, { cast: false }));
+    core.add(mesh(shieldGeo, armorMat, { cast: false }));
+    core.add(mesh(new THREE.OctahedronGeometry(0.16, 0), coreGlowMat, { z: 0.08, cast: false }));
+    core.add(mesh(new THREE.OctahedronGeometry(0.16, 0), coreGlowMat, { z: -0.08, cast: false }));
   } else if (kind === 'boost') {
-    // Golden Lahore Express Lightning Chevron!
-    core.add(mesh(new THREE.ConeGeometry(0.32, 0.72, 6), glowMat(0xffb24d, 1.5), { rx: -Math.PI / 2, cast: false }));
-    core.add(mesh(new THREE.TorusGeometry(0.44, 0.05, 8, 16), glowMat(0xfef08a, 1.6), { cast: false }));
+    // Sculpted 3D Beveled Lightning Bolt inside a glowing turbo ring
+    const boltMat = paint(0xf59e0b, { metal: 0.5, rough: 0.18, em: 0.85, emHex: 0xffb24d });
+    const boltEdgeMat = chrome(0xfef08a);
+
+    const boltGeo = extrudeCached('pu_bolt', () => {
+      const s = new THREE.Shape();
+      s.moveTo(0.08, 0.48);
+      s.lineTo(-0.24, 0.02);
+      s.lineTo(-0.02, 0.02);
+      s.lineTo(-0.14, -0.48);
+      s.lineTo(0.24, -0.02);
+      s.lineTo(0.02, -0.02);
+      s.closePath();
+      return s;
+    }, { depth: 0.11, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.02, bevelSegments: 2 });
+
+    core.add(mesh(boltGeo, boltMat, { cast: false }));
+    core.add(mesh(new THREE.TorusGeometry(0.46, 0.036, 10, 24), boltEdgeMat, { rx: 0.25, cast: false }));
+  } else if (kind === 'hyper') {
+    // Sculpted Character Signature Core: Neon violet-cyan plasma crystal inside gyroscopic gold rings
+    const crystalMat = paint(0xa855f7, { metal: 0.35, rough: 0.16, em: 0.95, emHex: 0xc084fc });
+    const innerMat = glow(0x38bdf8, 1.9);
+    const gyroMat = chrome(0xfde047);
+    core.add(mesh(new THREE.OctahedronGeometry(0.32, 0), crystalMat, { sy: 1.35, cast: false }));
+    core.add(mesh(new THREE.OctahedronGeometry(0.18, 0), innerMat, { cast: false }));
+    core.add(mesh(new THREE.TorusGeometry(0.42, 0.026, 8, 24), gyroMat, { rx: 0.65, ry: 0.3, cast: false }));
+    core.add(mesh(new THREE.TorusGeometry(0.42, 0.026, 8, 24), gyroMat, { rx: -0.65, ry: 0.9, cast: false }));
   } else {
-    // Gleaming 2X Golden Star Medallion!
-    core.add(mesh(new THREE.IcosahedronGeometry(0.38, 0), glowMat(0xffd400, 1.5), { cast: false }));
-    core.add(mesh(new THREE.TorusGeometry(0.48, 0.05, 8, 18), glowMat(0xfffbeb, 1.6), { cast: false }));
+    // Gleaming Gold 2X Multiplier Medallion with extruded 3D "2X" emblem!
+    const goldMat = chrome(0xfacc15);
+    const faceMat = paint(0xd97706, { metal: 0.7, rough: 0.2, em: 0.35, emHex: 0xffb24d });
+    const textMat = glow(0xfffbeb, 1.5);
+
+    core.add(mesh(cyl(0.44, 0.44, 0.11, 24), goldMat, { rx: Math.PI / 2, cast: false }));
+    core.add(mesh(cyl(0.36, 0.36, 0.125, 24), faceMat, { rx: Math.PI / 2, cast: false }));
+
+    const twoGeo = extrudeCached('pu_two', () => {
+      const s = new THREE.Shape();
+      // Stylized bold "2"
+      s.moveTo(-0.16, 0.12);
+      s.lineTo(-0.10, 0.20);
+      s.lineTo(0.12, 0.20);
+      s.lineTo(0.17, 0.11);
+      s.lineTo(0.17, 0.02);
+      s.lineTo(-0.04, -0.12);
+      s.lineTo(0.17, -0.12);
+      s.lineTo(0.17, -0.20);
+      s.lineTo(-0.17, -0.20);
+      s.lineTo(-0.17, -0.11);
+      s.lineTo(0.05, 0.04);
+      s.lineTo(0.05, 0.11);
+      s.lineTo(-0.07, 0.11);
+      s.lineTo(-0.10, 0.06);
+      s.closePath();
+      return s;
+    }, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 2 });
+
+    const xGeo = extrudeCached('pu_x', () => {
+      const s = new THREE.Shape();
+      s.moveTo(-0.13, 0.12); s.lineTo(-0.06, 0.12); s.lineTo(0, 0.04);
+      s.lineTo(0.06, 0.12); s.lineTo(0.13, 0.12); s.lineTo(0.05, 0);
+      s.lineTo(0.13, -0.12); s.lineTo(0.06, -0.12); s.lineTo(0, -0.04);
+      s.lineTo(-0.06, -0.12); s.lineTo(-0.13, -0.12); s.lineTo(-0.05, 0);
+      s.closePath();
+      return s;
+    }, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 2 });
+
+    for (const sz of [-0.075, 0.075]) {
+      const dir = sz > 0 ? 1 : -1;
+      core.add(mesh(twoGeo, textMat, { x: dir * -0.11, y: 0, z: sz, ry: dir > 0 ? 0 : Math.PI, cast: false }));
+      core.add(mesh(xGeo, textMat, { x: dir * 0.13, y: -0.02, z: sz, ry: dir > 0 ? 0 : Math.PI, cast: false }));
+    }
   }
 
   g.add(core);
-  // Bright spinning Subway Surfers pickup halo ring + vertical glowing beam!
-  const ringMat = glowMat(col, 1.8);
-  const ring = mesh(new THREE.TorusGeometry(0.62, 0.04, 8, 22), ringMat, { rx: Math.PI / 2, y: -0.35, cast: false });
+
+  // Clean tilted orbital ring + ground pedestal ring + soft additive glow aura (all noOutline!)
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: col, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const ring = fxPart(new THREE.TorusGeometry(0.60, 0.028, 8, 28), ringMat, { rx: Math.PI / 2, y: -0.46 });
   g.add(ring);
-  // Radiant Subway Surfers golden starburst light-rays behind every power-up so it pops from 40m away!
-  const burst = new THREE.Group();
-  const rayMat = new THREE.MeshBasicMaterial({ color: 0xffe04a, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false });
-  for (let i = 0; i < 6; i++) {
-    const ray = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 1.55), rayMat);
-    ray.rotation.z = (i * Math.PI) / 6;
-    burst.add(ray);
-  }
-  burst.position.set(0, 0.06, 0.12);
+
+  const orbitMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const orbit = fxPart(new THREE.TorusGeometry(0.56, 0.013, 8, 28), orbitMat, { rx: 0.95, rz: 0.45 });
+  g.add(orbit);
+
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: col, transparent: true, opacity: 0.11, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const beam = fxPart(new THREE.CylinderGeometry(0.36, 0.56, 1.55, 16, 1, true), beamMat, { y: 0.30 });
+  g.add(beam);
+
+  const burstMat = new THREE.MeshBasicMaterial({
+    map: getPowerupGlowTex(), color: col, transparent: true, opacity: 0.65,
+    side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const burst = fxPart(new THREE.PlaneGeometry(1.48, 1.48), burstMat, { y: 0.04, z: -0.06 });
   g.add(burst);
-  g.scale.setScalar(0.92);
-  g.userData = { kind, core, ring, burst, mat: ringMat };
+
+  g.scale.setScalar(1.0);
+  g.userData = { kind, core, ring, orbit, beam, burst, flames, tassels, mat: ringMat };
   return g;
+}
+
+/**
+ * City Set - Proto Series modular stylized city building block:
+ * crisp matte stucco/concrete setbacks, recessed dark-slate window grids with
+ * light frames & sills, cantilevered balconies, rooftop stair shafts & HVAC units.
+ */
+export function buildCartoonTownBlock(M, rng, tier = 0) {
+  const g = new THREE.Group();
+  const wallPalette = [0xf2e3c9, 0xe6eff5, 0xf2d9cc, 0xdceae4, 0xede6dc, 0xe8e2f4];
+  const basePalette = [0xb85a43, 0x3b6e8c, 0x2f6f62, 0x475569, 0xa8553a, 0x1e4e68];
+  const wCol = wallPalette[Math.floor(rng.next() * wallPalette.length)];
+  const bCol = basePalette[Math.floor(rng.next() * basePalette.length)];
+
+  const wallMat = flatMat(wCol, { roughness: 0.78 });
+  const baseMat = flatMat(bCol, { roughness: 0.72 });
+  const trimMat = flatMat(0xf8fafc, { roughness: 0.58 });
+  const winFrameMat = flatMat(0xf1f5f9, { roughness: 0.55 });
+  const winGlassMat = flatMat(0x2e5878, { roughness: 0.18, metalness: 0.28, emissive: 0.38, emissiveColor: 0x7dd3fc });
+  const roofMat = flatMat(0x475569, { roughness: 0.86 });
+  const hvacMat = flatMat(0xcbd5e1, { roughness: 0.52 });
+  const goldMat = flatMat(0xfacc15, { roughness: 0.34, metalness: 0.6 });
+
+  const w = 7.2 + rng.next() * 4.2;
+  const d = 6.8 + rng.next() * 3.6;
+  const h = (tier > 0 ? 14.0 : 8.0) + rng.next() * (tier > 0 ? 11.5 : 6.8);
+
+  // Podium base + crisp concrete belt + main tower mass + stepped attic setback
+  const podiumH = 3.2;
+  g.add(mesh(box(w + 0.18, podiumH, d + 0.18, 0.04), baseMat, { y: podiumH / 2, cast: false }));
+  g.add(mesh(box(w + 0.38, 0.26, d + 0.38, 0.04), trimMat, { y: podiumH + 0.12, cast: false }));
+  g.add(mesh(box(w, h - podiumH, d, 0.04), wallMat, { y: podiumH + (h - podiumH) / 2, cast: false }));
+  g.add(mesh(box(w + 0.44, 0.34, d + 0.44, 0.04), trimMat, { y: h + 0.17, cast: false }));
+  g.add(mesh(box(w - 0.16, 0.20, d - 0.16, 0.03), roofMat, { y: h + 0.36, cast: false }));
+
+  // Full-height 4-sided window grids + sills + AC boxes + mid-rise stringcourses
+  const floors = Math.max(1, Math.floor((h - podiumH - 0.8) / 2.65));
+  const colsZ = w > 8.6 ? 4 : 3;
+  const colsX = d > 8.4 ? 3 : 2;
+  for (let f = 0; f < floors; f++) {
+    const wy = podiumH + 1.50 + f * 2.65;
+    if (wy > h - 1.05) break;
+    if (f > 0 && f % 3 === 0) {
+      g.add(mesh(box(w + 0.24, 0.18, d + 0.24, 0.02), baseMat, { y: wy - 1.25, cast: false }));
+    }
+    for (let c = 0; c < colsZ; c++) {
+      const wx = ((c + 0.5) / colsZ - 0.5) * (w * 0.78);
+      for (const szSign of [1, -1]) {
+        const fz = szSign * (d / 2 + 0.03);
+        const gz = szSign * (d / 2 + 0.045);
+        const sillZ = szSign * (d / 2 + 0.08);
+        g.add(mesh(box(1.16, 1.36, 0.14, 0.02), winFrameMat, { x: wx, y: wy, z: fz, cast: false }));
+        g.add(mesh(box(0.90, 1.10, 0.18, 0.02), winGlassMat, { x: wx, y: wy, z: gz, cast: false }));
+        g.add(mesh(box(1.28, 0.12, 0.24, 0.02), trimMat, { x: wx, y: wy - 0.74, z: sillZ, cast: false }));
+      }
+    }
+    for (let c = 0; c < colsX; c++) {
+      const wz = ((c + 0.5) / colsX - 0.5) * (d * 0.74);
+      for (const sxSign of [-1, 1]) {
+        const fx = sxSign * (w / 2 + 0.03);
+        const gx = sxSign * (w / 2 + 0.045);
+        const sillX = sxSign * (w / 2 + 0.08);
+        g.add(mesh(box(0.14, 1.32, 1.24, 0.02), winFrameMat, { x: fx, y: wy, z: wz, cast: false }));
+        g.add(mesh(box(0.18, 1.06, 0.98, 0.02), winGlassMat, { x: gx, y: wy, z: wz, cast: false }));
+        g.add(mesh(box(0.24, 0.12, 1.36, 0.02), trimMat, { x: sillX, y: wy - 0.72, z: wz, cast: false }));
+      }
+    }
+    if (f % 2 === 1 && rng.chance(0.5)) {
+      const acSide = (f % 4 === 1) ? -1 : 1;
+      g.add(mesh(box(0.32, 0.42, 0.72, 0.02), hvacMat, {
+        x: acSide * (w / 2 + 0.14), y: wy - 0.42, z: (rng.next() - 0.5) * d * 0.35, cast: false
+      }));
+    }
+  }
+
+  // Cantilevered Proto-Series balconies on both main faces
+  if (rng.chance(0.75)) {
+    const by = Math.min(h - 2.0, podiumH + 2.2);
+    g.add(mesh(box(w * 0.52, 0.18, 1.05, 0.02), trimMat, { y: by, z: d / 2 + 0.48, cast: false }));
+    g.add(mesh(box(w * 0.52, 0.56, 0.08, 0.02), baseMat, { y: by + 0.36, z: d / 2 + 0.96, cast: false }));
+    if (floors >= 4) {
+      const by2 = by + 5.3;
+      if (by2 < h - 1.5) {
+        g.add(mesh(box(1.05, 0.18, d * 0.46, 0.02), trimMat, { x: w / 2 + 0.48, y: by2, cast: false }));
+        g.add(mesh(box(0.08, 0.54, d * 0.46, 0.02), baseMat, { x: w / 2 + 0.96, y: by2 + 0.35, cast: false }));
+      }
+    }
+  }
+
+  // Rooftop stepped stairwell shaft with windows, water tank, & Lahore details
+  if (rng.chance(0.60)) {
+    const sw = w * 0.54;
+    const sd = d * 0.56;
+    const sh = 2.6 + rng.next() * 2.8;
+    const sx = (rng.next() - 0.5) * w * 0.18;
+    g.add(mesh(box(sw, sh, sd, 0.04), baseMat, { x: sx, y: h + sh / 2 + 0.35, cast: false }));
+    g.add(mesh(box(sw + 0.28, 0.24, sd + 0.28, 0.03), trimMat, { x: sx, y: h + sh + 0.42, cast: false }));
+    g.add(mesh(box(sw + 0.08, 0.90, sd * 0.44, 0.02), winGlassMat, { x: sx, y: h + sh * 0.54 + 0.35, cast: false }));
+    if (tier > 0 && rng.chance(0.5)) {
+      g.add(mesh(sphere(Math.min(sw, sd) * 0.34, 10), goldMat, { x: sx, y: h + sh + 0.55, cast: false }));
+    }
+  } else {
+    g.add(mesh(box(1.5, 0.78, 1.15, 0.03), hvacMat, { x: -w * 0.18, y: h + 0.78, z: 0.2, cast: false }));
+    g.add(mesh(cyl(0.58, 0.58, 1.25, 10), flatMat(0x0ea5e9, { roughness: 0.42 }), { x: w * 0.22, y: h + 1.00, z: -0.2, cast: false }));
+    g.add(mesh(box(1.75, 0.10, 1.05, 0.02), winGlassMat, { x: 0, y: h + 0.56, z: d * 0.18, rx: -0.32, cast: false }));
+  }
+
+  // Bake into 2 merged draw calls (matte + glass) so the full Proto-Series skyline stays ultra-fast
+  g.updateMatrixWorld(true);
+  const matteParts = [];
+  const glassParts = [];
+  for (const obj of g.children) {
+    if (!obj.isMesh || !obj.geometry || !obj.material) continue;
+    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+    if (geo.hasAttribute('uv')) geo.deleteAttribute('uv');
+    geo.applyMatrix4(obj.matrix);
+    const c = obj.material.color;
+    const n = geo.getAttribute('position').count;
+    const cols = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    if (obj.material === winGlassMat) glassParts.push(geo);
+    else matteParts.push(geo);
+  }
+  g.clear();
+  if (matteParts.length) {
+    g.add(new THREE.Mesh(
+      BufferGeometryUtils.mergeGeometries(matteParts, false),
+      flatMat(0xffffff, { vertexColors: true, roughness: 0.76 })
+    ));
+  }
+  if (glassParts.length) {
+    g.add(new THREE.Mesh(
+      BufferGeometryUtils.mergeGeometries(glassParts, false),
+      winGlassMat
+    ));
+  }
+  return g;
+}
+
+/** Atmospheric outer skyline silhouette tower for the city perimeter ring. */
+export function buildCitySilhouette(rng) {
+  const g = new THREE.Group();
+  const w = 10 + rng.next() * 14;
+  const d = 10 + rng.next() * 14;
+  const h = 24 + rng.next() * 34;
+  const silMat = flatMat(0x36495e, { roughness: 0.88 });
+  const trimMat = flatMat(0x64748b, { roughness: 0.82 });
+  const bandGlass = flatMat(0x38bdf8, { emissive: 0.45, emissiveColor: 0x7dd3fc, roughness: 0.25 });
+  g.add(mesh(box(w, h, d, 0.06), silMat, { y: h / 2, cast: false }));
+  g.add(mesh(box(w + 0.35, 0.45, d + 0.35, 0.04), trimMat, { y: h + 0.22, cast: false }));
+  // Glowing skyline window ribbon bands on upper stories so horizon never feels empty
+  const bandCount = Math.max(2, Math.floor((h - 8) / 7.5));
+  for (let b = 0; b < bandCount; b++) {
+    const by = 9 + b * 7.2;
+    if (by > h - 2.2) break;
+    g.add(mesh(box(w + 0.12, 0.95, d + 0.12, 0.02), bandGlass, { y: by, cast: false }));
+  }
+  if (rng.chance(0.55)) {
+    const topW = w * 0.62;
+    const topH = 6 + rng.next() * 12;
+    g.add(mesh(box(topW, topH, d * 0.62, 0.04), silMat, { y: h + topH / 2, cast: false }));
+    g.add(mesh(box(topW + 0.2, 0.55, d * 0.62 + 0.2, 0.02), bandGlass, { y: h + topH - 1.2, cast: false }));
+  }
+  return g;
+}
+
+const _wordFaceCache = new Map();
+let _mysteryBadgeMat = null;
+
+function getMysteryBadgeMat() {
+  if (_mysteryBadgeMat) return _mysteryBadgeMat;
+  let tex = null;
+  if (typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+    grad.addColorStop(0, '#ec4899');
+    grad.addColorStop(0.75, '#9d174d');
+    grad.addColorStop(1, '#701a75');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    // Truck-art diamond frame
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 112, 112);
+    ctx.strokeStyle = '#22d3ee';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(64, 14); ctx.lineTo(114, 64); ctx.lineTo(64, 114); ctx.lineTo(14, 64); ctx.closePath();
+    ctx.stroke();
+    ctx.font = '900 76px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#451a03';
+    ctx.strokeText('?', 64, 68);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText('?', 64, 68);
+    tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+  }
+  _mysteryBadgeMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    color: 0xffffff,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.25,
+    roughness: 0.28,
+    metalness: 0.15
+  });
+  return _mysteryBadgeMat;
+}
+
+function getWordLetterFaceMat(letter = 'L') {
+  const key = String(letter || 'L').toUpperCase();
+  if (_wordFaceCache.has(key)) return _wordFaceCache.get(key);
+  let tex = null;
+  if (typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 128);
+    grad.addColorStop(0, '#34d399');
+    grad.addColorStop(0.58, '#059669');
+    grad.addColorStop(0.88, '#065f46');
+    grad.addColorStop(1, '#facc15');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Ornate Truck-Art inner golden ring & petals
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.arc(128, 128, 112, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.arc(128, 128, 92, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = '900 156px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 18;
+    ctx.strokeStyle = '#78350f';
+    ctx.strokeText(key, 128, 136);
+    ctx.fillStyle = '#fef9c3';
+    ctx.fillText(key, 128, 134);
+
+    tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+  }
+  const mat = new THREE.MeshStandardMaterial({
+    map: tex,
+    color: 0xffffff,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 0.28,
+    roughness: 0.22,
+    metalness: 0.18
+  });
+  _wordFaceCache.set(key, mat);
+  return mat;
+}
+
+export function buildMysteryBox() {
+  const g = new THREE.Group();
+  const bodyMat = flatMat(0x06b6d4, { roughness: 0.34, metalness: 0.15, emissive: 0.14, emissiveColor: 0x0891b2 });
+  const ribbonMat = flatMat(0xfacc15, { roughness: 0.25, metalness: 0.55, emissive: 0.32, emissiveColor: 0xf59e0b });
+  const trimMat = flatMat(0xe11d48, { roughness: 0.32, emissive: 0.18, emissiveColor: 0xbe123c });
+  const badgeMat = getMysteryBadgeMat();
+
+  const crate = mesh(box(0.92, 0.92, 0.92, 0.08), bodyMat, { y: 0.46, cast: true });
+  g.add(crate);
+  // Truck-art magenta lid & corner bands
+  g.add(mesh(box(0.98, 0.14, 0.98, 0.04), trimMat, { y: 0.88, cast: false }));
+  g.add(mesh(box(0.96, 0.16, 0.24, 0.03), ribbonMat, { y: 0.46, cast: false }));
+  g.add(mesh(box(0.24, 0.16, 0.96, 0.03), ribbonMat, { y: 0.46, cast: false }));
+  g.add(mesh(box(0.26, 0.96, 0.26, 0.04), ribbonMat, { y: 0.48, cast: false }));
+  // Glowing '?' emblem decals on all 4 vertical sides
+  const emblemGeo = new THREE.PlaneGeometry(0.58, 0.58);
+  for (const [x, z, ry] of [[0, 0.47, 0], [0, -0.47, Math.PI], [0.47, 0, Math.PI / 2], [-0.47, 0, -Math.PI / 2]]) {
+    const face = new THREE.Mesh(emblemGeo, badgeMat);
+    face.position.set(x, 0.46, z);
+    face.rotation.y = ry;
+    face.userData.noOutline = true;
+    g.add(face);
+  }
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.03, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.06;
+  ring.userData.noOutline = true;
+  g.add(ring);
+  g.userData.ring = ring;
+  g.userData.isMysteryBox = true;
+  return g;
+}
+
+export function buildWordLetter(letter = 'L') {
+  const g = new THREE.Group();
+  const rimMat = flatMat(0xfacc15, { emissive: 0.42, emissiveColor: 0xd97706, roughness: 0.22, metalness: 0.72 });
+  const rim = mesh(cyl(0.56, 0.56, 0.14, 24), rimMat, { rx: Math.PI / 2, cast: true });
+  g.add(rim);
+
+  const faceGeo = new THREE.CircleGeometry(0.49, 24);
+  const fMat = getWordLetterFaceMat(letter);
+  const front = new THREE.Mesh(faceGeo, fMat);
+  front.position.set(0, 0, 0.075);
+  front.userData.noOutline = true;
+  const back = new THREE.Mesh(faceGeo, fMat);
+  back.position.set(0, 0, -0.075);
+  back.rotation.y = Math.PI;
+  back.userData.noOutline = true;
+  g.add(front, back);
+
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(0.65, 0.032, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.62, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  ring.userData.noOutline = true;
+  g.add(ring);
+
+  g.userData.faces = [front, back];
+  g.userData.ring = ring;
+  g.userData.letter = letter;
+  return g;
+}
+
+export function setWordLetterFace(obj, letter) {
+  if (!obj) return;
+  const fMat = getWordLetterFaceMat(letter);
+  if (obj.userData?.faces) {
+    for (const f of obj.userData.faces) f.material = fMat;
+  }
+  obj.userData.letter = letter;
 }
 
 export const KIT = {
   buildBlocker, buildLowBarrier, buildOverhead, buildGapEdge, buildTram, buildCapsule,
-  buildSurgeWall, buildPowerup,
+  buildSurgeWall, buildPowerup, buildMysteryBox, buildWordLetter, setWordLetterFace,
   buildAwning, buildStall, buildCrates, buildBollard, buildBicycle, buildPuddle, buildSandbags,
   buildColumn, buildWarningLamp, buildCableSpan, buildShopfront, buildMidBuilding, buildGull, buildLighthouse,
-  buildCanalTree, buildFootbridge, buildNeonCafe, buildPalmTree, buildBadshahiMosque, buildMinarEPakistan, buildBasantKite
+  buildCanalTree, buildFootbridge, buildNeonCafe, buildPalmTree, buildBadshahiMosque, buildMinarEPakistan, buildBasantKite,
+  buildCartoonTownBlock, buildCitySilhouette
 };

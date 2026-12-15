@@ -10,9 +10,9 @@ import { KIT } from '../world/WorldKit.js';
 import { RAIL } from '../world/RailKit.js';
 import { STREET } from '../world/StreetKit.js';
 import { LAHORE_SCENERY } from '../world/LahoreScenery.js';
-import { LAHORE_CROWD, onCrowdModelsReady } from '../world/LahoreCrowd.js';
+import { LAHORE_CROWD, onCrowdModelsReady, preloadCrowdModels } from '../world/LahoreCrowd.js';
+import { getDropInGltf } from '../world/ModelRegistry.js';
 import { HEADINGS, turnLeft, turnRight, localToWorld } from './DirectionSystem.js';
-import { cloneDropInProp } from '../world/ModelRegistry.js';
 import { addOutline } from '../world/Outline.js';
 
 const LANE_W = 2.3;
@@ -55,7 +55,7 @@ export class Track {
       segment: P(() => { const g = new THREE.Group(); return g; }, (g) => { g.visible = true; g.position.set(0, 0, 0); }, 'segment'),
       floorTile: P(() => this._makeFloorTile(), (m) => { m.visible = true; }, 'floorTile'),
       blocker: P(() => this._variants('blocker'), (o) => { o.visible = true; }, 'blocker'),
-      low: P(() => this._variants('low'), (o) => { o.visible = true; }, 'low'),
+      low: P(() => this._variants('low'), (o) => { o.visible = true; o.rotation.set(0, 0, 0); o.position.y = 0; }, 'low'),
       over: P(() => this._variants('over'), (o) => { o.visible = true; }, 'over'),
       gap: P(() => outlined(KIT.buildGapEdge(this.M), 0.03), (o) => { o.visible = true; }, 'gap'),
       // Length is deliberately just under one obstacle row: a car that spanned
@@ -65,14 +65,18 @@ export class Track {
         (o) => { o.visible = true; }, 'tram'),
       capsule: P(() => KIT.buildCapsule(this.M), (o) => { o.visible = true; o.scale.setScalar(1); }, 'capsule'),
       kerb: P(() => this._makeKerb(), (o) => { o.visible = true; }, 'kerb'),
-      pu_magnet: P(() => outlined(KIT.buildPowerup(this.M, 'magnet'), 0.05), (o) => { o.visible = true; }, 'pu_magnet'),
-      pu_shield: P(() => outlined(KIT.buildPowerup(this.M, 'shield'), 0.05), (o) => { o.visible = true; }, 'pu_shield'),
-      pu_boost: P(() => outlined(KIT.buildPowerup(this.M, 'boost'), 0.05), (o) => { o.visible = true; }, 'pu_boost'),
-      pu_double: P(() => outlined(KIT.buildPowerup(this.M, 'double'), 0.05), (o) => { o.visible = true; }, 'pu_double'),
-      pu_jetpack: P(() => outlined(KIT.buildPowerup(this.M, 'jetpack'), 0.05), (o) => { o.visible = true; }, 'pu_jetpack'),
-      pu_sneakers: P(() => outlined(KIT.buildPowerup(this.M, 'sneakers'), 0.05), (o) => { o.visible = true; }, 'pu_sneakers'),
-      pu_rickshaw: P(() => outlined(KIT.buildPowerup(this.M, 'rickshaw'), 0.05), (o) => { o.visible = true; }, 'pu_rickshaw'),
-      fork: P(() => this._makeForkGantry(), (o) => { o.visible = true; if (o.userData.armLeft) o.userData.armLeft.visible = true; if (o.userData.armRight) o.userData.armRight.visible = true; }, 'fork')
+      pu_magnet: P(() => outlined(KIT.buildPowerup(this.M, 'magnet'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_magnet'),
+      pu_shield: P(() => outlined(KIT.buildPowerup(this.M, 'shield'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_shield'),
+      pu_boost: P(() => outlined(KIT.buildPowerup(this.M, 'boost'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_boost'),
+      pu_double: P(() => outlined(KIT.buildPowerup(this.M, 'double'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_double'),
+      pu_jetpack: P(() => outlined(KIT.buildPowerup(this.M, 'jetpack'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0.14, 0); }, 'pu_jetpack'),
+      pu_sneakers: P(() => outlined(KIT.buildPowerup(this.M, 'sneakers'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0.45, 0); }, 'pu_sneakers'),
+      pu_rickshaw: P(() => outlined(KIT.buildPowerup(this.M, 'rickshaw'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0.38, 0); }, 'pu_rickshaw'),
+      pu_cycle: P(() => outlined(KIT.buildPowerup(this.M, 'cycle'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0.42, 0); }, 'pu_cycle'),
+      pu_hyper: P(() => outlined(KIT.buildPowerup(this.M, 'hyper'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_hyper'),
+      fork: P(() => this._makeForkGantry(), (o) => { o.visible = true; if (o.userData.armLeft) o.userData.armLeft.visible = true; if (o.userData.armRight) o.userData.armRight.visible = true; }, 'fork'),
+      mysteryBox: P(() => outlined(KIT.buildMysteryBox(), 0.02), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'mysteryBox'),
+      wordLetter: P(() => KIT.buildWordLetter('L'), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'wordLetter')
     };
     // One pool per prop kind. Props used to be cloned per segment, which meant
     // a long run kept allocating geometry; they are pooled by kind now, so only
@@ -81,16 +85,26 @@ export class Track {
     this._trainLivery = 0;
     this._tileVariant = 0;
     this.propCache = {};
+    preloadCrowdModels();
     onCrowdModelsReady(() => {
-      for (const k of ['npcChaiwala', 'npcUncle', 'npcShopper0', 'npcShopper1', 'npcShopper2', 'npcKid']) {
+      const roles = ['npcChaiwala', 'npcUncle', 'npcShopper0', 'npcShopper1', 'npcShopper2', 'npcKid'];
+      for (const k of roles) {
         delete this.propCache[k];
         if (this.propPools?.[k]) delete this.propPools[k];
+      }
+      for (const k of roles) {
+        const p = this._prop(k);
+        this.propPools[k]?.release(p);
       }
     });   // kind -> prebuilt variations, cloned only to fill a pool
     this.activeTrams = [];
     this.activeCapsules = [];
     this.activePowerups = [];
+    this.activeMysteryBoxes = [];
+    this.activeWordLetters = [];
     this._puBag = [];
+    this._puCooldown = 1;
+    this._lastSnatchSeg = -2;
     this.overrideBeat = null;
     this.activeSnatches = [];
     this.animLamps = [];
@@ -105,19 +119,26 @@ export class Track {
     const g = new THREE.Group();
     const beats = ['market', 'flooded', 'viaduct', 'seawall', 'surge'];
     const seen = new Map();
-    for (const b of beats) {
-      const key = kind === 'blocker' ? (b === 'viaduct' || b === 'surge' ? 'works' : (b === 'flooded' || b === 'seawall' ? 'bags' : 'market'))
-        : kind === 'over' ? (b === 'market' || b === 'flooded' ? 'canvas' : 'bare')
-          : 'single';
-      if (!seen.has(key)) {
-        const build = kind === 'blocker' ? KIT.buildBlocker : kind === 'low' ? KIT.buildLowBarrier : KIT.buildOverhead;
-        const child = build(this.M, b);
-        child.userData.variantKey = key;
-        child.visible = false;
-        g.add(child);
-        seen.set(key, child);
+    if (kind === 'blocker') {
+      const b = beats[(this._blockerVarIdx = ((this._blockerVarIdx || 0) + 1) % beats.length)];
+      const child = KIT.buildBlocker(this.M, b);
+      child.userData.variantKey = 'single';
+      child.visible = true;
+      g.add(child);
+      for (const beat of beats) g.userData[beat] = child;
+    } else {
+      for (const b of beats) {
+        const key = kind === 'over' ? (b === 'market' || b === 'flooded' ? 'canvas' : 'bare') : 'single';
+        if (!seen.has(key)) {
+          const build = kind === 'low' ? KIT.buildLowBarrier : KIT.buildOverhead;
+          const child = build(this.M, b);
+          child.userData.variantKey = key;
+          child.visible = false;
+          g.add(child);
+          seen.set(key, child);
+        }
+        g.userData[b] = seen.get(key);
       }
-      g.userData[b] = seen.get(key);
     }
     g.userData.kind = kind;
     addOutline(g, { ratio: 0.03 });
@@ -305,16 +326,16 @@ export class Track {
         palmTree: () => KIT.buildPalmTree(this.M, rng),
         delhiGate: () => LAHORE_SCENERY.buildDelhiGateArch(this.M),
         neonArch: () => LAHORE_SCENERY.buildLibertyNeonArch(this.M),
-        haveli0: () => cloneDropInProp('brickBuilding') || LAHORE_SCENERY.buildFoodStreetHaveli(this.M, rng, 0),
-        haveli1: () => cloneDropInProp('cafeBuilding') || LAHORE_SCENERY.buildFoodStreetHaveli(this.M, rng, 1),
-        haveli2: () => cloneDropInProp('cornerBuilding') || LAHORE_SCENERY.buildFoodStreetHaveli(this.M, rng, 2),
-        haveli3: () => cloneDropInProp('brickBuilding') || LAHORE_SCENERY.buildFoodStreetHaveli(this.M, rng, 3),
+        haveli0: () => LAHORE_SCENERY.buildFoodStreetHaveli(this.M, rng, 0),
+        haveli1: () => LAHORE_SCENERY.buildFoodStreetHaveli(this.M, rng, 1),
+        haveli2: () => LAHORE_SCENERY.buildFoodStreetHaveli(this.M, rng, 2),
+        haveli3: () => LAHORE_SCENERY.buildFoodStreetHaveli(this.M, rng, 3),
         wazirKhan: () => LAHORE_SCENERY.buildWazirKhanMinaret(this.M),
-        chaiDhaba: () => cloneDropInProp('cafeBuilding') || LAHORE_SCENERY.buildChaiDhaba(this.M),
+        chaiDhaba: () => LAHORE_SCENERY.buildChaiDhaba(this.M),
         mallGPO: () => LAHORE_SCENERY.buildMallRoadGPO(this.M),
-        anarkali: () => cloneDropInProp('cafeBuilding') || LAHORE_SCENERY.buildAnarkaliBazaar(this.M),
+        anarkali: () => LAHORE_SCENERY.buildAnarkaliBazaar(this.M),
         canalWater: () => LAHORE_SCENERY.buildCanalWaterStrip(this.M, { length: SEGMENT_LENGTH }),
-        neonTower0: () => cloneDropInProp('cornerBuilding') || LAHORE_SCENERY.buildNeonTower(this.M, 0),
+        neonTower0: () => LAHORE_SCENERY.buildNeonTower(this.M, 0),
         neonTower1: () => LAHORE_SCENERY.buildNeonTower(this.M, 1),
         npcChaiwala: () => LAHORE_CROWD.buildLahoreNPC('chaiwala'),
         npcUncle: () => LAHORE_CROWD.buildLahoreNPC('uncle'),
@@ -323,15 +344,29 @@ export class Track {
         npcShopper2: () => LAHORE_CROWD.buildLahoreNPC('shopper2'),
         npcKid: () => LAHORE_CROWD.buildLahoreNPC('kid'),
         foodTable: () => LAHORE_CROWD.buildFoodStreetTable(),
+        chaiBench: () => LAHORE_CROWD.buildChaiBench(),
+        streetPlanter: () => LAHORE_CROWD.buildStreetPlanter(),
         cd70Red: () => LAHORE_CROWD.buildCD70Bike(0xdc2626),
         cd70Black: () => LAHORE_CROWD.buildCD70Bike(0x1e293b),
-        galiAlley: () => LAHORE_CROWD.buildGaliAlley()
+        galiAlley: () => LAHORE_CROWD.buildGaliAlley(),
+        protoTower0: () => LAHORE_SCENERY.buildProtoOfficeTower(this.M, 0),
+        protoTower1: () => LAHORE_SCENERY.buildProtoOfficeTower(this.M, 1),
+        protoTower2: () => LAHORE_SCENERY.buildProtoOfficeTower(this.M, 2),
+        protoTower3: () => LAHORE_SCENERY.buildProtoOfficeTower(this.M, 3),
+        protoPark: () => LAHORE_SCENERY.buildProtoParkBlock(this.M, rng),
+        protoCross0: () => LAHORE_SCENERY.buildProtoCrossStreet(this.M, 0),
+        protoCross1: () => LAHORE_SCENERY.buildProtoCrossStreet(this.M, 1),
+        protoCross2: () => LAHORE_SCENERY.buildProtoCrossStreet(this.M, 2),
+        protoCross3: () => LAHORE_SCENERY.buildProtoCrossStreet(this.M, 3)
       };
-      // 3 pre-built variations per kind is enough variety at running speed.
-      this.propCache[kind] = Array.from({ length: 3 }, () => builders[kind]());
+      const rngVaried = kind === 'awning' || kind === 'stall' || kind === 'crates' || kind === 'puddle'
+        || kind === 'sandbags' || kind === 'shop' || kind === 'canalTree' || kind === 'palmTree'
+        || kind.startsWith('haveli') || kind === 'protoPark';
+      const count = rngVaried ? 2 : 1;
+      this.propCache[kind] = Array.from({ length: count }, () => builders[kind]());
     }
     const list = this.propCache[kind];
-    return list[Math.floor(rng.next() * list.length)].clone(true);
+    return LAHORE_CROWD.cloneCrowdProp(list[Math.floor(rng.next() * list.length)]);
   }
 
   /** Kerb / side deck: one pooled object per side with per-beat parts toggled. */
@@ -355,23 +390,69 @@ export class Track {
    * as ~100 ms frame spikes in the soak test.
    */
   prewarm() {
-    const kinds = ['awning', 'stall', 'crates', 'bollard', 'bicycle', 'puddle', 'sandbags', 'column', 'lamp', 'cable', 'shop'];
+    const kinds = [
+      'lamp', 'catenaryL', 'catenaryR', 'palmTree', 'canalTree',
+      'haveli0', 'haveli1', 'haveli2', 'haveli3', 'protoTower0', 'protoTower1', 'protoTower2', 'protoTower3',
+      'protoPark', 'protoCross0', 'protoCross1', 'protoCross2', 'protoCross3',
+      'chaiDhaba', 'wazirKhan', 'mallGPO', 'anarkali', 'delhiGate', 'footbridge', 'canalWater',
+      'neonTower0', 'neonTower1', 'neonCafe', 'neonArch',
+      'foodTable', 'chaiBench', 'streetPlanter', 'cd70Red', 'cd70Black',
+      'npcChaiwala', 'npcUncle', 'npcShopper0', 'npcShopper1', 'npcShopper2', 'npcKid'
+    ];
     const taken = [];
     for (const k of kinds) taken.push([k, this._prop(k)]);
     for (const [k, o] of taken) this.propPools[k].release(o);
-    for (const k of ['blocker', 'low', 'over', 'gap', 'tram', 'capsule', 'kerb', 'fork']) {
+    const trams = [];
+    for (let i = 0; i < 14; i++) trams.push(this.pools.tram.acquire());
+    for (const o of trams) this.pools.tram.release(o);
+    const blockers = [];
+    for (let i = 0; i < 14; i++) blockers.push(this.pools.blocker.acquire());
+    for (const o of blockers) this.pools.blocker.release(o);
+    this._shuffleIdlePool('tram');
+    this._shuffleIdlePool('blocker');
+    for (const k of ['low', 'over', 'gap', 'capsule', 'kerb', 'fork', 'mysteryBox', 'wordLetter', 'pu_hyper']) {
       const o = this.pools[k].acquire();
       this.pools[k].release(o);
     }
   }
 
+  _shuffleIdlePool(name) {
+    const arr = this.pools?.[name]?.free;
+    if (!arr || arr.length < 2) return;
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+  }
+
+  refreshDropInVehicles() {
+    const keys = ['wagonr', 'gypsy', 'kizashi', 'mehran', 'honda', 'truck', 'monsterTruck'];
+    if (!keys.some((k) => getDropInGltf(k))) return;
+    if (this.pools?.tram?.free) {
+      this.pools.tram.free.length = 0;
+      const fresh = [];
+      for (let i = 0; i < 14; i++) fresh.push(this.pools.tram.acquire());
+      for (const o of fresh) this.pools.tram.release(o);
+      this._shuffleIdlePool('tram');
+    }
+    if (this.pools?.blocker?.free) {
+      this.pools.blocker.free.length = 0;
+    }
+  }
+
   reset(startZ = 0) {
     for (const s of [...this.segments]) this._recycle(s);
+    this._shuffleIdlePool('tram');
+    this._shuffleIdlePool('blocker');
     this.segments.length = 0;
     this.activeTrams.length = 0;
     this.activeCapsules.length = 0;
     this.activePowerups.length = 0;
+    this.activeMysteryBoxes.length = 0;
+    this.activeWordLetters.length = 0;
     this._puBag.length = 0;
+    this._puCooldown = 1;
+    this._lastSnatchSeg = -2;
     this.overrideBeat = null;
     this.activeSnatches.length = 0;
     this.animLamps.length = 0;
@@ -401,7 +482,9 @@ export class Track {
     }
     // recycle behind
     const cutoff = playerZ - CONFIG.track.behindSegments * SEGMENT_LENGTH;
-    for (const s of [...this.segments]) if (s.zStart + SEGMENT_LENGTH < cutoff) this._recycle(s);
+    for (let i = this.segments.length - 1; i >= 0; i--) {
+      if (this.segments[i].zStart + SEGMENT_LENGTH < cutoff) this._recycle(this.segments[i]);
+    }
   }
 
   _spawn(desc, zStart, speed = CONFIG.run.startSpeed) {
@@ -453,6 +536,7 @@ export class Track {
     for (let r = 0; r < ROWS_PER_SEGMENT; r++) {
       const row = desc.rows[r] || '...';
       const z = r * ROW_SPACING + ROW_SPACING / 2;
+      const inIntroRunway = zStart < 0 || (zStart === 0 && r < 7);
       for (let l = 0; l < 3; l++) {
         const ch = row[l];
         if (ch === CHARS.EMPTY) continue;
@@ -460,35 +544,72 @@ export class Track {
           this._capsuleAt(seg, r, l, zStart + z, 1.0);
           continue;
         }
+        // Keep the opening intro runway and hand-off zone obstacle-free so players never spawn or exit through geometry
+        if (inIntroRunway) continue;
         let obj = null;
+        let spawnZ = z;
+        let tramEntry = null;
         if (ch === CHARS.BLOCK) { obj = this.pools.blocker.acquire(); this._showVariant(obj, beatId); }
         else if (ch === CHARS.LOW) { obj = this.pools.low.acquire(); this._showVariant(obj, beatId); }
         else if (ch === CHARS.OVER) { obj = this.pools.over.acquire(); this._showVariant(obj, beatId); }
         else if (ch === CHARS.GAP) { obj = this.pools.gap.acquire(); }
         else if (ch === CHARS.TRAM) {
           obj = this.pools.tram.acquire();
-          const tram = { obj, lane: l, z: zStart + z, phase: rng.next() * Math.PI * 2 };
-          this.activeTrams.push(tram);
-          seg.extras.push({ pool: 'tram', obj, tram });
-          // warning lamp one row earlier, on the kerb, so the cue is early
+          const anchorZ = zStart + z;
+          let frontFreeRows = 0;
+          for (let k = 1; k <= 3 && r + k < ROWS_PER_SEGMENT; k++) {
+            const nc = desc.rows[r + k]?.[l];
+            if (nc === '.' || nc === '*') frontFreeRows++;
+            else break;
+          }
+          const frontRoom = frontFreeRows >= 3 ? 16.5 : frontFreeRows === 2 ? 12.0 : frontFreeRows === 1 ? 6.8 : 2.6;
+          const startWorldZ = anchorZ + frontRoom;
+          spawnZ = startWorldZ - zStart;
+
+          let rearSafeRows = 0;
+          for (let k = 1; k <= 2 && r - k >= 2; k++) {
+            const pRow = desc.rows[r - k] || '...';
+            const pc = pRow[l];
+            let freeInRow = 0;
+            for (let x = 0; x < 3; x++) if (pRow[x] === '.' || pRow[x] === '*') freeInRow++;
+            if ((pc === '.' || pc === '*') && freeInRow >= 2) rearSafeRows++;
+            else break;
+          }
+          const backRoom = Math.min(7.2, rearSafeRows * 3.8);
+          const minZ = Math.max(zStart + ROW_SPACING * 1.4, anchorZ - backRoom);
+          const v = obj.userData?.variant ?? 0;
+          const driveSpeed = v < 5 ? (10.5 + rng.next() * 3.4) : (8.4 + rng.next() * 2.2);
+          const tToAnchor = frontRoom / driveSpeed;
+          const triggerAhead = Math.min(74, Math.max(26, frontRoom + Math.max(15.5, speed || 16) * tToAnchor + 4.0));
+          tramEntry = {
+            obj, lane: l, z: startWorldZ, minZ, segZStart: zStart, driveSpeed, triggerAhead, moving: false,
+            phase: rng.next() * Math.PI * 2, honked: false, flashT: 0
+          };
+          this.activeTrams.push(tramEntry);
+          seg.extras.push({ pool: 'tram', obj, tram: tramEntry });
+          // warning lamp one row earlier, cleanly on the sidewalk curb
           const lamp = this._prop('lamp');
-          lamp.position.set(LANE_X[l] + (l === 0 ? -1.6 : 1.6), 0, Math.max(0, z - ROW_SPACING * 1.5));
+          const curbSide = l === 0 ? -1 : 1;
+          lamp.position.set(curbSide * 3.85, 0.22, Math.max(0, z - ROW_SPACING * 1.5));
           seg.group.add(lamp);
           seg.props.push(lamp);
           this.animLamps.push(lamp.userData?.lamp ? lamp : null);
         }
         if (!obj) continue;
-        obj.position.set(LANE_X[l], 0, z);
+        obj.position.set(LANE_X[l], 0, spawnZ);
         seg.group.add(obj);
         const kind = ch === CHARS.BLOCK ? 'blocker' : ch === CHARS.LOW ? 'low' : ch === CHARS.OVER ? 'over' : ch === CHARS.GAP ? 'gap' : 'tram';
         if (kind !== 'tram') seg.extras.push({ pool: kind, obj });
-        seg.cells.push({ row: r, lane: l, ch, z: zStart + z, kind, obj });
+        const cell = { row: r, lane: l, ch, z: zStart + spawnZ, kind, obj };
+        if (tramEntry) tramEntry.cell = cell;
+        seg.cells.push(cell);
       }
     }
 
     // ---- capsule lines and power-ups ---------------------------------------
     this._layCapsules(seg, desc, rng, speed);
     this._maybePowerup(seg, desc, rng);
+    this._maybeMysteryOrWord(seg, desc, rng);
     this._spawnRoadsideSnatch(seg, desc, rng);
 
     // ---- fork gantry -------------------------------------------------------
@@ -519,7 +640,7 @@ export class Track {
 
   /** Place one capsule and register it for collection and recycling. */
 
-  /** Spawn weaving Subway Surfers aerial coin trails right at Jetpack flight height (y = 7.9m). */
+  /** Spawn weaving Subway Surfers aerial coin trails right at Jetpack flight height (y = 12.35m). */
   spawnSkyCoins(fromZ, span = 140) {
     const startZ = fromZ + 12;
     const endZ = startZ + span;
@@ -535,7 +656,7 @@ export class Track {
       let seg = this.segments.find((s) => z >= s.zStart && z < s.zStart + SEGMENT_LENGTH);
       if (!seg && this.segments.length) seg = this.segments[this.segments.length - 1];
       if (!seg) continue;
-      this._capsuleAt(seg, 0, lane, z, 7.95);
+      this._capsuleAt(seg, 0, lane, z, 13.15);
     }
   }
 
@@ -602,12 +723,16 @@ export class Track {
   /** One power-up every few segments, always on a lane that needs no action. */
 
   _spawnRoadsideSnatch(seg, desc, rng) {
-    if (seg.zStart < 0) return;
+    if (seg.zStart < 0 || desc.index < 1) return;
+    if (desc.index - (this._lastSnatchSeg ?? -2) < 2) return;
+    if (!rng.chance(0.68)) return;
+    this._lastSnatchSeg = desc.index;
+
     const kinds = [
-      { id: 'samosa', label: 'SAMOSA PLATE', pts: 150, coins: 5, color: 0xffb703, shout: 'CHAI-WALA: "OYE!! MERA SAMOSA CHHOR!!"' },
-      { id: 'chai', label: 'HOT CHAI CUP', pts: 150, coins: 5, color: 0xfb8500, shout: 'DHABA UNCLE: "CHAI CHOR!! CHACHA PAKRO ISAY!!"' },
-      { id: 'charkhi', label: 'BASANT CHARKHI', pts: 200, coins: 8, color: 0xff006e, shout: 'KITE KID: "MERA CHARKHI WAPIS DO!!"' },
-      { id: 'golgappa', label: 'GOL GAPPAY', pts: 175, coins: 6, color: 0x06d6a0, shout: 'VENDOR: "OYE! GOL GAPPAY LE BHAGA!!"' }
+      { id: 'samosa', label: 'GARAM SAMOSA', pts: 45, coins: 5, color: 0xffb703, shout: 'SAMOSA WALA: "OYE!! MERA SAMOSA CHHOR!!"' },
+      { id: 'chai', label: 'KADAK CHAI', pts: 45, coins: 5, color: 0xfb8500, shout: 'CHAI WALA: "OYE CHAI CHOR!! PAKRO ISAY!!"' },
+      { id: 'charkhi', label: 'BASANT CHARKHI', pts: 65, coins: 8, color: 0xff006e, shout: 'PATANG BAZ: "MERA CHARKHI WAPIS DO!!"' },
+      { id: 'golgappa', label: 'GOL GAPPAY', pts: 55, coins: 6, color: 0x06d6a0, shout: 'RERHI WALA: "OYE! GOL GAPPAY LE BHAGA!!"' }
     ];
     const item = kinds[Math.floor(rng.next() * kinds.length)];
     // Place on outer lane 0 (left) or lane 2 (right) at a free row
@@ -620,43 +745,20 @@ export class Track {
     const worldZ = seg.zStart + localZ;
     const sideSign = lane === 0 ? -1 : 1;
 
-    const grp = new THREE.Group();
-    grp.position.set(sideSign * 4.75, 0, localZ);
-
-    // Small wooden stall / tray + glowing snatchable item + pulsing beacon ring
-    const tray = new THREE.Mesh(
-      new THREE.BoxGeometry(0.55, 0.78, 0.55),
-      new THREE.MeshStandardMaterial({ color: 0x8d5524, roughness: 0.7 })
-    );
-    tray.position.y = 0.39;
-    const prop = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.20, 0),
-      new THREE.MeshStandardMaterial({ color: item.color, emissive: item.color, emissiveIntensity: 0.75, roughness: 0.2 })
-    );
-    prop.position.set(-sideSign * 1.15, 1.15, 0);
-    prop.name = 'snatchProp';
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.30, 0.036, 8, 20),
-      new THREE.MeshBasicMaterial({ color: 0xffe04a })
-    );
-    ring.position.set(-sideSign * 1.15, 1.15, 0);
-    ring.name = 'snatchRing';
-
-    // Real 3D Poly Pizza Lahori vendor bystander behind the tray!
-    const vendor = LAHORE_CROWD.buildLahoreNPC(lane === 0 ? 'chaiwala' : 'shopper0');
-    vendor.position.set(sideSign * 0.55, 0, 0);
-    vendor.rotation.y = lane === 0 ? Math.PI / 2 : -Math.PI / 2;
-    grp.add(tray, prop, ring, vendor);
+    const grp = LAHORE_CROWD.buildRerhiStall(item.id, sideSign);
+    grp.position.set(sideSign * 4.22, 0.22, localZ);
     seg.group.add(grp);
 
-    const entry = { obj: grp, prop, ring, lane, z: worldZ, taken: false, item };
+    const { prop, ring, vendor } = grp.userData;
+    const entry = { obj: grp, prop, ring, vendor, lane, z: worldZ, sideSign, taken: false, reactT: 0, item };
     seg.snatches.push(entry);
     this.activeSnatches.push(entry);
   }
 
   _maybePowerup(seg, desc, rng) {
     const cfg = CONFIG.powerups;
-    if (desc.index % cfg.spawnEverySegments !== 0) return;
+    if (desc.index < (cfg.minSegment ?? 2)) return;
+    if (this._puCooldown > 0) { this._puCooldown--; return; }
     if (!rng.chance(cfg.spawnChance)) return;
 
     const options = [];
@@ -667,15 +769,24 @@ export class Track {
     }
     if (!options.length) return;
     const spot = options[Math.floor(rng.next() * options.length)];
-    // Bag-shuffled draw across all 7 power-ups so players experience every power-up without repeats!
+    // Randomized bag-shuffled draw across all 9 power-ups + signature bias for active runner!
     if (!this._puBag.length) {
-      this._puBag = ['jetpack', 'magnet', 'sneakers', 'rickshaw', 'shield', 'double', 'boost'];
+      this._puBag = ['jetpack', 'magnet', 'sneakers', 'rickshaw', 'cycle', 'shield', 'double', 'boost', 'hyper'];
+      if (this.characterFavorPowerup && !this._puBag.includes(this.characterFavorPowerup)) {
+        this._puBag.push(this.characterFavorPowerup);
+      }
       for (let i = this._puBag.length - 1; i > 0; i--) {
         const j = Math.floor(rng.next() * (i + 1));
         [this._puBag[i], this._puBag[j]] = [this._puBag[j], this._puBag[i]];
       }
     }
-    const kind = this._puBag.pop();
+    let kind;
+    if (rng.chance(0.24)) {
+      kind = rng.chance(0.55) ? 'hyper' : (this.characterFavorPowerup || 'hyper');
+    } else {
+      kind = this._puBag.pop();
+    }
+    this._puCooldown = (cfg.minCooldownSegments ?? 2) + Math.floor(rng.next() * 2);
     const worldZ = seg.zStart + spot.r * ROW_SPACING + ROW_SPACING / 2;
 
     // clear any capsule sharing the spot so the pickup reads on its own
@@ -692,10 +803,49 @@ export class Track {
 
     const obj = this.pools[`pu_${kind}`].acquire();
     obj.position.set(LANE_X[spot.l], 1.25, worldZ - seg.zStart);
+    obj.scale.setScalar(1);
     seg.group.add(obj);
-    const entry = { obj, kind, lane: spot.l, z: worldZ, taken: false };
+    const entry = { obj, kind, lane: spot.l, z: worldZ, taken: false, pop: null };
     seg.powerups.push(entry);
     this.activePowerups.push(entry);
+  }
+
+  _maybeMysteryOrWord(seg, desc, rng) {
+    if (desc.index < 2) return;
+    if (!rng.chance(0.26)) return;
+    const options = [];
+    for (let r = 2; r < ROWS_PER_SEGMENT - 1; r++) {
+      for (let l = 0; l < 3; l++) {
+        if (cellRequirement(desc.rows[r][l]) === 'free') options.push({ r, l });
+      }
+    }
+    if (!options.length) return;
+    const spot = options[Math.floor(rng.next() * options.length)];
+    const worldZ = seg.zStart + spot.r * ROW_SPACING + ROW_SPACING / 2;
+
+    const isBox = rng.chance(0.42);
+    if (isBox) {
+      const obj = this.pools.mysteryBox.acquire();
+      obj.position.set(LANE_X[spot.l], 0.78, spot.r * ROW_SPACING + ROW_SPACING / 2);
+      seg.group.add(obj);
+      const entry = { obj, lane: spot.l, z: worldZ, taken: false, pop: null };
+      if (!seg.mysteryBoxes) seg.mysteryBoxes = [];
+      seg.mysteryBoxes.push(entry);
+      this.activeMysteryBoxes.push(entry);
+    } else {
+      const allLetters = ['L', 'A', 'H', 'O', 'R', 'E'];
+      const needed = typeof this.getNeededWordLetters === 'function' ? this.getNeededWordLetters() : null;
+      const poolLetters = needed && needed.length ? needed : allLetters;
+      const ltr = poolLetters[Math.floor(rng.next() * poolLetters.length)];
+      const obj = this.pools.wordLetter.acquire();
+      KIT.setWordLetterFace?.(obj, ltr);
+      obj.position.set(LANE_X[spot.l], 1.18, spot.r * ROW_SPACING + ROW_SPACING / 2);
+      seg.group.add(obj);
+      const entry = { obj, letter: ltr, lane: spot.l, z: worldZ, taken: false, pop: null };
+      if (!seg.wordLetters) seg.wordLetters = [];
+      seg.wordLetters.push(entry);
+      this.activeWordLetters.push(entry);
+    }
   }
 
   _showVariant(obj, beatId) {
@@ -704,143 +854,156 @@ export class Track {
   }
 
   _dress(seg, beatId, rng) {
-    const place = (kind, x, z, ry = 0, scale = 1) => {
+    const place = (kind, x, z, ry = 0, scale = 1, y = 0) => {
       const p = this._prop(kind);
-      p.position.set(x, 0, z);
+      p.position.set(x, y, z);
       p.rotation.y = ry;
       if (scale !== 1) p.scale.setScalar(scale);
       seg.group.add(p);
       seg.props.push(p);
       if (p.userData?.isCrowd) {
+        p.userData.localBaseZ = z;
         p.userData.worldZ = seg.zStart + z;
         p.userData.side = x < 0 ? -1 : 1;
+        p.userData.baseRotY = ry;
+        p.userData.walkDir = rng.chance(0.5) ? 1 : -1;
+        p.userData.walkSpeed = 1.05 + rng.next() * 0.75;
+        p.userData.walkRange = 3.2 + rng.next() * 2.5;
+        p.userData.walkOffset = (rng.next() - 0.5) * 2.0;
         this.activeCrowd.push(p);
       }
       return p;
     };
-    const edge = LANE_X[2] + 3.4; // inner edge of sidewalk is ~4.7m, building wall sits at ~7.6m
-
-    // Ornate Lahore streetlamp + glowing sagging fairy-light / Basant bunting garland
+    const sideX = 12.1; // Front facades meet the outer edge of the 4.6m concrete sidewalk (~8.3m)
     const lampSide = seg.index % 2 === 0 ? -1 : 1;
-    place(lampSide < 0 ? 'catenaryL' : 'catenaryR', lampSide * (edge + 0.2), 14, 0);
+    place(lampSide < 0 ? 'catenaryL' : 'catenaryR', lampSide * 4.2, 14, 0, 1, 0.22);
 
-    if (beatId === 'market') {
-      // ANDROON FOOD STREET: Continuous 6-slot interlocking Havelis, Chai Dhabas,
-      // Wazir Khan Minarets & recessed Galis + lively sidewalk crowd, diners & parked CD-70 bikes!
-      const leftWall  = ['haveli0', 'chaiDhaba', 'galiAlley', 'wazirKhan', 'haveli2', 'haveli1'];
-      const rightWall = ['haveli1', 'wazirKhan', 'haveli3', 'galiAlley', 'chaiDhaba', 'haveli0'];
-      const shift = seg.index % 6;
-      for (let i = 0; i < 6; i++) {
-        const z = 4 + i * 8;
-        place(leftWall[(i + shift) % 6], -edge - 2.4, z, Math.PI / 2);
-        place(rightWall[(i + shift) % 6], edge + 2.4, z, -Math.PI / 2);
+    const placeSlot = (side, kind, z) => {
+      const y = (kind.startsWith('protoCross') || kind.startsWith('protoPark')) ? 0 : 0.22;
+      place(kind, side * sideX, z, side < 0 ? Math.PI / 2 : -Math.PI / 2, 1, y);
+    };
+    const isCross = (k) => k.startsWith('protoCross');
+
+    if (beatId === 'market' || beatId === 'flooded' || beatId === 'seawall' || beatId === 'surge') {
+      const banks = {
+        market: {
+          L: [
+            ['haveli0', 'protoPark', 'protoTower0'],
+            ['protoCross0', 'chaiDhaba', 'wazirKhan'],
+            ['protoTower1', 'protoCross1', 'haveli2']
+          ],
+          R: [
+            ['protoTower2', 'protoCross2', 'chaiDhaba'],
+            ['haveli1', 'protoPark', 'protoTower3'],
+            ['wazirKhan', 'protoCross3', 'haveli3']
+          ]
+        },
+        flooded: {
+          L: [
+            ['anarkali', 'protoCross0', 'protoTower0'],
+            ['protoPark', 'haveli0', 'anarkali'],
+            ['chaiDhaba', 'protoCross1', 'protoTower2']
+          ],
+          R: [
+            ['protoTower1', 'anarkali', 'protoPark'],
+            ['haveli1', 'protoCross2', 'wazirKhan'],
+            ['anarkali', 'protoPark', 'protoTower3']
+          ]
+        },
+        seawall: {
+          L: [
+            ['mallGPO', 'protoPark', 'protoTower0'],
+            ['protoCross0', 'wazirKhan', 'protoTower2'],
+            ['haveli3', 'protoCross1', 'mallGPO']
+          ],
+          R: [
+            ['protoTower1', 'protoCross2', 'mallGPO'],
+            ['haveli2', 'protoPark', 'protoTower3'],
+            ['wazirKhan', 'protoCross3', 'anarkali']
+          ]
+        },
+        surge: {
+          L: [
+            ['neonTower0', 'protoCross0', 'neonCafe'],
+            ['protoPark', 'neonTower1', 'neonCafe'],
+            ['neonTower0', 'protoCross1', 'protoTower2']
+          ],
+          R: [
+            ['neonCafe', 'neonTower1', 'protoCross2'],
+            ['neonTower0', 'protoPark', 'neonCafe'],
+            ['protoTower3', 'protoCross3', 'neonTower1']
+          ]
+        }
+      }[beatId];
+
+      const rowL = banks.L[seg.index % banks.L.length];
+      const rowR = banks.R[(seg.index + 1) % banks.R.length];
+      const slotZ = [8, 24, 40];
+
+      for (let s = 0; s < 3; s++) {
+        const lk = rowL[s];
+        const rk = rowR[s];
+        placeSlot(-1, lk, slotZ[s]);
+        placeSlot(1, rk, slotZ[s]);
+        if (beatId === 'seawall' || beatId === 'surge') {
+          if (!isCross(lk)) place('palmTree', -4.85, slotZ[s] + 5.8, s * 1.1, 1, 0.22);
+          if (!isCross(rk)) place('palmTree', 4.85, slotZ[s] + 5.8, s * 1.7, 1, 0.22);
+        }
       }
-      // Side-standing Lahori characters + Food Street diners + parked CD-70 motorbikes on sidewalks
-      place('npcChaiwala', -edge + 0.5, 10, Math.PI / 2);
-      place('foodTable',   -edge + 0.85, 22, Math.PI / 2);
-      place('npcKid',      -edge + 0.15, 36, Math.PI / 2);
-      place('cd70Red',     -edge - 0.15, 43, 0.35);
 
-      place('npcShopper0',  edge - 0.45, 7, -Math.PI / 2);
-      place('cd70Black',    edge + 0.15, 17, -0.4);
-      place('npcUncle',     edge - 0.35, 29, -Math.PI / 2);
-      place('foodTable',    edge - 0.85, 40, -Math.PI / 2);
-
-      // Lahore Junction Railway Station Platform & Signals alongside the tracks!
-      if (seg.index % 2 === 0) {
-        // railway platform removed for full city road
-        
-        place('delhiGate', 0, 34, 0);
-      } else {
-        // railway platform removed for full city road
-        place('footbridge', 0, 26, 0);
+      // Varied animated pedestrians + tucked footpath furniture/planters/CD-70s on the 0.22m sidewalks
+      const npcRoles = ['npcChaiwala', 'npcUncle', 'npcShopper0', 'npcShopper1', 'npcShopper2', 'npcKid'];
+      const furnPool = ['foodTable', 'chaiBench', 'streetPlanter'];
+      for (let s = 0; s < 3; s++) {
+        if (!isCross(rowL[s]) && !rowL[s].startsWith('protoPark')) {
+          const zJitter = (rng.next() - 0.5) * 3.0;
+          const npcL = npcRoles[Math.floor(rng.next() * npcRoles.length)];
+          place(npcL, -5.55 - rng.next() * 0.55, slotZ[s] + zJitter, Math.PI / 2, 1, 0.22);
+          if (rng.chance(0.55)) {
+            const fk = furnPool[Math.floor(rng.next() * furnPool.length)];
+            const fx = fk === 'streetPlanter' ? -4.75 : -7.35;
+            place(fk, fx, slotZ[s] + (rng.next() - 0.5) * 3.6, fk === 'chaiBench' ? 0 : (rng.next() - 0.5) * 0.4, 1, 0.22);
+          } else if (s === 2 && rng.chance(0.75)) {
+            place(rng.chance(0.5) ? 'cd70Red' : 'cd70Black', -4.75, slotZ[s] + 3.1, 0.28 + (rng.next() - 0.5) * 0.3, 1, 0.22);
+          }
+        }
+        if (!isCross(rowR[s]) && !rowR[s].startsWith('protoPark')) {
+          const zJitter = (rng.next() - 0.5) * 3.0;
+          const npcR = npcRoles[Math.floor(rng.next() * npcRoles.length)];
+          place(npcR, 5.55 + rng.next() * 0.55, slotZ[s] + zJitter, -Math.PI / 2, 1, 0.22);
+          if (rng.chance(0.55)) {
+            const fk = furnPool[Math.floor(rng.next() * furnPool.length)];
+            const fx = fk === 'streetPlanter' ? 4.75 : 7.35;
+            place(fk, fx, slotZ[s] + (rng.next() - 0.5) * 3.6, fk === 'chaiBench' ? 0 : (rng.next() - 0.5) * 0.4, 1, 0.22);
+          } else if (s === 0 && rng.chance(0.75)) {
+            place(rng.chance(0.5) ? 'cd70Black' : 'cd70Red', 4.75, slotZ[s] - 2.9, -0.28 + (rng.next() - 0.5) * 0.3, 1, 0.22);
+          }
+        }
       }
 
-    } else if (beatId === 'flooded') {
-      // ANARKALI BAZAAR: Continuous packed textile bazaars & painted havelis + vibrant shoppers!
-      const leftWall  = ['anarkali', 'haveli0', 'anarkali', 'chaiDhaba', 'galiAlley', 'haveli2'];
-      const rightWall = ['haveli1', 'anarkali', 'wazirKhan', 'anarkali', 'haveli3', 'galiAlley'];
-      const shift = seg.index % 6;
-      for (let i = 0; i < 6; i++) {
-        const z = 4 + i * 8;
-        place(leftWall[(i + shift) % 6], -edge - 2.3, z, Math.PI / 2);
-        place(rightWall[(i + shift) % 6], edge + 2.3, z, -Math.PI / 2);
-      }
-      place('npcShopper0', -edge + 0.4, 8, Math.PI / 2);
-      place('npcShopper1', -edge + 0.3, 18, Math.PI / 2);
-      place('cd70Red',     -edge - 0.15, 28, 0.3);
-      place('npcUncle',    -edge + 0.45, 40, Math.PI / 2);
-
-      place('npcKid',       edge - 0.2, 11, -Math.PI / 2);
-      place('npcShopper2',  edge - 0.4, 24, -Math.PI / 2);
-      place('npcChaiwala',  edge - 0.45, 35, -Math.PI / 2);
-      place('cd70Black',    edge + 0.15, 44, -0.35);
-
-      if (seg.index % 2 === 1) {
-        
+      if (seg.index % 3 === 1) {
+        if (beatId === 'surge') place('neonArch', 0, 28, 0);
+        else if (beatId === 'market' || beatId === 'seawall') place('delhiGate', 0, 32, 0);
+        else place('footbridge', 0, 28, 0);
       }
 
     } else if (beatId === 'viaduct') {
-      // CANAL ROAD: Illuminated Lahore Canal with glowing paper-boat lanterns on the left,
-      // fairy-lit Banyan trees, strolling locals & kids along the bank, and Canal Bridges overhead!
-      place('canalWater', -edge - 1.2, 0, 0);
-      for (let i = 0; i < 5; i++) {
-        const z = 5 + i * 9.5;
-        place('canalTree', -edge - 1.1, z, i * 1.4);
-        place('canalTree', edge + 1.5, z + 4, i * 1.9);
+      // CANAL ROAD: Illuminated Lahore Canal on the left + clean Proto-Series buildings & parks on the right
+      place('canalWater', -7.2, 0, 0);
+      for (let i = 0; i < 4; i++) {
+        const z = 6 + i * 11.5;
+        place('canalTree', -6.8, z, i * 1.4, 1, 0.15);
+        place('canalTree', 5.2, z + 3, i * 1.9, 1, 0.22);
       }
-      // Strolling locals & kids admiring the illuminated Canal
-      place('npcShopper1', -edge + 0.25, 14, Math.PI / 2);
-      place('npcKid',      -edge + 0.20, 32, Math.PI / 2);
-      place('npcUncle',     edge - 0.35, 20, -Math.PI / 2);
-      place('cd70Red',      edge + 0.15, 38, -0.3);
-      place('mallGPO',      edge + 4.8, 24, -Math.PI / 2);
-
+      const rightCanal = seg.index % 2 === 0 ? ['mallGPO', 'protoPark', 'protoTower0'] : ['protoTower1', 'protoCross0', 'chaiDhaba'];
+      for (let s = 0; s < 3; s++) {
+        placeSlot(1, rightCanal[s], 8 + s * 16);
+      }
+      place('npcShopper1', -5.4, 14, Math.PI / 2, 1, 0.22);
+      place('npcKid', -5.4, 32, Math.PI / 2, 1, 0.22);
+      place('npcUncle', 5.8, 20, -Math.PI / 2, 1, 0.22);
+      place('cd70Red', 4.8, 38, -0.3, 1, 0.22);
       if (seg.index % 2 === 0) place('footbridge', 0, 28, 0);
-
-    } else if (beatId === 'seawall') {
-      // LIBERTY & MALL ROAD: Continuous grand Red-Brick GPO Clock Towers, Wazir Khan domes & palms!
-      const leftWall  = ['mallGPO', 'haveli3', 'wazirKhan', 'galiAlley', 'chaiDhaba', 'haveli1'];
-      const rightWall = ['haveli2', 'mallGPO', 'anarkali', 'haveli0', 'galiAlley', 'wazirKhan'];
-      const shift = seg.index % 6;
-      for (let i = 0; i < 6; i++) {
-        const z = 4 + i * 8;
-        place(leftWall[(i + shift) % 6], -edge - 2.6, z, Math.PI / 2);
-        place(rightWall[(i + shift) % 6], edge + 2.6, z, -Math.PI / 2);
-        if (i % 3 === 0) {
-          place('palmTree', -edge + 0.15, z + 4, i * 1.1);
-          place('palmTree', edge - 0.15, z + 4, i * 1.7);
-        }
-      }
-      place('npcUncle',    -edge + 0.35, 12, Math.PI / 2);
-      place('cd70Black',   -edge - 0.15, 26, 0.35);
-      place('npcShopper0',  edge - 0.35, 18, -Math.PI / 2);
-      place('npcKid',       edge - 0.20, 38, -Math.PI / 2);
-
-      if (seg.index % 2 === 0) place('delhiGate', 0, 30, 0);
-
-    } else if (beatId === 'surge') {
-      // GULBERG / MM ALAM NIGHT STRIP: Continuous glowing blue-LED plazas, neon towers,
-      // outdoor café diners, night shoppers, parked bikes & glowing neon portal arches!
-      const leftWall  = ['neonCafe', 'neonTower0', 'neonTower1', 'neonCafe', 'neonTower0', 'neonTower1'];
-      const rightWall = ['neonTower1', 'neonCafe', 'neonTower0', 'neonTower1', 'neonCafe', 'neonTower0'];
-      const shift = seg.index % 6;
-      for (let i = 0; i < 6; i++) {
-        const z = 4 + i * 8;
-        place(leftWall[(i + shift) % 6], -edge - 2.6, z, Math.PI / 2);
-        place(rightWall[(i + shift) % 6], edge + 2.6, z, -Math.PI / 2);
-        if (i % 3 === 1) {
-          place('palmTree', -edge + 0.15, z + 4, i * 1.3);
-          place('palmTree', edge - 0.15, z + 4, i * 1.6);
-        }
-      }
-      place('foodTable',   -edge + 0.85, 14, Math.PI / 2);
-      place('npcShopper2', -edge + 0.35, 32, Math.PI / 2);
-      place('cd70Red',      edge + 0.15, 10, -0.35);
-      place('npcShopper1',  edge - 0.35, 26, -Math.PI / 2);
-      place('foodTable',    edge - 0.85, 40, -Math.PI / 2);
-
-      if (seg.index % 2 === 0) place('neonArch', 0, 28, 0);
     }
   }
 
@@ -872,6 +1035,20 @@ export class Track {
       this.pools[`pu_${p.kind}`].release(p.obj);
       const i = this.activePowerups.indexOf(p);
       if (i >= 0) this.activePowerups.splice(i, 1);
+    }
+    for (const mb of (seg.mysteryBoxes || [])) {
+      seg.group.remove(mb.obj);
+      mb.obj.visible = false;
+      this.pools.mysteryBox.release(mb.obj);
+      const i = this.activeMysteryBoxes.indexOf(mb);
+      if (i >= 0) this.activeMysteryBoxes.splice(i, 1);
+    }
+    for (const wl of (seg.wordLetters || [])) {
+      seg.group.remove(wl.obj);
+      wl.obj.visible = false;
+      this.pools.wordLetter.release(wl.obj);
+      const i = this.activeWordLetters.indexOf(wl);
+      if (i >= 0) this.activeWordLetters.splice(i, 1);
     }
     this.animLamps = this.animLamps.filter((o) => o && o.parent);
     this.activeCrowd = this.activeCrowd.filter((o) => o && o.parent);
@@ -933,9 +1110,15 @@ export class Track {
   crossings(z0, z1) {
     const out = [];
     for (const s of this.segments) {
-      if (s.zStart + SEGMENT_LENGTH < z0 - 4 || s.zStart > z1 + 4) continue;
+      if (s.zStart + SEGMENT_LENGTH + 20 < z0 || s.zStart - 8 > z1) continue;
       for (const c of s.cells) {
-        const halfD = c.kind === 'tram' ? 2.35 : c.kind === 'blocker' ? 0.85 : 0.45;
+        let halfD = 0.45;
+        if (c.kind === 'tram') {
+          halfD = c.obj?.userData?.halfLength ?? 1.95;
+        } else if (c.kind === 'blocker') {
+          const activeChild = c.obj?.children?.find((ch) => ch.visible);
+          halfD = activeChild?.userData?.halfLength ?? c.obj?.userData?.halfLength ?? 1.75;
+        }
         if (z1 >= c.z - halfD && z0 <= c.z + halfD) out.push(c);
       }
     }
@@ -983,69 +1166,259 @@ export class Track {
   update(dt, playerZ, speed) {
     this._syncJunctionOcclusion(playerZ);
     this.time = (this.time || 0) + dt;
-    // Animate side-standing Lahori NPCs: gentle idle bob + excited wave & head turn as you sprint past!
+    // Animate Lahore sidewalk pedestrians continuing their casual stroll or idle routines (never turning/waving at player)
     const t = this.time;
+    this._crowdStep = ((this._crowdStep || 0) + 1) & 1;
     for (let i = 0; i < this.activeCrowd.length; i++) {
       const npc = this.activeCrowd[i];
       const u = npc.userData;
       if (!u || !u.isCrowd) continue;
+      const dz = u.worldZ - playerZ;
+      if (dz < -4 || dz > 34) continue;
+
+      if (u.isRiggedCrowd && u.mixer) {
+        const want = u.walkSpeed ? (u.actions?.walk || u.actions?.idle) : (u.actions?.idle || u.actions?.walk);
+        if (want && u.activeAction !== want) {
+          want.reset().fadeIn(0.18).play();
+          u.activeAction?.fadeOut(0.18);
+          u.activeAction = want;
+        }
+        if (u.walkSpeed) {
+          u.walkOffset += u.walkDir * u.walkSpeed * dt;
+          if (u.walkOffset > u.walkRange) { u.walkOffset = u.walkRange; u.walkDir = -1; }
+          else if (u.walkOffset < -u.walkRange) { u.walkOffset = -u.walkRange; u.walkDir = 1; }
+          npc.position.z = u.localBaseZ + u.walkOffset;
+          u.worldZ = (npc.parent?.position.z || 0) + npc.position.z;
+          npc.rotation.y = u.walkDir > 0 ? 0 : Math.PI;
+        } else {
+          npc.rotation.y = u.baseRotY ?? (u.side < 0 ? Math.PI / 2 : -Math.PI / 2);
+        }
+        if (dz <= 26) {
+          if (dz <= 12) {
+            u.mixer.update(dt + (u._dtAcc || 0));
+            u._dtAcc = 0;
+          } else if ((i & 1) === this._crowdStep) {
+            u.mixer.update(dt + (u._dtAcc || 0));
+            u._dtAcc = 0;
+          } else {
+            u._dtAcc = (u._dtAcc || 0) + dt;
+          }
+        }
+        continue;
+      }
+
       if (!npc._body) {
         npc._body = npc.getObjectByName('npcBody');
         npc._head = npc.getObjectByName('npcHead');
+        npc._armL = npc.getObjectByName('npcArmL');
         npc._armR = npc.getObjectByName('npcArmR');
+        npc._legL = npc.getObjectByName('npcLegL');
+        npc._legR = npc.getObjectByName('npcLegR');
       }
       if (!npc._body) continue;
-      const dz = u.worldZ - playerZ;
-      if (dz < -14 || dz > 58) continue;
-      const near = Math.abs(dz) < 12;
-      const waveSpeed = near ? 11.0 : 2.6;
-      const amp = near ? 0.09 : 0.025;
-      npc._body.position.y = u.baseY + Math.abs(Math.sin(t * waveSpeed + u.phase)) * amp;
-      if (npc._armR) {
-        npc._armR.rotation.z = near
-          ? 2.35 + Math.sin(t * 14.0 + u.phase) * 0.45
-          : 0.15 + Math.sin(t * 2.2 + u.phase) * 0.12;
-      }
-      if (npc._head) {
-        const lookYaw = near ? Math.max(-0.7, Math.min(0.7, (-dz * u.side) * 0.08)) : Math.sin(t * 1.4 + u.phase) * 0.18;
-        npc._head.rotation.y = lookYaw;
+
+      if (u.walkSpeed) {
+        u.walkOffset += u.walkDir * u.walkSpeed * dt;
+        if (u.walkOffset > u.walkRange) { u.walkOffset = u.walkRange; u.walkDir = -1; }
+        else if (u.walkOffset < -u.walkRange) { u.walkOffset = -u.walkRange; u.walkDir = 1; }
+        npc.position.z = u.localBaseZ + u.walkOffset;
+        u.worldZ = (npc.parent?.position.z || 0) + npc.position.z;
+        npc.rotation.y = u.walkDir > 0 ? 0 : Math.PI;
+        const step = t * 5.2 + u.phase;
+        npc._body.position.y = u.baseY + Math.abs(Math.sin(step)) * 0.04;
+        if (npc._legL) npc._legL.rotation.x = Math.sin(step) * 0.52;
+        if (npc._legR) npc._legR.rotation.x = Math.sin(step + Math.PI) * 0.52;
+        if (npc._armL) { npc._armL.rotation.x = Math.sin(step + Math.PI) * 0.42; npc._armL.rotation.z = 0.06; }
+        if (npc._armR) { npc._armR.rotation.x = Math.sin(step) * 0.42; npc._armR.rotation.z = -0.06; }
+        if (npc._head) npc._head.rotation.y = Math.sin(t * 1.1 + u.phase) * 0.14;
+      } else {
+        npc.rotation.y = u.baseRotY ?? (u.side < 0 ? Math.PI / 2 : -Math.PI / 2);
+        npc._body.position.y = u.baseY + Math.abs(Math.sin(t * 2.2 + u.phase)) * 0.015;
+        if (npc._legL) npc._legL.rotation.x = 0;
+        if (npc._legR) npc._legR.rotation.x = 0;
+        if (npc._armL) { npc._armL.rotation.x = 0; npc._armL.rotation.z = 0.08; }
+        if (npc._armR) { npc._armR.rotation.x = 0; npc._armR.rotation.z = -0.08; }
+        if (npc._head) npc._head.rotation.y = Math.sin(t * 1.3 + u.phase) * 0.18;
       }
     }
     // capsules spin and bob
-    for (const c of this.activeCapsules) {
+    for (let i = 0; i < this.activeCapsules.length; i++) {
+      const c = this.activeCapsules[i];
       const o = c.obj;
       if (c.taken) {
-        // Pickup pop: a quick scale-up before it disappears. A collectible
-        // that simply vanishes gives the player nothing to feel.
         if (c.pop == null) continue;
         c.pop += dt / CONFIG.juice.capsulePopTime;
         if (c.pop >= 1) { o.visible = false; c.pop = null; continue; }
         const k = c.pop;
         o.scale.setScalar(Math.max(0.05, 1.15 - k * 1.15));
-        o.position.y += dt * 4.0;
-        o.position.y += dt * 3.2;
+        o.position.y += dt * 7.2;
         o.rotation.y += dt * 9;
         continue;
       }
       if (c.pulled) continue;
+      const cz = c.z - playerZ;
+      if (cz < -4 || cz > 62) continue;
       o.rotation.y += dt * 2.2;
-      o.position.y = (o.userData.baseY ?? 1.0) + Math.sin(this.time * 3 + c.z) * 0.08;
+      o.position.y = (o.userData.baseY ?? 1.0) + Math.sin(t * 3 + c.z) * 0.08;
     }
-    for (const sn of this.activeSnatches) { if (!sn.taken && sn.prop) { sn.prop.rotation.y += dt * 3.2; sn.ring.rotation.y -= dt * 2.2; } }
+    for (const sn of this.activeSnatches) {
+      if (!sn.taken && sn.prop) {
+        sn.prop.rotation.y += dt * 3.2;
+        sn.ring.rotation.y -= dt * 2.2;
+      }
+      if (sn.reactT > 0 && sn.vendor) {
+        sn.reactT = Math.max(0, sn.reactT - dt);
+        const vu = sn.vendor.userData;
+        if (vu?.isRiggedCrowd && vu.mixer) {
+          const w = vu.actions?.wave || vu.actions?.idle;
+          if (w && vu.activeAction !== w) {
+            w.reset().fadeIn(0.12).play();
+            vu.activeAction?.fadeOut(0.12);
+            vu.activeAction = w;
+          }
+          vu.mixer.update(dt);
+        } else {
+          const armL = sn.vendor.getObjectByName('npcArmL');
+          const armR = sn.vendor.getObjectByName('npcArmR');
+          const body = sn.vendor.getObjectByName('npcBody');
+          const wave = Math.sin(t * 22) * 0.35;
+          if (armL) { armL.rotation.x = -2.4 + wave; armL.rotation.z = 0.25; }
+          if (armR) { armR.rotation.x = -2.4 - wave; armR.rotation.z = -0.25; }
+          if (body) body.position.y = (sn.vendor.userData.baseY ?? 0) + Math.abs(Math.sin(t * 16)) * 0.08;
+        }
+      }
+    }
     for (const p of this.activePowerups) {
-      if (p.taken) continue;
       const o = p.obj;
-      o.rotation.y += dt * 1.5;
-      o.position.y = 1.25 + Math.sin(this.time * 2.2 + p.z) * 0.12;
+      if (p.taken) {
+        if (p.pop == null) continue;
+        p.pop += dt / 0.18;
+        if (p.pop >= 1) { o.visible = false; p.pop = null; continue; }
+        const k = p.pop;
+        o.scale.setScalar(1 + k * 0.75);
+        o.position.y += dt * 4.5;
+        if (o.userData.core) o.userData.core.rotation.y += dt * 14;
+        continue;
+      }
+      o.position.y = 1.25 + Math.sin(this.time * 2.8 + p.z) * 0.14;
       const u = o.userData;
-      if (u.ring) u.ring.rotation.z += dt * 2.4;
-      if (u.halo) u.halo.scale.setScalar(1 + Math.sin(this.time * 4 + p.z) * 0.08);
+      if (u.core) {
+        u.core.rotation.y += dt * 2.1;
+      } else {
+        o.rotation.y += dt * 1.8;
+      }
+      if (u.ring) u.ring.rotation.z += dt * 2.2;
+      if (u.orbit) {
+        u.orbit.rotation.y += dt * 2.6;
+        u.orbit.rotation.x = 0.95 + Math.sin(this.time * 2.0 + p.z) * 0.25;
+      }
+      if (u.burst) {
+        const s = 1 + Math.sin(this.time * 5.2 + p.z) * 0.14;
+        u.burst.scale.setScalar(s);
+        u.burst.rotation.z -= dt * 0.9;
+      }
+      if (u.beam) u.beam.material.opacity = 0.13 + Math.sin(this.time * 4.0 + p.z) * 0.05;
+      if (u.tassels) {
+        for (let ti = 0; ti < u.tassels.length; ti++) {
+          u.tassels[ti].rotation.z = Math.sin(this.time * 7.5 + ti * 1.4 + p.z) * 0.25;
+        }
+      }
     }
-    // trams roll along their lane toward the player, warning lamps flash
-    for (const t of this.activeTrams) {
-      const body = t.obj.userData.body;
-      if (body) body.position.z = Math.sin(this.time * 0.9 + t.phase) * 1.6;
-      t.obj.rotation.y = 0;
+    for (const mb of this.activeMysteryBoxes) {
+      const o = mb.obj;
+      if (mb.taken) {
+        if (mb.pop == null) continue;
+        mb.pop += dt / 0.20;
+        if (mb.pop >= 1) { o.visible = false; mb.pop = null; continue; }
+        o.scale.setScalar(1 + mb.pop * 0.65);
+        o.position.y += dt * 4.2;
+        o.rotation.y += dt * 11;
+        continue;
+      }
+      o.rotation.y += dt * 1.8;
+      o.position.y = 0.78 + Math.sin(this.time * 2.8 + mb.z) * 0.12;
+      if (o.userData.ring) {
+        o.userData.ring.scale.setScalar(1 + Math.sin(this.time * 4.5 + mb.z) * 0.12);
+      }
+    }
+    for (const wl of this.activeWordLetters) {
+      const o = wl.obj;
+      if (wl.taken) {
+        if (wl.pop == null) continue;
+        wl.pop += dt / 0.18;
+        if (wl.pop >= 1) { o.visible = false; wl.pop = null; continue; }
+        o.scale.setScalar(1 + wl.pop * 0.75);
+        o.position.y += dt * 4.6;
+        o.rotation.y += dt * 14;
+        continue;
+      }
+      o.rotation.y += dt * 2.3;
+      o.position.y = 1.18 + Math.sin(this.time * 3.1 + wl.z) * 0.14;
+      if (o.userData.ring) {
+        o.userData.ring.scale.setScalar(1 + Math.sin(this.time * 5.0 + wl.z) * 0.10);
+      }
+    }
+    // Tip over tripped low barriers smoothly instead of frozen obstacle ghosting
+    for (const s of this.segments) {
+      if (s.zStart + SEGMENT_LENGTH < playerZ - 8 || s.zStart > playerZ + 32) continue;
+      for (const c of s.cells) {
+        if (c._tripped && c.obj) {
+          c._tripT = (c._tripT || 0) + dt;
+          c.obj.rotation.x = Math.min(1.22, c._tripT * 8.5);
+          c.obj.position.y = Math.max(0, Math.sin(Math.min(Math.PI, c._tripT * 11)) * 0.24);
+        }
+      }
+    }
+    // oncoming Pakistani cars & rickshaws drive toward the player down the lanes with 1:1 hitbox sync
+    for (const tr of this.activeTrams) {
+      const distAhead = tr.z - playerZ;
+      if (!tr.moving && distAhead <= (tr.triggerAhead ?? 44)) tr.moving = true;
+      const isMovingNow = tr.moving && tr.z > tr.minZ;
+      const distToStop = Math.max(0, tr.z - tr.minZ);
+      const ease = isMovingNow ? Math.min(1, 0.25 + distToStop / 2.2) : 0;
+      if (isMovingNow) {
+        tr.z = Math.max(tr.minZ, tr.z - tr.driveSpeed * ease * dt);
+      }
+      if (!tr.honked && speed > 0 && distAhead > 15 && distAhead < 34) {
+        tr.honked = true;
+        if (this.time - (this._lastHornAt ?? -9) > 1.35) {
+          this._lastHornAt = this.time;
+          tr.flashT = 0.52;
+          this.onVehicleApproach?.(tr);
+        }
+      }
+      const ud = tr.obj.userData;
+      if (tr.flashT > 0) {
+        tr.flashT = Math.max(0, tr.flashT - dt);
+        const hi = tr.flashT > 0 && Math.sin(tr.flashT * 26) > 0;
+        if (ud.headlightMeshes && ud.headlightBaseMat && ud.headlightFlashMat) {
+          const wantMat = hi ? ud.headlightFlashMat : ud.headlightBaseMat;
+          for (let mi = 0; mi < ud.headlightMeshes.length; mi++) {
+            if (ud.headlightMeshes[mi].material !== wantMat) ud.headlightMeshes[mi].material = wantMat;
+          }
+        }
+        if (ud.beamMesh) ud.beamMesh.scale.set(hi ? 1.14 : 1.0, hi ? 1.28 : 1.0, 1.0);
+      } else {
+        if (ud.headlightMeshes && ud.headlightBaseMat) {
+          for (let mi = 0; mi < ud.headlightMeshes.length; mi++) {
+            if (ud.headlightMeshes[mi].material !== ud.headlightBaseMat) ud.headlightMeshes[mi].material = ud.headlightBaseMat;
+          }
+        }
+        if (ud.beamMesh && ud.beamMesh.scale.x !== 1) ud.beamMesh.scale.set(1, 1, 1);
+      }
+      tr.obj.position.z = tr.z - tr.segZStart;
+      if (tr.cell) tr.cell.z = tr.z;
+      const body = ud.body;
+      if (body) {
+        body.position.z = 0;
+        body.position.y = isMovingNow ? Math.abs(Math.sin(this.time * 16 + tr.phase)) * 0.016 : 0;
+      }
+      const wheels = ud.wheels;
+      if (wheels && isMovingNow) {
+        const spinDelta = -(tr.driveSpeed * ease) * dt * 2.8;
+        for (let wi = 0; wi < wheels.length; wi++) wheels[wi].rotation.x += spinDelta;
+      }
+      tr.obj.rotation.y = 0;
     }
     const flash = (Math.sin(this.time * 7) > 0) ? 1.5 : 0.25;
     for (const l of this.animLamps) {

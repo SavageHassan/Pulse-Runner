@@ -179,7 +179,22 @@ const SFX = {
   pb: (c, b, t) => { [660, 880, 1100].forEach((f, i) => tone(c, b, t + i * 0.1, { type: 'triangle', f0: f, f1: f * 1.2, dur: 0.18, gain: 0.2 })); },
   fork: (c, b, t) => { tone(c, b, t, { type: 'sine', f0: 400, f1: 700, dur: 0.14, gain: 0.16 }); },
   ghost: (c, b, t) => { tone(c, b, t, { type: 'sine', f0: 1200, f1: 700, dur: 0.3, gain: 0.08 }); },
-  surge: (c, b, t) => { noise(c, b, t, { dur: 1.6, gain: 0.3, freq: 300, sweepTo: 1600, type: 'lowpass' }); }
+  surge: (c, b, t) => { noise(c, b, t, { dur: 1.6, gain: 0.3, freq: 300, sweepTo: 1600, type: 'lowpass' }); },
+  horn: (c, b, t) => {
+    for (const dt of [0, 0.16]) {
+      tone(c, b, t + dt, { type: 'sawtooth', f0: 415, f1: 410, dur: 0.11, gain: 0.09, filter: { freq: 1450 } });
+      tone(c, b, t + dt, { type: 'triangle', f0: 523, f1: 518, dur: 0.11, gain: 0.09, filter: { freq: 1600 } });
+    }
+  },
+  rickshawHorn: (c, b, t) => {
+    tone(c, b, t, { type: 'triangle', f0: 660, f1: 740, dur: 0.08, gain: 0.11, filter: { freq: 2100 } });
+    tone(c, b, t + 0.11, { type: 'triangle', f0: 680, f1: 780, dur: 0.11, gain: 0.11, filter: { freq: 2100 } });
+  },
+  whistle: (c, b, t) => {
+    tone(c, b, t, { type: 'sine', f0: 2720, f1: 2920, dur: 0.18, gain: 0.13 });
+    tone(c, b, t + 0.04, { type: 'triangle', f0: 2540, f1: 2780, dur: 0.14, gain: 0.07 });
+    tone(c, b, t + 0.22, { type: 'sine', f0: 2820, f1: 2620, dur: 0.22, gain: 0.12 });
+  }
 };
 
 export const SFX_NAMES = Object.keys(SFX);

@@ -79,7 +79,7 @@ test('goal sets are stable for a given key but differ between days', () => {
 
 test('cosmetic unlocks follow stats and never gate the default', () => {
   assert.deepEqual(evaluateUnlocks({ farthest: 0, capsules: 0, bestScore: 0, runs: 0 }), ['harbor-standard']);
-  const all = evaluateUnlocks({ farthest: 2000, capsules: 1000, bestScore: 99999, runs: 100 });
+  const all = evaluateUnlocks({ farthest: 3000, capsules: 1000, bestScore: 25000, runs: 100 });
   assert.equal(all.length, COSMETICS.length);
   for (const c of COSMETICS) {
     const p = unlockProgress(c, { farthest: 0, capsules: 0, bestScore: 0, runs: 0 });

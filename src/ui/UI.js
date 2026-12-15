@@ -6,6 +6,8 @@ import { ART_ASSETS } from '../world/ArtAssets.js';
 import { MENU_ART } from '../world/MenuArt.js';
 import { STORY_PANELS } from '../world/StoryArt.js';
 import { LAHORE_NODES, LAHORE_NODE_LIST, renderLahoreMiniMap, renderFullLahoreMap } from '../world/LahoreMap.js';
+import { getCachedPortrait, generateCosmeticPortraits } from '../world/PortraitStudio.js';
+import { svgIcon } from './Icons.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -24,7 +26,7 @@ export class UI {
     };
     this.hud = $('hud');
     this.el = {
-      distance: $('hud-distance'), score: $('hud-score'), best: $('hud-best'),
+      distance: $('hud-distance'), score: $('hud-score'), best: $('hud-best'), mult: $('hud-mult'),
       caps: $('hud-caps'), beat: $('hud-beat'), ghost: $('hud-ghost'), ghostText: $('hud-ghost-text'),
       toasts: $('toasts'), fork: $('fork-prompt'), fps: $('fps'),
       surgeRail: $('surge-rail'), surgeFill: $('surge-fill'), surgeGap: $('surge-gap'),
@@ -46,8 +48,10 @@ export class UI {
     };
     click('btn-play', () => this.bus.emit('ui:play'));
     click('btn-story', () => this.show('story'));
+    click('btn-home-heist', () => this.show('story'));
     click('btn-map', () => { if (window.__game?._openCityMap) window.__game._openCityMap(); else this.bus.emit('ui:map'); });
     click('btn-story-back', () => this.show('home'));
+    click('btn-story-cutscene', () => this.playCutscene(() => this.show('home')));
     click('btn-story-run', () => this.bus.emit('ui:play'));
     click('btn-tutorial', () => this.bus.emit('ui:tutorial'));
     click('btn-tut-start', () => this.bus.emit('ui:tutorialDone'));
@@ -64,14 +68,19 @@ export class UI {
     click('btn-resume', () => this.bus.emit('ui:resume'));
     click('btn-pause-restart', () => this.bus.emit('ui:play'));
     click('btn-revive', () => this.bus.emit('ui:revive'));
-    click('btn-shop', () => { this.bus.emit('ui:openShop'); this.show('shop'); });
-    click('btn-shop-back', () => this.show('home'));
+    click('btn-shop', () => { this.shopReturn = 'home'; this.bus.emit('ui:openShop'); this.show('shop'); });
+    click('btn-shop-back', () => {
+      const ret = this.shopReturn || 'home';
+      this.shopReturn = 'home';
+      if (ret === 'results' && this._lastResults) this._refreshReviveBtn(this._lastProfile);
+      this.show(ret);
+    });
     click('btn-daily', () => { this.bus.emit('ui:openDaily'); this.show('daily'); });
     click('btn-daily-back', () => this.show('home'));
     click('btn-daily-claim', () => this.bus.emit('ui:claimDaily'));
     click('btn-tap-stage', () => this.bus.emit('ui:play'));
-    click('btn-top-revives', () => { this.bus.emit('ui:openShop'); this.show('shop'); });
-    click('btn-top-coins', () => { this.bus.emit('ui:openShop'); this.show('shop'); });
+    click('btn-top-revives', () => { this.shopReturn = 'home'; this.bus.emit('ui:openShop'); this.show('shop'); });
+    click('btn-top-coins', () => { this.shopReturn = 'home'; this.bus.emit('ui:openShop'); this.show('shop'); });
     click('btn-top-missions', () => this.show('goals'));
     click('btn-daily-nav', () => { this.bus.emit('ui:openDaily'); this.show('daily'); });
     click('btn-districts', () => this.show('story'));
@@ -85,10 +94,17 @@ export class UI {
     click('btn-quit', () => this.bus.emit('ui:quit'));
     click('btn-retry', () => this.bus.emit('ui:play'));
     click('btn-home', () => this.bus.emit('ui:home'));
+    click('btn-res-shop', () => { this.shopReturn = 'results'; this.bus.emit('ui:openShop'); this.show('shop'); });
+    click('btn-res-runners', () => { this.cosReturn = 'results'; this.show('cosmetics'); });
     click('btn-goals', () => this.show('goals'));
     click('btn-goals-back', () => this.show('home'));
-    click('btn-cosmetics', () => this.show('cosmetics'));
-    click('btn-cos-back', () => this.show('home'));
+    click('btn-cosmetics', () => { this.cosReturn = 'home'; this.show('cosmetics'); });
+    click('btn-cos-back', () => {
+      const ret = this.cosReturn || 'home';
+      this.cosReturn = 'home';
+      if (ret === 'results' && this._lastResults) this._refreshResultsTeaser(this._lastProfile);
+      this.show(ret);
+    });
     click('btn-settings', () => { this.settingsReturn = this.current; this.show('settings'); });
     click('btn-pause-settings', () => { this.settingsReturn = 'pause'; this.show('settings'); });
     click('btn-settings-back', () => this.show(this.settingsReturn || 'home'));
@@ -101,13 +117,24 @@ export class UI {
 
   // ------------------------------------------------------------- screens ---
   show(name) {
+    if (name !== 'results' && this._resAnimId) {
+      cancelAnimationFrame(this._resAnimId);
+      this._resAnimId = 0;
+    }
     for (const [k, el] of Object.entries(this.screens)) if (el) el.hidden = k !== name;
     this.hud.hidden = name !== null;
     this.current = name;
     if (name !== null) this.setForkPrompt(false);
+    if (name === 'cosmetics') {
+      generateCosmeticPortraits((id, url) => this._applyPortrait(id, url));
+    }
     this.bus.emit('ui:screen', name);
   }
   showGame() {
+    if (this._resAnimId) {
+      cancelAnimationFrame(this._resAnimId);
+      this._resAnimId = 0;
+    }
     for (const el of Object.values(this.screens)) if (el) el.hidden = true;
     this.hud.hidden = false;
     if (!document.getElementById('lahore-minimap')?.innerHTML) this.updateMiniMap('junction', new Set(['junction']));
@@ -116,10 +143,15 @@ export class UI {
   }
 
   // ----------------------------------------------------------------- HUD ---
-  setHud({ distance, score, best, capsules, beat }) {
+  setHud({ distance, score, best, capsules, mult, beat }) {
     if (distance != null) this.el.distance.innerHTML = `${Math.floor(distance)}<small>m</small>`;
     if (score != null) this.el.score.textContent = Math.floor(score).toLocaleString();
     if (best != null) this.el.best.textContent = best > 0 ? `BEST ${Math.floor(best).toLocaleString()}` : '';
+    if (mult != null && this.el.mult) {
+      const m = Math.max(1, Math.round(mult));
+      this.el.mult.textContent = `×${m}`;
+      this.el.mult.classList.toggle('hot', m > 1);
+    }
     if (capsules != null) this.el.caps.textContent = capsules;
     if (beat) this.el.beat.textContent = beat.toUpperCase();
   }
@@ -163,7 +195,7 @@ export class UI {
   /** Active power-up chips with live countdowns. */
   setPowerups(list) {
     const row = this.el.puRow;
-    const sig = list.map((p) => `${p.id}:${p.charges ?? Math.ceil(p.seconds)}`).join('|');
+    const sig = list.map((p) => `${p.id}:${p.charges ?? Math.ceil(p.seconds * 5)}`).join('|');
     if (sig === this._puSig) return;      // avoid rebuilding the DOM every frame
     this._puSig = sig;
     row.textContent = '';
@@ -171,7 +203,7 @@ export class UI {
       const el = document.createElement('div');
       el.className = `pu pu-${p.id}`;
       const g = document.createElement('b');
-      g.textContent = p.glyph;
+      g.innerHTML = svgIcon(p.id, 15);
       el.appendChild(g);
       if (p.charges != null) {
         const s = document.createElement('small');
@@ -242,7 +274,7 @@ export class UI {
     if (!el) return;
     if (mult > 1) {
       el.hidden = false;
-      el.textContent = `⚡ ×${mult} (${streak})`;
+      el.innerHTML = `${svgIcon('bolt', 13)} ×${mult} (${streak})`;
     } else {
       el.hidden = true;
     }
@@ -288,12 +320,147 @@ export class UI {
   }
 
   // ------------------------------------------------------------ results ----
-  showResults({ score, distance, capsules, best, isPB, notes }) {
-    $('res-score').textContent = Math.floor(score).toLocaleString();
-    $('res-distance').textContent = `${Math.floor(distance)}m`;
-    $('res-caps').textContent = capsules;
-    $('res-best').textContent = Math.floor(best).toLocaleString();
+  _refreshReviveBtn(profile) {
+    const btn = $('btn-revive');
+    if (!btn) return;
+    const rev = profile?.revives || 0;
+    const coins = profile?.coins || 0;
+    if (rev > 0) {
+      btn.disabled = false;
+      btn.innerHTML = `${svgIcon('bolt', 18)} <span>Revive &amp; Keep Running</span> <small class="res-rev-tag">${rev} LEFT</small>`;
+    } else if (coins >= 100) {
+      btn.disabled = false;
+      btn.innerHTML = `${svgIcon('bolt', 18)} <span>Revive &amp; Keep Running</span> <small class="res-rev-tag res-rev-coin">${svgIcon('coin', 13)} 100</small>`;
+    } else {
+      btn.disabled = true;
+      btn.innerHTML = `${svgIcon('bolt', 18)} <span>Need 1 Revive or 100 Coins</span>`;
+    }
+  }
+
+  _refreshResultsTeaser(profile) {
+    const card = $('res-teaser');
+    if (!card || !profile) { if (card) card.hidden = true; return; }
+    const owned = new Set(profile.cosmetics?.owned || ['harbor-standard']);
+    const stats = profile.stats || {};
+    let bestRunner = null;
+    let bestRatio = -1;
+    for (const c of COSMETICS) {
+      if (owned.has(c.id)) continue;
+      const prog = unlockProgress(c, stats);
+      const ratio = prog.need > 0 ? prog.have / prog.need : 0;
+      if (ratio >= bestRatio) {
+        bestRatio = ratio;
+        bestRunner = { c, prog, meta: characterMeta(c.id) };
+      }
+    }
+    const titleEl = $('res-teaser-title');
+    const ctaEl = $('res-teaser-cta');
+    const barEl = $('res-teaser-bar');
+    const subEl = $('res-teaser-sub');
+    if (bestRunner) {
+      const { c, prog, meta } = bestRunner;
+      const pct = Math.max(8, Math.min(100, Math.round((prog.have / prog.need) * 100)));
+      const canBuy = meta.price > 0 && (profile.coins || 0) >= meta.price;
+      card.hidden = false;
+      if (titleEl) titleEl.innerHTML = `${svgIcon('runner', 15)} Next Runner: ${c.name}`;
+      if (ctaEl) ctaEl.textContent = canBuy ? 'UNLOCK NOW' : 'RUNNERS';
+      if (barEl) barEl.style.width = `${canBuy ? 100 : pct}%`;
+      if (subEl) subEl.textContent = canBuy
+        ? `Ready! Unlock ${c.name} for ${meta.price.toLocaleString()} coins.`
+        : `${Math.floor(prog.have).toLocaleString()} / ${prog.need.toLocaleString()} — ${c.unlock.label}`;
+      card.onclick = () => {
+        this.bus.emit('sfx', 'ui');
+        this.cosReturn = 'results';
+        this.show('cosmetics');
+      };
+      return;
+    }
+    // All runners owned — highlight next power-up upgrade!
+    let nextPu = null;
+    for (const id of POWERUP_IDS) {
+      const lv = profile.upgrades?.[id] || 1;
+      if (lv < 5) {
+        const cost = lv * 200;
+        if (!nextPu || cost < nextPu.cost) nextPu = { id, def: POWERUPS[id], lv, cost };
+      }
+    }
+    if (nextPu) {
+      const pct = Math.max(10, Math.min(100, Math.round(((profile.coins || 0) / nextPu.cost) * 100)));
+      card.hidden = false;
+      if (titleEl) titleEl.innerHTML = `${svgIcon(nextPu.id, 15)} Upgrade ${nextPu.def.name} (Lv ${nextPu.lv + 1})`;
+      if (ctaEl) ctaEl.textContent = (profile.coins || 0) >= nextPu.cost ? 'UPGRADE' : 'SHOP';
+      if (barEl) barEl.style.width = `${pct}%`;
+      if (subEl) subEl.textContent = `${Math.floor(profile.coins || 0).toLocaleString()} / ${nextPu.cost.toLocaleString()} coins for next upgrade.`;
+      card.onclick = () => {
+        this.bus.emit('sfx', 'ui');
+        this.shopReturn = 'results';
+        this.bus.emit('ui:openShop');
+        this.show('shop');
+      };
+      return;
+    }
+    card.hidden = true;
+  }
+
+  showResults({ score, distance, capsules, best, isPB, notes, beatName, crashKind, profile }) {
+    this._lastProfile = profile;
+    this._lastResults = { score, distance, capsules, best, isPB };
+    if (this._resAnimId) {
+      cancelAnimationFrame(this._resAnimId);
+      this._resAnimId = 0;
+    }
+
+    const finalScore = Math.max(0, Math.floor(score || 0));
+    const finalDist = Math.max(0, Math.floor(distance || 0));
+    const finalCaps = Math.max(0, Math.floor(capsules || 0));
+    const finalBest = Math.max(0, Math.floor(best || 0));
+
+    // Rank & dynamic Lahore dispatch so every post-run screen feels fresh
+    const rank =
+      finalScore >= 12000 ? 'SHAHI GUDDA LEGEND' :
+      finalScore >= 6000 ? 'GULBERG PHANTOM' :
+      finalScore >= 2500 ? 'CANAL DAREDEVIL' :
+      finalScore >= 900 ? 'ANARKALI SPRINTER' :
+      'BASANT ROOKIE';
+    const rankEl = $('res-rank');
+    if (rankEl) rankEl.textContent = rank;
+
+    const dispatches = {
+      tram: [
+        `Traffic locked down in ${beatName || 'Lahore'} — Sheru is still barking at the bumper!`,
+        `Chacha Rasheed cut off the ${beatName || 'city'} lane before Rumi could vault clear.`
+      ],
+      blocker: [
+        `A parked street cart in ${beatName || 'Old Lahore'} slowed Rumi down just long enough.`,
+        `Chacha caught up beside the ${beatName || 'bazaar'} stalls while Sheru guarded the lane.`
+      ],
+      barrier: [
+        `Busted at the ${beatName || 'Lahore'} barricade — watch those red-white roadblocks!`,
+        `The roadblock tripped Rumi's stride while Chacha sprinted in for the grab.`
+      ],
+      overhead: [
+        `Clipped an awning in ${beatName || 'the bazaar'} — swipe down early for tight arches!`,
+        `Low market sign snagged Rumi mid-dash through ${beatName || 'Lahore'}.`
+      ],
+      fall: [
+        `Roadwork pit in ${beatName || 'Lahore'} ended the streak — leap the open trenches!`,
+        `Chacha Rasheed reached the excavation trench seconds after Rumi tumbled.`
+      ],
+      quit: [
+        `Run paused by Rumi in ${beatName || 'Lahore'} — ready for the next chase?`
+      ]
+    };
+    const pool = dispatches[crashKind] || [
+      `Chacha Rasheed & Sheru closed the gap in ${beatName || 'Lahore'}!`
+    ];
+    const pick = pool[(finalScore + finalDist) % pool.length];
+    const dispEl = $('res-dispatch');
+    if (dispEl) dispEl.textContent = pick;
+
+    const scoreCard = $('res-score-card');
+    if (scoreCard) scoreCard.classList.toggle('is-pb', !!isPB);
     $('res-pb').hidden = !isPB;
+
     const ul = $('res-notes');
     ul.textContent = '';
     for (const n of notes || []) {
@@ -301,7 +468,45 @@ export class UI {
       li.textContent = n;
       ul.appendChild(li);
     }
+
+    this._refreshReviveBtn(profile);
+    this._refreshResultsTeaser(profile);
+
+    // Re-trigger staggered CSS card entrance on every run
+    const body = this.screens.results?.querySelector('.res-body');
+    if (body) {
+      body.classList.remove('res-anim');
+      void body.offsetWidth;
+      body.classList.add('res-anim');
+    }
+
     this.show('results');
+
+    // Smooth Subway-Surfers count-up ticker
+    const scoreEl = $('res-score');
+    const distEl = $('res-distance');
+    const capsEl = $('res-caps');
+    const bestEl = $('res-best');
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      scoreEl.textContent = finalScore.toLocaleString();
+      distEl.textContent = `${finalDist}m`;
+      capsEl.textContent = finalCaps.toLocaleString();
+      bestEl.textContent = finalBest.toLocaleString();
+      return;
+    }
+    const start = performance.now();
+    const dur = 720;
+    const tick = (now) => {
+      const p = Math.min(1, (now - start) / dur);
+      const ease = 1 - Math.pow(1 - p, 3);
+      scoreEl.textContent = Math.floor(finalScore * ease).toLocaleString();
+      distEl.textContent = `${Math.floor(finalDist * ease)}m`;
+      capsEl.textContent = Math.floor(finalCaps * ease).toLocaleString();
+      bestEl.textContent = Math.floor(finalBest * ease).toLocaleString();
+      if (p < 1) this._resAnimId = requestAnimationFrame(tick);
+      else this._resAnimId = 0;
+    };
+    this._resAnimId = requestAnimationFrame(tick);
   }
 
   // ---------------------------------------------------------- settings -----
@@ -354,7 +559,11 @@ export class UI {
         const d = $(`cs-d${i}`);
         if (d) d.classList.toggle('on', i === idx);
       }
-      if ($('btn-cs-next')) $('btn-cs-next').textContent = idx === STORY_PANELS.length - 1 ? 'RUN! 🏃' : 'NEXT ▶';
+      if ($('btn-cs-next')) {
+        $('btn-cs-next').innerHTML = idx === STORY_PANELS.length - 1
+          ? `RUN! ${svgIcon('runner', 15)}`
+          : `NEXT ${svgIcon('play', 13)}`;
+      }
       clearTimeout(timer);
       timer = setTimeout(() => { idx++; render(); }, 3200);
     };
@@ -374,7 +583,7 @@ export class UI {
     if ($('callout-msg')) $('callout-msg').textContent = msg;
     el.hidden = false;
     clearTimeout(this._calloutTimer);
-    this._calloutTimer = setTimeout(() => { el.hidden = true; }, 3200);
+    this._calloutTimer = setTimeout(() => { el.hidden = true; }, 4800);
   }
 
   showIntroBanner(text) {
@@ -385,7 +594,7 @@ export class UI {
     tx.innerHTML = `<span style="display:flex;align-items:center;gap:10px">${offImg}<span>${text}</span></span>`;
     el.hidden = false;
     clearTimeout(this._introTimer);
-    this._introTimer = setTimeout(() => { el.hidden = true; }, 3400);
+    this._introTimer = setTimeout(() => { el.hidden = true; }, 4800);
     const skip = $('btn-skip-intro');
     if (skip && !skip._wired) {
       skip._wired = true;
@@ -397,7 +606,21 @@ export class UI {
     const el = this.el.rush;
     if (!el) return;
     el.classList.toggle('active', !!active);
-    el.textContent = active ? '🔥 LAHORE RUSH 2X!' : `🔥 RUSH ${Math.floor(pct)}%`;
+    el.innerHTML = active
+      ? `${svgIcon('flame', 13)} LAHORE RUSH 2X!`
+      : `${svgIcon('flame', 13)} RUSH ${Math.floor(pct)}%`;
+  }
+
+  _applyPortrait(id, url) {
+    if (!url) return;
+    const grid = $('cosmetic-grid');
+    if (!grid) return;
+    const img = grid.querySelector(`img[data-portrait-id="${id}"]`);
+    if (!img) return;
+    img.src = url;
+    img.classList.add('ready');
+    const frame = img.closest('.cos-portrait');
+    frame?.classList.add('has-img');
   }
 
   // --------------------------------------------------------- cosmetics -----
@@ -405,12 +628,29 @@ export class UI {
     const grid = $('cosmetic-grid');
     if (!grid) return;
     grid.textContent = '';
+
     for (const c of COSMETICS) {
-      const owned = profile.cosmetics.owned.includes(c.id);
       const sel = profile.cosmetics.selected === c.id;
       const card = document.createElement('button');
-      card.className = `card${sel ? ' sel' : ''}${owned ? '' : ' locked'}`;
+      card.className = `card cos-card${sel ? ' sel' : ''}`;
       card.type = 'button';
+
+      const portrait = document.createElement('div');
+      portrait.className = 'cos-portrait';
+      const fallback = document.createElement('span');
+      fallback.className = 'cos-portrait-ph';
+      fallback.innerHTML = svgIcon('runner', 34);
+      const av = document.createElement('img');
+      av.alt = c.name;
+      av.setAttribute('data-portrait-id', c.id);
+      const cached = getCachedPortrait(c.id);
+      if (cached) {
+        av.src = cached;
+        av.classList.add('ready');
+        portrait.classList.add('has-img');
+      }
+      portrait.append(fallback, av);
+
       const sw = document.createElement('div');
       sw.className = 'swatches';
       for (const col of [c.jacket, c.accent, c.trousers, c.capsule]) {
@@ -418,35 +658,38 @@ export class UI {
         i.style.background = `#${col.toString(16).padStart(6, '0')}`;
         sw.appendChild(i);
       }
+
       const b = document.createElement('b');
-      b.textContent = `${c.name}${sel ? ' ✓' : ''}`;
-      const role = document.createElement('small');
-      role.style.color = '#fde047';
+      b.className = 'cos-name';
+      b.innerHTML = `${c.name}${sel ? ` ${svgIcon('check', 14)}` : ''}`;
+
       const meta = characterMeta(c.id);
+      const role = document.createElement('small');
+      role.className = 'cos-role';
       role.textContent = meta.role || '';
+
+      const sig = document.createElement('small');
+      sig.className = 'cos-sig';
+      sig.innerHTML = `${svgIcon('hyper', 12)} <span>${meta.specialName}: ${meta.specialBlurb}</span>`;
+
       const s2 = document.createElement('small');
-      if (owned) {
-        s2.textContent = sel ? 'Equipped — ' + c.blurb : 'Tap to equip — ' + c.blurb;
-      } else {
-        const canBuy = meta.price > 0 && (profile.coins || 0) >= meta.price;
-        s2.textContent = canBuy
-          ? `Tap to unlock for 🪙 ${meta.price.toLocaleString()} coins!`
-          : `🪙 ${meta.price.toLocaleString()} coins (or ${c.unlock.label})`;
-      }
-      if (ART_ASSETS.rumiPortrait && (c.id === 'harbor-standard' || c.id === 'storm-courier')) {
-        const av = document.createElement('img');
-        av.src = ART_ASSETS.rumiPortrait;
-        av.alt = c.name;
-        av.style.cssText = 'width:68px;height:68px;border-radius:14px;border:2.5px solid #facc15;object-fit:cover;margin:0 auto 4px;display:block';
-        card.append(av);
-      }
-      card.append(b, role, sw, s2);
+      s2.className = 'cos-blurb';
+      s2.textContent = c.blurb;
+
+      const status = document.createElement('span');
+      status.className = `cos-status${sel ? ' equipped' : ''}`;
+      status.innerHTML = sel ? `EQUIPPED ${svgIcon('check', 12)}` : 'SELECT RUNNER';
+
+      card.append(portrait, b, role, sw, sig, s2, status);
       card.addEventListener('click', () => {
         this.bus.emit('sfx', 'ui');
-        if (owned) onSelect(c.id);
-        else if (onBuy) onBuy(c.id);
+        onSelect(c.id);
       });
       grid.appendChild(card);
+    }
+
+    if (this.current === 'cosmetics') {
+      generateCosmeticPortraits((id, url) => this._applyPortrait(id, url));
     }
   }
 
@@ -461,19 +704,19 @@ export class UI {
     // Revive token pack card
     const revCard = document.createElement('div');
     revCard.className = 'shop-card';
-    revCard.innerHTML = `<b>⚡ Revive Token (Owned: ${profile.revives || 0})</b><small>Continue running right where you fell with brief invulnerability.</small>`;
+    revCard.innerHTML = `<b>${svgIcon('bolt', 16)} Revive Token (Owned: ${profile.revives || 0})</b><small>Continue running right where you fell with brief invulnerability.</small>`;
     const revBtn = document.createElement('button');
     revBtn.className = 'btn btn-primary';
     revBtn.type = 'button';
     revBtn.style.minHeight = '40px';
     revBtn.style.fontSize = '13px';
-    revBtn.textContent = 'Buy 1 Revive — 🪙 150';
+    revBtn.innerHTML = `Buy 1 Revive — ${svgIcon('coin', 14)} 150`;
     revBtn.disabled = (profile.coins || 0) < 150;
     revBtn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onBuyRevive(); });
     revCard.appendChild(revBtn);
     grid.appendChild(revCard);
 
-    // 7 Power-Up Upgrade cards (Lv 1 -> Lv 5)
+    // 8 Power-Up Upgrade cards (Lv 1 -> Lv 5)
     for (const id of POWERUP_IDS) {
       const def = POWERUPS[id];
       const lv = profile.upgrades?.[id] || 1;
@@ -481,13 +724,13 @@ export class UI {
       const card = document.createElement('div');
       card.className = 'shop-card';
       const art = id === 'rickshaw' && ART_ASSETS.rickshawPortrait ? `<img src="${ART_ASSETS.rickshawPortrait}" alt="Rickshaw" style="width:52px;height:52px;border-radius:10px;object-fit:cover;float:right;margin-left:8px;border:2px solid #facc15">` : '';
-      card.innerHTML = `${art}<b>${def.glyph} ${def.name} (Lv ${lv}/5)</b><small>${def.blurb}</small>`;
+      card.innerHTML = `${art}<b>${svgIcon(id, 16)} ${def.name} (Lv ${lv}/5)</b><small>${def.blurb}</small>`;
       const btn = document.createElement('button');
       btn.className = lv >= 5 ? 'btn btn-quiet' : 'btn btn-primary';
       btn.type = 'button';
       btn.style.minHeight = '40px';
       btn.style.fontSize = '13px';
-      btn.textContent = lv >= 5 ? 'MAX LEVEL ✓' : `Upgrade to Lv ${lv + 1} — 🪙 ${cost}`;
+      btn.innerHTML = lv >= 5 ? `MAX LEVEL ${svgIcon('check', 14)}` : `Upgrade Lv ${lv + 1} — ${svgIcon('coin', 14)} ${cost}`;
       btn.disabled = lv >= 5 || (profile.coins || 0) < cost;
       btn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onUpgrade(id, cost); });
       card.appendChild(btn);
@@ -498,13 +741,13 @@ export class UI {
   // ------------------------------------------------------------- daily -----
   renderDaily(profile, onClaim) {
     const REWARDS = [
-      { day: 1, label: '🪙 150 Coins', coins: 150 },
-      { day: 2, label: '🪙 250 Coins', coins: 250 },
-      { day: 3, label: '⚡ +1 Revive', revives: 1 },
-      { day: 4, label: '🪙 400 Coins', coins: 400 },
-      { day: 5, label: '🪙 500 Coins', coins: 500 },
-      { day: 6, label: '⚡ +2 Revives', revives: 2 },
-      { day: 7, label: '🪙 1,000 Coins', coins: 1000 }
+      { day: 1, icon: 'coin', text: '150 Coins', coins: 150 },
+      { day: 2, icon: 'coin', text: '250 Coins', coins: 250 },
+      { day: 3, icon: 'bolt', text: '+1 Revive', revives: 1 },
+      { day: 4, icon: 'coin', text: '400 Coins', coins: 400 },
+      { day: 5, icon: 'coin', text: '500 Coins', coins: 500 },
+      { day: 6, icon: 'bolt', text: '+2 Revives', revives: 2 },
+      { day: 7, icon: 'coin', text: '1,000 Coins', coins: 1000 }
     ];
     const today = dayKey();
     const dr = profile.dailyReward || { lastDay: null, streak: 0 };
@@ -519,7 +762,7 @@ export class UI {
         const isClaimed = r.day <= dr.streak && (claimedToday || r.day < nextDay);
         const isToday = !claimedToday && r.day === nextDay;
         div.className = `daily-card${isClaimed ? ' claimed' : ''}${isToday ? ' today' : ''}`;
-        div.innerHTML = `<b>Day ${r.day}${isClaimed ? ' ✓' : ''}</b><small>${r.label}</small>`;
+        div.innerHTML = `<b>Day ${r.day}${isClaimed ? ` ${svgIcon('check', 14)}` : ''}</b><small>${svgIcon(r.icon, 14)} ${r.text}</small>`;
         grid.appendChild(div);
       }
     }
@@ -527,7 +770,7 @@ export class UI {
     const sub = $('daily-sub');
     if (btn) {
       btn.disabled = claimedToday;
-      btn.textContent = claimedToday ? 'Already Claimed Today ✓' : `Claim Day ${nextDay} Reward`;
+      btn.innerHTML = claimedToday ? `Already Claimed Today ${svgIcon('check', 15)}` : `Claim Day ${nextDay} Reward`;
     }
     if (sub) {
       sub.textContent = claimedToday
@@ -557,10 +800,10 @@ export class UI {
         const name = document.createElement('span');
         name.textContent = g.text;
         const val = document.createElement('span');
-        val.textContent = g.done ? '✓' : `${Math.floor(g.progress).toLocaleString()}/${g.target.toLocaleString()}`;
+        val.innerHTML = g.done ? svgIcon('check', 15) : `${Math.floor(g.progress).toLocaleString()}/${g.target.toLocaleString()}`;
         head.append(name, val);
         const small = document.createElement('small');
-        small.textContent = `Reward: 🪙 +${g.reward} coins`;
+        small.innerHTML = `Reward: ${svgIcon('coin', 12)} +${g.reward} coins`;
         const bar = document.createElement('div');
         bar.className = 'bar';
         const fill = document.createElement('i');
@@ -575,13 +818,13 @@ export class UI {
           btn.style.minHeight = '36px';
           btn.style.fontSize = '12px';
           btn.style.marginTop = '6px';
-          btn.textContent = `Claim 🪙 +${g.reward} Coins`;
+          btn.innerHTML = `Claim ${svgIcon('coin', 13)} +${g.reward} Coins`;
           btn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onClaim(g); });
           li.appendChild(btn);
         } else if (g.done && claimed.has(g.key)) {
           const tag = document.createElement('small');
           tag.style.color = '#4ade80';
-          tag.textContent = 'Reward Claimed ✓';
+          tag.innerHTML = `Reward Claimed ${svgIcon('check', 12)}`;
           li.appendChild(tag);
         }
         listEl.appendChild(li);

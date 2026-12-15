@@ -108,9 +108,8 @@ export class PostFX {
       this.renderPass = new RenderPass(scene, camera);
       this.composer.addPass(this.renderPass);
 
-      // radius 0.6, threshold 0.92: only genuine emitters (lamps, capsules, the
-      // lighthouse) bloom — a low threshold made the whole street glow milky.
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.55, 0.95);
+      // High threshold (1.08) so only genuine emissive lamps/kites/aura rings bloom while crisp sidewalks stay sharp
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.45, 1.08);
       this.composer.addPass(this.bloom);
 
       this.grade = new ShaderPass(GradeShader);

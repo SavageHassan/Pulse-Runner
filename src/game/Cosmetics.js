@@ -1,13 +1,78 @@
 /**
- * Cosmetic courier variants. Appearance only — no field here affects movement,
- * scoring or collision. Unlocks are local and earned by play.
+ * Cosmetic courier variants. Appearance metadata lives on COSMETICS;
+ * model styling, shop pricing, and character special powerup affinities live in CHARACTER_META.
  */
 export const CHARACTER_META = {
-  'harbor-standard': { role: 'Street Artist & Courier', modelStyle: 'rumi', price: 0 },
-  'tram-works':      { role: 'Anarkali Parkour Runner', modelStyle: 'zara', price: 500 },
-  'seaglass':        { role: 'Canal Road Skater',       modelStyle: 'bilal', price: 1200 },
-  'storm-courier':   { role: 'Neon Edition',            modelStyle: 'rumi', price: 1800 },
-  'terracotta':      { role: 'Walled City Edition',     modelStyle: 'zara', price: 2400 }
+  'harbor-standard': {
+    role: 'Street Artist & Courier', modelStyle: 'rumi', modelUrl: './models/characters/player.glb',
+    targetHeight: 1.64, price: 0, favorPowerup: 'jetpack',
+    specialName: 'Shahi Gudda Surge', specialBlurb: 'Flying Carpet flight + Coin Magnet aura'
+  },
+  'tram-works': {
+    role: 'Anarkali Parkour Runner', modelStyle: 'zara', modelUrl: './models/characters/zara_rpm.glb',
+    animPack: 'rpm_f', targetHeight: 1.62, price: 500, favorPowerup: 'sneakers',
+    specialName: 'Bazaar Parkour', specialBlurb: 'Super Sneakers + 2X Multiplier combo'
+  },
+  'seaglass': {
+    role: 'Canal Road Skater', modelStyle: 'bilal', modelUrl: './models/characters/bilal_hoodie.glb',
+    animPack: 'rpm_m', targetHeight: 1.66, price: 1200, favorPowerup: 'cycle',
+    specialName: 'Canal Blitz', specialBlurb: 'Lahore BMX Cycle + Coin Magnet combo'
+  },
+  'basant-queen': {
+    role: 'Basant Kite Queen', modelStyle: 'mehak', modelUrl: './models/characters/mehak_basant.glb',
+    animPack: 'rpm_f', targetHeight: 1.62, price: 1800, favorPowerup: 'double',
+    specialName: 'Basant Goldrush', specialBlurb: 'Double 2X Score + Coin Magnet burst'
+  },
+  'neon-amina': {
+    role: 'Liberty Neon Skater', modelStyle: 'areeba', modelUrl: './models/characters/areeba_skater.glb',
+    targetHeight: 1.62, price: 2400, favorPowerup: 'boost',
+    specialName: 'Turbo Rollers', specialBlurb: 'Super Sneakers + Banked Express Dash'
+  },
+  'noor-mughal': {
+    role: 'Shahi Fort Explorer', modelStyle: 'noor', modelUrl: './models/characters/noor_rogue.glb',
+    targetHeight: 1.63, price: 3000, favorPowerup: 'shield',
+    specialName: 'Shahi Aegis', specialBlurb: 'Street Shield + 2X Score aura'
+  },
+  'cyber-bot': {
+    role: 'Futuristic Cyber Android X-7', modelStyle: 'robot', modelUrl: './models/RobotExpressive.glb',
+    targetHeight: 1.48, price: 3500, favorPowerup: 'magnet',
+    specialName: 'EMP Overdrive', specialBlurb: 'Android Core: Coin Magnet + 2X + Street Shield'
+  },
+  'trex-mascot': {
+    role: 'Lahore Zoo Dino Mascot', modelStyle: 'dino', modelUrl: './models/characters/trex.glb',
+    targetHeight: 1.54, price: 4500, favorPowerup: 'sneakers',
+    specialName: 'Dino Stomp', specialBlurb: 'Jurassic Leap: Super Sneakers + Banked Dash + 2X'
+  },
+  'cricket-star': {
+    role: 'Lahore Qalandar Striker', modelStyle: 'cricket', modelUrl: './models/characters/sherry_hero.glb',
+    animPack: 'rpm_m', targetHeight: 1.66, price: 5000, favorPowerup: 'boost',
+    specialName: 'Sixer Smash', specialBlurb: 'Powerplay: Banked Dash + Super Sneakers'
+  },
+  'sufi-dervish': {
+    role: 'Androon Sufi Mystic', modelStyle: 'dervish', modelUrl: './models/characters/sufi_mage.glb',
+    targetHeight: 1.68, price: 6500, favorPowerup: 'jetpack',
+    specialName: 'Mystic Flight', specialBlurb: 'Enchanted Carpet + Street Shield protection'
+  },
+  'ustad-ji': {
+    role: 'Senior Kite Master', modelStyle: 'ustad', modelUrl: './models/characters/ustad_rpm.glb',
+    animPack: 'rpm_m', targetHeight: 1.68, price: 8000, favorPowerup: 'rickshaw',
+    specialName: 'Charkhi Turbo', specialBlurb: 'Auto-Rickshaw ride + 2X Multiplier'
+  },
+  'inspector-chacha': {
+    role: 'Off-Duty Warden Runner', modelStyle: 'warden_runner', modelUrl: './models/characters/chacha_soldier.glb',
+    facingYaw: Math.PI, targetHeight: 1.70, price: 10000, favorPowerup: 'rickshaw',
+    specialName: 'Patrol Interceptor', specialBlurb: 'Auto-Rickshaw + Street Shield lockdown'
+  },
+  'storm-courier': {
+    role: 'Gulberg Cyber Ninja', modelStyle: 'cyber_night', modelUrl: './models/characters/tariq_xbot.glb',
+    targetHeight: 1.66, price: 4000, favorPowerup: 'boost',
+    specialName: 'Midnight Express', specialBlurb: 'Banked Dash + Coin Magnet overdrive'
+  },
+  'terracotta': {
+    role: 'Walled City Street Rebel', modelStyle: 'hira_punk', modelUrl: './models/characters/hira_rogue.glb',
+    targetHeight: 1.62, price: 5500, favorPowerup: 'cycle',
+    specialName: 'Haveli Vault', specialBlurb: 'Lahore Cycle + Street Shield combo'
+  }
 };
 
 export function characterMeta(id) {
@@ -23,27 +88,81 @@ export const COSMETICS = [
   },
   {
     id: 'tram-works', name: 'Zara',
-    blurb: 'Swift bazaar runner with high ponytail, magenta-gold tunic jacket, flowing dupatta, and turquoise kicks.',
+    blurb: 'Anarkali parkour runner in cream embroidered kameez-shalwar, patterned dupatta scarf, and leather boots.',
     jacket: 0xd9266d, accent: 0xffd43b, trousers: 0x1e2438, shoes: 0x22d3ee, pack: 0x0f766e, capsule: 0xffd43b,
     unlock: { type: 'distance', value: 900, label: '500 coins or reach 900 m' }
   },
   {
     id: 'seaglass', name: 'Bilal',
-    blurb: 'Fearless Canal Road courier wearing shades, royal-blue varsity bomber, and crimson-gold pack.',
+    blurb: 'Canal Road street skater rocking an oversized sand hoodie, cargo trousers, shades, and crisp sneakers.',
     jacket: 0x1d4ed8, accent: 0x22d3ee, trousers: 0x1f2937, shoes: 0xf97316, pack: 0xdc2626, capsule: 0x38d39f,
     unlock: { type: 'capsules', value: 400, label: '1,200 coins or 400 coins collected' }
   },
   {
-    id: 'storm-courier', name: 'Rumi — Gulberg Night',
-    blurb: 'Midnight indigo jacket with electric MM Alam cyan & amber piping.',
-    jacket: 0x1a2238, accent: 0x22d3ee, trousers: 0x111522, shoes: 0x22d3ee, pack: 0xf97316, capsule: 0x22d3ee,
-    unlock: { type: 'score', value: 12000, label: '1,800 coins or 12,000 score' }
+    id: 'basant-queen', name: 'Mehak — Basant Queen',
+    blurb: 'Basant festival icon in shimmering marigold-gold embroidered formal wear and festive jewelry.',
+    jacket: 0xf59e0b, accent: 0xec4899, trousers: 0x1e293b, shoes: 0xfbbf24, pack: 0xd97706, capsule: 0xfbbf24,
+    unlock: { type: 'distance', value: 1200, label: '1,800 coins or reach 1,200 m' }
   },
   {
-    id: 'terracotta', name: 'Zara — Royal Heritage',
-    blurb: 'Badshahi sandstone crimson tunic with royal gold embroidery.',
+    id: 'neon-amina', name: 'Areeba — Neon Skater',
+    blurb: 'Liberty Market freestyle skater in turquoise cropped hoodie, neon rose shorts, and high-top kicks.',
+    jacket: 0x7c3aed, accent: 0x22d3ee, trousers: 0x0f172a, shoes: 0x22d3ee, pack: 0xf43f5e, capsule: 0x22d3ee,
+    unlock: { type: 'score', value: 6500, label: '2,400 coins or 6,500 score' }
+  },
+  {
+    id: 'noor-mughal', name: 'Noor — Royal Heritage',
+    blurb: 'Shahi Fort trailblazer in emerald tunic, flowing capelet, and swift rooftop parkour boots.',
+    jacket: 0x9f1239, accent: 0xfacc15, trousers: 0x3b0764, shoes: 0xfde047, pack: 0xbe123c, capsule: 0xfde047,
+    unlock: { type: 'runs', value: 18, label: '3,000 coins or 18 runs' }
+  },
+  {
+    id: 'cyber-bot', name: 'Cyber-Bot X-7',
+    blurb: 'Articulated titanium android with glowing cyan optics and high-torque hydraulic sprint joints.',
+    jacket: 0x64748b, accent: 0x22d3ee, trousers: 0x1e293b, shoes: 0x38bdf8, pack: 0x0284c7, capsule: 0x22d3ee,
+    unlock: { type: 'score', value: 10000, label: '3,500 coins or 10,000 score' }
+  },
+  {
+    id: 'trex-mascot', name: 'Rex — Dino Mascot',
+    blurb: 'Full-sized prehistoric T-Rex bounding down Mall Road with thundering stride & sweeping tail.',
+    jacket: 0x16a34a, accent: 0xfacc15, trousers: 0x14532d, shoes: 0xf59e0b, pack: 0x15803d, capsule: 0xfacc15,
+    unlock: { type: 'runs', value: 30, label: '4,500 coins or 30 runs' }
+  },
+  {
+    id: 'cricket-star', name: 'Sherry — Cricket Star',
+    blurb: 'Qaddafi Stadium all-rounder in crisp athletic street tee, joggers, and fast sprint trainers.',
+    jacket: 0xf8fafc, accent: 0x15803d, trousers: 0xe2e8f0, shoes: 0x16a34a, pack: 0x15803d, capsule: 0x22c55e,
+    unlock: { type: 'capsules', value: 750, label: '5,000 coins or 750 coins collected' }
+  },
+  {
+    id: 'sufi-dervish', name: 'Sufi Dervish',
+    blurb: 'Mystic Androon traveler in deep sapphire and gold embroidered robes with peaked dervish hat.',
+    jacket: 0xfdfcf7, accent: 0x9f1239, trousers: 0x451a03, shoes: 0xfef08a, pack: 0x7f1d1d, capsule: 0xfde047,
+    unlock: { type: 'distance', value: 2200, label: '6,500 coins or reach 2,200 m' }
+  },
+  {
+    id: 'ustad-ji', name: 'Ustad Ji — Kite Master',
+    blurb: 'Veteran Basant tactician in classic brimmed fedora, burgundy waistcoat, overcoat, and silver beard.',
+    jacket: 0x92400e, accent: 0xfacc15, trousers: 0x292524, shoes: 0xfef08a, pack: 0x78350f, capsule: 0xfacc15,
+    unlock: { type: 'score', value: 18000, label: '8,000 coins or 18,000 score' }
+  },
+  {
+    id: 'inspector-chacha', name: 'Inspector Chacha',
+    blurb: 'Elite armored tactical trooper outfitted in dark combat vest, visor helmet, and sprint boots.',
+    jacket: 0x193760, accent: 0xfacc15, trousers: 0x0f172a, shoes: 0x111827, pack: 0x0f172a, capsule: 0xfacc15,
+    unlock: { type: 'runs', value: 60, label: '10,000 coins or 60 runs' }
+  },
+  {
+    id: 'storm-courier', name: 'Tariq — Cyber Night',
+    blurb: 'High-tech Gulberg night runner in matte obsidian alloy plating and electric silver joints.',
+    jacket: 0x1a2238, accent: 0x22d3ee, trousers: 0x111522, shoes: 0x22d3ee, pack: 0xf97316, capsule: 0x22d3ee,
+    unlock: { type: 'score', value: 5000, label: '4,000 coins or 5,000 score' }
+  },
+  {
+    id: 'terracotta', name: 'Hira — Street Punk',
+    blurb: 'Walled City hooded acrobat built for tight alley vaults, rooftop leaps, and razor-sharp lane cuts.',
     jacket: 0xb83b2e, accent: 0xffcf56, trousers: 0x42302a, shoes: 0xffcf56, pack: 0x7c2d12, capsule: 0xffcf56,
-    unlock: { type: 'runs', value: 25, label: '2,400 coins or 25 runs' }
+    unlock: { type: 'runs', value: 25, label: '5,500 coins or 25 runs' }
   }
 ];
 

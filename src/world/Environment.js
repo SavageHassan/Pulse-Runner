@@ -1,7 +1,7 @@
 import * as THREE from 'three';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from './Materials.js';
 import { KIT } from './WorldKit.js';
-import { getLahoreAssets } from './LahoreTextures.js';
 import { Rng } from '../core/Rng.js';
 import { log } from '../core/Log.js';
 
@@ -32,6 +32,7 @@ export class Environment {
     this._ground();
     this._landmarks();
     this.bands = [];
+    this._skyline();
     this.spray = null;
     this._envProbe();
   }
@@ -68,39 +69,116 @@ export class Environment {
   }
 
   _sky() {
-    const geo = new THREE.SphereGeometry(360, 24, 16);
+    const geo = new THREE.SphereGeometry(380, 32, 24);
     const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
       uniforms: {
-        top: { value: new THREE.Color(0x286da8) },
-        mid: { value: new THREE.Color(0xf0b27a) },
-        bot: { value: new THREE.Color(0xffe5b4) },
+        top: { value: new THREE.Color(0x1678d0) },
+        mid: { value: new THREE.Color(0x6ecbff) },
+        bot: { value: new THREE.Color(0xffeec2) },
+        fogCol: { value: new THREE.Color(0xcdebfb) },
+        sunDir: { value: new THREE.Vector3(-0.26, 0.36, 0.89).normalize() },
+        sunCol: { value: new THREE.Color(0xfff6cf) },
+        cloudCol: { value: new THREE.Color(0xffffff) },
+        uTime: { value: 0 },
         storm: { value: 0 }
       },
-      vertexShader: `varying float h; void main(){ vec4 w = modelMatrix * vec4(position,1.0); h = normalize(position).y; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      vertexShader: `
+        varying vec3 vDir;
+        void main() {
+          vDir = normalize(position);
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * viewMatrix * w;
+        }
+      `,
       fragmentShader: `
-        uniform vec3 top; uniform vec3 mid; uniform vec3 bot; uniform float storm; varying float h;
-        void main(){
-          float t = clamp(h*0.5+0.5, 0.0, 1.0);
-          vec3 c = mix(bot, mid, smoothstep(0.35, 0.56, t));
-          c = mix(c, top, smoothstep(0.56, 0.94, t));
-          c = mix(c, c * vec3(0.62,0.58,0.74), storm * 0.45);
-          gl_FragColor = vec4(c, 1.0);
-        }`
+        uniform vec3 top;
+        uniform vec3 mid;
+        uniform vec3 bot;
+        uniform vec3 fogCol;
+        uniform vec3 sunDir;
+        uniform vec3 sunCol;
+        uniform vec3 cloudCol;
+        uniform float uTime;
+        uniform float storm;
+        varying vec3 vDir;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(123.34, 456.21));
+          p += dot(p, p + 45.32);
+          return fract(p.x * p.y);
+        }
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 3; i++) {
+            v += a * noise2(p);
+            p = p * 2.03 + vec2(17.1, 31.7);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        void main() {
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y, -1.0, 1.0);
+          float up = max(h, 0.0);
+
+          // Rich cerulean-to-golden atmospheric gradient
+          vec3 sky = mix(bot, mid, smoothstep(0.0, 0.22, up));
+          sky = mix(sky, top, smoothstep(0.18, 0.78, up));
+
+          // Mie solar scattering & bright crisp sun disc
+          float sunDot = max(dot(d, normalize(sunDir)), 0.0);
+          float halo = pow(sunDot, 12.0) * 0.45 + pow(sunDot, 72.0) * 0.52;
+          float disc = smoothstep(0.9960, 0.9986, sunDot);
+          sky += sunCol * halo * (1.0 - storm * 0.65);
+          sky = mix(sky, vec3(1.0, 0.99, 0.94), disc * (1.0 - storm * 0.7));
+
+          // High-contrast sunlit cumulus cloud bands drifting lazily
+          if (h > 0.05) {
+            vec2 uv = d.xz / (d.y + 0.28);
+            uv = uv * 1.1 + vec2(uTime * 0.010, uTime * 0.004);
+            float n = fbm(uv);
+            float cMask = smoothstep(0.48, 0.68, n) * smoothstep(0.05, 0.20, h);
+            vec3 cLit = mix(cloudCol * 0.92, sunCol * 0.35 + cloudCol * 0.75, pow(sunDot, 3.0) * 0.65 + 0.35);
+            sky = mix(sky, cLit, cMask * 0.78);
+          }
+
+          sky = mix(sky, sky * vec3(0.65, 0.60, 0.78), storm * 0.40);
+
+          float horizonFade = 1.0 - smoothstep(-0.03, 0.12, h);
+          sky = mix(sky, fogCol, horizonFade);
+
+          gl_FragColor = vec4(sky, 1.0);
+        }
+      `
     });
     this.sky = new THREE.Mesh(geo, mat);
     this.sky.frustumCulled = false;
     this.group.add(this.sky);
 
-    this.scene.fog = new THREE.Fog(0xd9edf7, 165, 340);
+    this.scene.fog = new THREE.Fog(0xd4ecfc, 92, 205);
   }
 
   _lights() {
-    this.hemi = new THREE.HemisphereLight(0xe4f5ff, 0xb8a696, 1.65);
+    this.hemi = new THREE.HemisphereLight(0xe4f5ff, 0xa8b8a4, 1.32);
     this.scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight(0xfff8e8, 1.95);
-    this.sun.position.set(-16, 32, -8);
+    this.sun = new THREE.DirectionalLight(0xfff7e6, 1.75);
+    this.sun.position.set(-20, 34, -10);
     if (this.q.shadows) {
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(this.q.shadowMap, this.q.shadowMap);
@@ -127,64 +205,63 @@ export class Environment {
   }
 
   _ground() {
-    const geo = new THREE.PlaneGeometry(320, 460);
-    this.groundMat = this.M.sidewalk.clone();
-    this.groundMat.color.setHex(0x826b58);
+    const geo = new THREE.PlaneGeometry(2400, 2400);
+    this.groundMat = new THREE.MeshStandardMaterial({
+      color: 0x7da86b,
+      roughness: 0.94,
+      metalness: 0.0
+    });
     this.ground = new THREE.Mesh(geo, this.groundMat);
     this.ground.rotation.x = -Math.PI / 2;
-    this.ground.position.y = -1.2;
+    this.ground.position.y = -0.55;
     this.ground.receiveShadow = false;
     this.group.add(this.ground);
   }
 
   /** Iconic Lahore skyline landmarks + floating Basant kites. */
   _landmarks() {
-    const assets = getLahoreAssets();
-    if (assets.skylineArt) {
-      // Sweeping studio-painted Lahore skyline panorama (Badshahi Mosque, Minar-e-Pakistan, golden clouds & Basant kites!)
-      const panoGeo = new THREE.CylinderGeometry(240, 240, 145, 32, 1, true, Math.PI * 0.62, Math.PI * 0.76);
-      const pano = new THREE.Mesh(panoGeo, assets.skylineArt);
-      pano.position.set(0, 56, 0);
-      this.group.add(pano);
-    }
     this.badshahi = KIT.buildBadshahiMosque(this.M);
-    this.badshahi.visible = !assets.skylineArt;
-    this.badshahi.position.set(-85, -0.4, 210);
+    this.badshahi.visible = true;
+    this.badshahi.scale.setScalar(0.95);
+    this.badshahi.position.set(-72, -0.4, 185);
     this.badshahi.rotation.y = 0.25;
     this.group.add(this.badshahi);
 
     this.minar = KIT.buildMinarEPakistan(this.M);
-    this.minar.position.set(82, -0.4, 235);
-    this.minar.visible = !assets.skylineArt;
+    this.minar.scale.setScalar(1.05);
+    this.minar.position.set(68, -0.4, 200);
+    this.minar.visible = true;
     this.group.add(this.minar);
 
     // Floating colourful Basant Kites (Patang) bobbing in the Lahore sky
     const kiteColors = [0xff4d6d, 0xffc83d, 0x22d3ee, 0xa855f7, 0x22c55e, 0xf97316];
-    // Glowing golden sun disc high in the Lahore sky
-    const sunDisc = new THREE.Mesh(
-      new THREE.SphereGeometry(14, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xfff4c2 })
-    );
-    sunDisc.position.set(-55, 88, 250);
-    this.group.add(sunDisc);
 
-    // Stylized fluffy 3D Subway Surfers-style cartoon clouds drifting overhead
+    // Multi-puff stylized 3D clouds merged into 1 shared BufferGeometry (12 meshes instead of 48)
     const cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff, emissive: 0xfff5e0, emissiveIntensity: 0.32, roughness: 0.9
+      color: 0xffffff, emissive: 0xfff8ec, emissiveIntensity: 0.42, roughness: 0.85
     });
+    const puffAt = (r, x, y, z) => {
+      const g = new THREE.SphereGeometry(r, 10, 8);
+      const ng = g.index ? g.toNonIndexed() : g;
+      for (const a of Object.keys(ng.attributes)) if (a !== 'position' && a !== 'normal') ng.deleteAttribute(a);
+      if (x || y || z) ng.translate(x, y, z);
+      return ng;
+    };
+    const cloudGeo = BufferGeometryUtils.mergeGeometries([
+      puffAt(5.6, 0, 0, 0),
+      puffAt(4.4, 4.4, -0.7, 0.5),
+      puffAt(4.0, -4.3, -0.9, -0.4),
+      puffAt(3.2, 1.2, 1.8, -0.6)
+    ], false);
     this.clouds = [];
-    for (let i = 0; i < 7; i++) {
-      const c = new THREE.Group();
-      const s1 = new THREE.Mesh(new THREE.SphereGeometry(5.5, 10, 8), cloudMat);
-      const s2 = new THREE.Mesh(new THREE.SphereGeometry(4.2, 10, 8), cloudMat);
-      s2.position.set(4.5, -0.8, 0.5);
-      const s3 = new THREE.Mesh(new THREE.SphereGeometry(3.8, 10, 8), cloudMat);
-      s3.position.set(-4.3, -1.0, -0.4);
-      c.add(s1, s2, s3);
-      c.scale.set(1.3, 0.72, 0.85);
-      const cx = -95 + i * 32;
-      const cy = 44 + (i % 3) * 11;
-      const cz = 115 + (i % 4) * 34;
+    for (let i = 0; i < 12; i++) {
+      const c = new THREE.Mesh(cloudGeo, cloudMat);
+      c.castShadow = false;
+      c.receiveShadow = false;
+      c.scale.set(1.4, 0.72, 0.9);
+      const cx = -125 + i * 24;
+      const cy = 36 + (i % 4) * 10;
+      const cz = 100 + (i % 4) * 32;
       c.position.set(cx, cy, cz);
       this.group.add(c);
       this.clouds.push({ obj: c, baseX: cx, phase: i * 1.1 });
@@ -207,18 +284,49 @@ export class Environment {
   _skyline() {
     this.bands = [];
     const rng = this.rng;
+    const span = 300;
+    const items = [];
+    const row = new THREE.Group();
+
+    const addItem = (obj, x, y, z, ry) => {
+      obj.position.set(x, y, z);
+      obj.rotation.y = ry;
+      row.add(obj);
+      items.push({ obj, baseZ: z + 80 });
+    };
+
     for (const side of [-1, 1]) {
-      const row = new THREE.Group();
-      const span = 260;
-      for (let z = -60; z < span; z += 14 + rng.next() * 7) {
-        const b = KIT.buildMidBuilding(this.M, rng);
-        b.position.set(side * (22 + rng.next() * 24), -0.4, z);
-        b.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-        row.add(b);
+      const faceYaw = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+      // Layer 1: Inner Proto-Series apartment blocks & stylized park trees behind the main avenue
+      for (let z = -80; z < span - 80; z += 15 + rng.next() * 5) {
+        const block = KIT.buildCartoonTownBlock(this.M, rng, rng.chance(0.45) ? 1 : 0);
+        addItem(block, side * (25.5 + rng.next() * 7.5), -0.35, z, faceYaw + (rng.next() - 0.5) * 0.06);
+        if (rng.chance(0.75)) {
+          const tree = rng.chance(0.6) ? KIT.buildPalmTree(this.M, rng) : KIT.buildCanalTree(this.M, rng);
+          tree.scale.setScalar(1.0 + rng.next() * 0.35);
+          addItem(tree, side * (20.5 + rng.next() * 4.0), -0.35, z + 7.2, rng.next() * Math.PI * 2);
+        }
       }
-      this.group.add(row);
-      this.bands.push({ row, span });
+      // Layer 2: Taller Proto-Series stepped towers forming deep city blocks
+      for (let z = -80; z < span - 80; z += 16 + rng.next() * 6) {
+        const block = KIT.buildCartoonTownBlock(this.M, rng, 1);
+        addItem(block, side * (42 + rng.next() * 14), -0.35, z, faceYaw + (rng.next() - 0.5) * 0.10);
+        if (rng.chance(0.5)) {
+          const tree = KIT.buildPalmTree(this.M, rng);
+          tree.scale.setScalar(1.2 + rng.next() * 0.35);
+          addItem(tree, side * (36 + rng.next() * 5), -0.35, z + 8.0, rng.next() * Math.PI * 2);
+        }
+      }
+      // Layer 3: Outer stylized high-rise skyline silhouettes
+      for (let z = -80; z < span - 80; z += 18 + rng.next() * 7) {
+        const sil = KIT.buildCartoonTownBlock(this.M, rng, 1);
+        sil.scale.set(1.4, 1.65, 1.4);
+        addItem(sil, side * (66 + rng.next() * 24), -0.5, z, faceYaw + (rng.next() - 0.5) * 0.14);
+      }
     }
+
+    this.group.add(row);
+    this.bands.push({ row, span, rate: 0.65, items });
   }
 
   _weather() {
@@ -245,25 +353,36 @@ export class Environment {
   setBeat(beatId) {
     this.beat = beatId;
     const moods = {
-      // Androon Food Street: crisp bright Subway Surfers turquoise-to-gold sunlit Lahore sky!
-      market:  { top: 0x2ca2e8, mid: 0x89d9fb, bot: 0xfff0c8, sun: 1.95, hemi: 1.60, fog: 0xd6eefc, storm: 0.0,  ground: 0x6a6760 },
+      // City Set - Proto Series clean sunlit sky & green parkland floor
+      market:  { top: 0x1680d8, mid: 0x6ecbff, bot: 0xeaf6ff, fog: 0xd4ecfc, sunCol: 0xfff6dc, cloudCol: 0xffffff, sun: 1.75, hemi: 1.32, storm: 0.0,  ground: 0x7da86b },
       // Anarkali Bazaar: warm vivid golden-hour coral & turquoise sky
-      flooded: { top: 0x3b69c4, mid: 0xf4976c, bot: 0xffe094, sun: 2.15, hemi: 1.05, fog: 0xf5cfa8, storm: 0.02, ground: 0x58524c },
+      flooded: { top: 0x3b69c4, mid: 0xf4976c, bot: 0xffe094, fog: 0xf5cfa8, sunCol: 0xffd28a, cloudCol: 0xfff0df, sun: 1.85, hemi: 1.05, storm: 0.02, ground: 0x8ea378 },
       // Canal Road: lush twilight emerald & warm horizon
-      viaduct: { top: 0x1e5c70, mid: 0x5fa89b, bot: 0xf4d299, sun: 1.75, hemi: 0.9,  fog: 0xb7d4c8, storm: 0.08, ground: 0x3b6944 },
+      viaduct: { top: 0x1e5c70, mid: 0x5fa89b, bot: 0xf4d299, fog: 0xb7d4c8, sunCol: 0xffe0a8, cloudCol: 0xe6f6ef, sun: 1.65, hemi: 0.95, storm: 0.08, ground: 0x5b7a5e },
       // Liberty & Mall Road: royal Lahore dusk indigo
-      seawall: { top: 0x1a2654, mid: 0x5c4278, bot: 0xd9896c, sun: 1.45, hemi: 0.82, fog: 0x8e6f8c, storm: 0.22, ground: 0x58515c },
+      seawall: { top: 0x1a2654, mid: 0x5c4278, bot: 0xd9896c, fog: 0x8e6f8c, sunCol: 0xffb38a, cloudCol: 0xd8c8de, sun: 1.40, hemi: 0.85, storm: 0.22, ground: 0x625a66 },
       // Gulberg Night Strip: electric night with neon rim glow
-      surge:   { top: 0x0b1126, mid: 0x1e2547, bot: 0x522959, sun: 1.25, hemi: 0.78, fog: 0x2b2447, storm: 0.35, ground: 0x2a2b38 }
+      surge:   { top: 0x0b1126, mid: 0x1e2547, bot: 0x522959, fog: 0x2b2447, sunCol: 0x88b4ff, cloudCol: 0x4b587c, sun: 1.25, hemi: 0.80, storm: 0.35, ground: 0x262638 }
     };
-    this.target = moods[beatId] || moods.market;
-    this.targetRim = {
+    const m = moods[beatId] || moods.market;
+    this.target = {
+      ...m,
+      topC: new THREE.Color(m.top),
+      midC: new THREE.Color(m.mid),
+      botC: new THREE.Color(m.bot),
+      sunColC: new THREE.Color(m.sunCol),
+      cloudColC: new THREE.Color(m.cloudCol),
+      fogC: new THREE.Color(m.fog),
+      groundC: new THREE.Color(m.ground)
+    };
+    const rim = {
       market:  { c: 0xffe2ad, i: 0.65 },
       flooded: { c: 0xffb38a, i: 0.75 },
       viaduct: { c: 0xaef0d8, i: 0.72 },
       seawall: { c: 0xd9b3ff, i: 0.88 },
       surge:   { c: 0x22d3ee, i: 1.15 }
     }[beatId] || { c: 0xffe2ad, i: 0.65 };
+    this.targetRim = { ...rim, col: new THREE.Color(rim.c) };
   }
 
   triggerSurge(seconds = 2.6) {
@@ -271,19 +390,24 @@ export class Environment {
     this.surgeTotal = seconds;
   }
 
-  update(dt, { playerZ = 0, speed = 0, reducedEffects = false } = {}) {
+  update(dt, { worldX = 0, worldZ = null, distanceZ = null, playerZ = 0, speed = 0, reducedEffects = false } = {}) {
     this.time += dt;
+    this.sky.material.uniforms.uTime.value = this.time;
     const t = this.target;
     if (t) {
       const k = Math.min(1, dt * 1.2);
-      this.sky.material.uniforms.top.value.lerp(new THREE.Color(t.top), k);
-      this.sky.material.uniforms.mid.value.lerp(new THREE.Color(t.mid), k);
-      this.sky.material.uniforms.bot.value.lerp(new THREE.Color(t.bot), k);
-      this.sky.material.uniforms.storm.value += (t.storm - this.sky.material.uniforms.storm.value) * k;
+      const u = this.sky.material.uniforms;
+      u.top.value.lerp(t.topC, k);
+      u.mid.value.lerp(t.midC, k);
+      u.bot.value.lerp(t.botC, k);
+      u.sunCol.value.lerp(t.sunColC, k);
+      u.cloudCol.value.lerp(t.cloudColC, k);
+      u.storm.value += (t.storm - u.storm.value) * k;
       this.sun.intensity += (t.sun - this.sun.intensity) * k;
       this.hemi.intensity += (t.hemi - this.hemi.intensity) * k;
-      this.scene.fog.color.lerp(new THREE.Color(t.fog), k);
-      this.groundMat.color.lerp(new THREE.Color(t.ground), k);
+      this.scene.fog.color.lerp(t.fogC, k);
+      u.fogCol.value.copy(this.scene.fog.color);
+      this.groundMat.color.lerp(t.groundC, k);
     }
 
     if (this.surgeTimer > 0) {
@@ -292,14 +416,18 @@ export class Environment {
       if (this.surgeTimer <= 0) this.surge = 0;
     }
 
-    this.group.position.z = playerZ;
-    this.sunTarget.position.set(0, 0, playerZ + 10);
-    this.sun.position.set(-16, 32, playerZ - 8);
-    this.fill.position.set(14, 9, playerZ + 14);
-    this.rim.position.set(7, 4.5, playerZ + 26);
-    this.rimTarget.position.set(0, 1.2, playerZ);
+    const wx = worldX;
+    const wz = worldZ ?? playerZ;
+    const dist = distanceZ ?? playerZ;
+
+    this.group.position.set(wx, 0, wz);
+    this.sunTarget.position.set(wx, 0, wz + 10);
+    this.sun.position.set(wx - 16, 32, wz - 8);
+    this.fill.position.set(wx + 14, 9, wz + 14);
+    this.rim.position.set(wx + 7, 4.5, wz + 26);
+    this.rimTarget.position.set(wx, 1.2, wz);
     if (this.targetRim) {
-      this.rim.color.lerp(new THREE.Color(this.targetRim.c), Math.min(1, dt * 1.2));
+      this.rim.color.lerp(this.targetRim.col, Math.min(1, dt * 1.2));
       this.rim.intensity += (this.targetRim.i - this.rim.intensity) * Math.min(1, dt * 1.2);
     }
 
@@ -321,8 +449,15 @@ export class Environment {
       k.obj.rotation.y = Math.cos(a * 0.6) * 0.35;
     }
 
+    // Seamlessly wrap flanking Cartoon Town neighborhoods & city silhouettes forever around camera
     for (const b of this.bands) {
-      b.row.position.z = playerZ - ((playerZ * 0.55) % b.span) - b.span * 0.3;
+      if (!b.items) continue;
+      const offset = dist * b.rate;
+      for (const item of b.items) {
+        const z = ((((item.baseZ - offset) % b.span) + b.span) % b.span) - 80;
+        item.obj.position.z = z;
+        item.obj.visible = z > -55 && z < 175;
+      }
     }
 
     // Floating warm golden dust / city sparkles
@@ -338,7 +473,7 @@ export class Environment {
         }
       }
       this.spray.geometry.attributes.position.needsUpdate = true;
-      this.spray.position.z = playerZ;
+      this.spray.position.set(wx, 0, wz);
     }
   }
 
@@ -353,6 +488,7 @@ export class Environment {
       this.pmrem = null;
       log.info('environment probe released on quality downgrade');
     }
+    this.scene.fog.near = Math.round(q.fogFar * 0.44);
     this.scene.fog.far = q.fogFar;
     this.sun.castShadow = !!q.shadows;
     if (q.shadows) this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);

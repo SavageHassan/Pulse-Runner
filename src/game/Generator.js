@@ -60,27 +60,25 @@ export class Generator {
     let chosen = null;
     let reason = null;
 
-    if (isFork) {
-      // Fork segments are intentionally readable: a calm authored template so
-      // the signposts and the choice are never competing with a hazard.
-      chosen = FALLBACK_TEMPLATE;
-      this.stats.forks++;
-    } else {
-      const pool = this.candidates(beat, band, risk);
-      // Try up to 6 weighted draws, validating each; fall through to fallback.
-      for (let attempt = 0; attempt < 6 && !chosen; attempt++) {
-        if (pool.length === 0) break;
-        const pick = this.rng.weighted(pool);
-        const vt = validateTemplate(pick, [speed, Math.min(CONFIG.run.maxSpeed, speed + 3)]);
-        if (!vt.ok) { this.stats.rejectedTemplate++; reason = vt.reason; remove(pool, pick); continue; }
-        if (this.prevRows) {
-          const vs = validateSeam(this.prevRows, pick.rows, speed);
-          if (!vs.ok) { this.stats.rejectedSeam++; reason = vs.reason; remove(pool, pick); continue; }
-        }
-        chosen = pick;
+    if (isFork) this.stats.forks++;
+    const pool = this.candidates(beat, band, risk);
+    // Try up to 8 weighted draws with seeded horizontal lane mirroring for high variety.
+    for (let attempt = 0; attempt < 8 && !chosen; attempt++) {
+      if (pool.length === 0) break;
+      const pick = this.rng.weighted(pool);
+      const mirror = this.rng.chance(0.5);
+      const cand = mirror
+        ? { ...pick, rows: pick.rows.map((row) => row[2] + row[1] + row[0]) }
+        : pick;
+      const vt = validateTemplate(cand, [speed, Math.min(CONFIG.run.maxSpeed, speed + 3)]);
+      if (!vt.ok) { this.stats.rejectedTemplate++; reason = vt.reason; remove(pool, pick); continue; }
+      if (this.prevRows) {
+        const vs = validateSeam(this.prevRows, cand.rows, speed);
+        if (!vs.ok) { this.stats.rejectedSeam++; reason = vs.reason; remove(pool, pick); continue; }
       }
-      if (!chosen) { chosen = FALLBACK_TEMPLATE; this.stats.fallbacks++; }
+      chosen = cand;
     }
+    if (!chosen) { chosen = FALLBACK_TEMPLATE; this.stats.fallbacks++; }
 
     // A teaching template is only "spent" once; afterwards its ideas may recur
     // in combination templates.

@@ -203,3 +203,24 @@ test('a fired Dash emits an event the game can hang feedback on', () => {
   p.fireDash();
   assert.equal(fired, 1);
 });
+
+test('Auto-Rickshaw and Lahore Cycle act as Hoverboard crash-savers', () => {
+  const events = [];
+  const p = new PowerupState({ emit: (e, d) => events.push([e, d]) });
+  assert.ok(POWERUP_IDS.includes('cycle'), 'cycle must be registered in POWERUP_IDS');
+
+  p.grant('rickshaw');
+  assert.equal(p.rickshaw, true);
+  assert.equal(p.crashSaveVehicle(), 'rickshaw', 'rickshaw saves once on impact');
+  assert.equal(p.rickshaw, false, 'rickshaw shatters after saving');
+  assert.equal(p.crashSaveVehicle(), null, 'second hit is not saved without another vehicle');
+
+  p.grant('cycle');
+  assert.equal(p.cycle, true);
+  assert.equal(p.crashSaveVehicle(), 'cycle', 'cycle saves once on impact');
+  assert.equal(p.cycle, false, 'cycle bails out after saving');
+
+  const saves = events.filter(([e]) => e === 'vehicleCrashSave');
+  assert.equal(saves.length, 2);
+});
+
