@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
-import { addOutline } from './Outline.js';
 import { cosmeticById, characterMeta } from '../game/Cosmetics.js';
 import { getLahoreAssets } from './LahoreTextures.js';
 import {
@@ -113,7 +112,6 @@ export class Character3D {
     if (ghost) this._makeGhost();
     // The ghost stays un-outlined: an ink edge would give it a hard silhouette
     // and it must never read as solid.
-    else addOutline(this.root, { ratio: 0.03 });
   }
 
   _materials(c) {
@@ -1201,7 +1199,7 @@ export class Character3D {
     }
     if (this.shahiKite) {
       const preGrab = mode === 'opening' && s.openingBeat === 'steal' && !s.kiteGrabbed;
-      const showBackKite = mode === 'opening' || !this.modelStyle || this.modelStyle === 'rumi' || this.modelStyle === 'mehak' || this.modelStyle === 'ustad';
+      const showBackKite = mode === 'opening';
       this.shahiKite.visible = !preGrab && showBackKite;
       if (this.shahiKite.visible) {
         if (mode === 'opening' && s.openingBeat !== 'steal') {

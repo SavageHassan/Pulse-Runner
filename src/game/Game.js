@@ -180,10 +180,21 @@ export class Game {
         const vis = this.warden.root.visible;
         this.scene.remove(this.warden.root);
         this.warden.dispose?.();
-        this.warden = new CharacterRig(wGltf, { warden: true, cosmeticId: 'storm-courier' });
+        this.warden = new CharacterRig(wGltf, { warden: true, cosmeticId: 'inspector-chacha' });
         this.warden.root.position.copy(pos);
         this.warden.root.visible = vis;
         this.scene.add(this.warden.root);
+      }
+      if (wGltf && this.flankOfficer) {
+        const fPos = this.flankOfficer.root.position.clone();
+        const fVis = this.flankOfficer.root.visible;
+        this.scene.remove(this.flankOfficer.root);
+        this.flankOfficer.dispose?.();
+        this.flankOfficer = new CharacterRig(wGltf, { warden: true, cosmeticId: 'inspector-chacha' });
+        this.flankOfficer.root.position.copy(fPos);
+        this.flankOfficer.root.visible = fVis;
+        this.flankOfficer.root.scale.setScalar(0.95);
+        this.scene.add(this.flankOfficer.root);
       }
       this.track?.refreshDropInVehicles?.();
     });
@@ -235,18 +246,26 @@ export class Game {
       this.courier = swap(this.courier, heroGltf, {});
       this.ghostCourier = swap(this.ghostCourier, baseGltf, { ghost: true });
       this.ghostCourier.root.visible = false;
-      if (this.warden && !this.warden.isRig) {
+      const wGltfEarly = getDropInGltf('warden');
+      if (wGltfEarly && this.warden && (!this.warden.isRig || !this.warden.modelUrl?.includes('chacha_soldier'))) {
         const wPos = this.warden.root.position.clone();
         const wVis = this.warden.root.visible;
-        this.warden = swap(this.warden, baseGltf, { warden: true });
+        this.scene.remove(this.warden.root);
+        this.warden.dispose?.();
+        this.warden = new CharacterRig(wGltfEarly, { warden: true, cosmeticId: 'inspector-chacha' });
         this.warden.root.position.copy(wPos);
         this.warden.root.visible = wVis;
-        this.warden.root.scale.setScalar(1);
         this.warden.setState(this.state === STATE.RUN ? 'run' : 'idle');
+        this.scene.add(this.warden.root);
       }
 
       this.usingRigs = true;
       this.courier.setState(this.state === STATE.RUN ? 'run' : 'pose');
+      const latestId = this.profile.cosmetics.selected;
+      const latestUrl = characterMeta(latestId)?.modelUrl || './models/characters/player.glb';
+      if (latestId && this.courier.modelUrl !== latestUrl) {
+        this._equipCourierCosmetic(latestId);
+      }
 
       // Compile the skinned-mesh shaders now, not on the first frame they are
       // visible. The soak caught a 1.77 s hitch that lands exactly when the

@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { getLahoreAssets } from './LahoreTextures.js';
+import { upgradeCharacterMaterials } from './CharacterRealism.js';
 import { BAKED_PLAYER_GLB_B64 } from './BakedPlayerGlb.js';
 import { BAKED_WOMAN_GLB_B64 } from './BakedCrowdGlb.js';
 
@@ -54,27 +56,73 @@ export function onCrowdModelsReady(cb) {
   _readyCbs.push(cb);
 }
 
+function loadCrowdUrl(loader, url) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), 10000);
+    try {
+      loader.load(url, (g) => { clearTimeout(timer); resolve(g); }, undefined, () => { clearTimeout(timer); resolve(null); });
+    } catch { clearTimeout(timer); resolve(null); }
+  });
+}
+
 export function preloadCrowdModels() {
   if (_crowdAssets) return Promise.resolve(_crowdAssets);
   if (_crowdPromise) return _crowdPromise;
   if (typeof atob !== 'function') return Promise.resolve(null);
   const loader = new GLTFLoader();
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('./draco/');
+  loader.setDRACOLoader(draco);
   _crowdPromise = Promise.all([
-    parseGlbB64(loader, BAKED_PLAYER_GLB_B64),
-    parseGlbB64(loader, BAKED_WOMAN_GLB_B64)
-  ]).then(([playerGltf, womanGltf]) => {
-    const anims = playerGltf.animations || [];
-    const pick = (rx) => anims.find((c) => rx.test(c.name)) || null;
-    const walk = pick(/walk/i);
-    const idle = pick(/idle_neutral/i) || pick(/idle$/i) || pick(/idle/i);
-    const wave = pick(/wave/i) || pick(/interact/i) || idle;
-    normalizeRigTemplate(playerGltf.scene, idle, 1.64);
-    normalizeRigTemplate(womanGltf.scene, idle, 1.60);
-    _crowdAssets = {
-      playerScene: playerGltf.scene,
-      womanScene: womanGltf.scene,
-      clips: { walk, idle, wave }
-    };
+    loadCrowdUrl(loader, './models/characters/sherry_hero.glb'),
+    loadCrowdUrl(loader, './models/characters/bilal_hoodie.glb'),
+    loadCrowdUrl(loader, './models/characters/ustad_rpm.glb'),
+    loadCrowdUrl(loader, './models/characters/zara_rpm.glb'),
+    loadCrowdUrl(loader, './models/anims/rpm_m_idle.glb'),
+    loadCrowdUrl(loader, './models/anims/rpm_m_run.glb'),
+    loadCrowdUrl(loader, './models/anims/rpm_m_pose.glb'),
+    loadCrowdUrl(loader, './models/anims/rpm_f_idle.glb'),
+    loadCrowdUrl(loader, './models/anims/rpm_f_run.glb'),
+    loadCrowdUrl(loader, './models/anims/rpm_f_pose.glb')
+  ]).then(async ([sherryG, bilalG, ustadG, zaraG, mIdleG, mRunG, mPoseG, fIdleG, fRunG, fPoseG]) => {
+    if (sherryG?.scene && zaraG?.scene && mIdleG?.animations?.[0] && fIdleG?.animations?.[0]) {
+      const mIdle = mIdleG.animations[0];
+      const mWalk = mRunG?.animations?.[0] || mIdle;
+      const mWave = mPoseG?.animations?.[0] || mIdle;
+      const fIdle = fIdleG.animations[0];
+      const fWalk = fRunG?.animations?.[0] || fIdle;
+      const fWave = fPoseG?.animations?.[0] || fIdle;
+      normalizeRigTemplate(sherryG.scene, mIdle, 1.66);
+      if (bilalG?.scene) normalizeRigTemplate(bilalG.scene, mIdle, 1.66);
+      if (ustadG?.scene) normalizeRigTemplate(ustadG.scene, mIdle, 1.68);
+      normalizeRigTemplate(zaraG.scene, fIdle, 1.60);
+      _crowdAssets = {
+        isRpm: true,
+        maleScenes: [sherryG.scene, bilalG?.scene || sherryG.scene],
+        elderScene: ustadG?.scene || sherryG.scene,
+        womanScene: zaraG.scene,
+        clipsM: { walk: mWalk, idle: mIdle, wave: mWave },
+        clipsF: { walk: fWalk, idle: fIdle, wave: fWave }
+      };
+    } else {
+      const [playerGltf, womanGltf] = await Promise.all([
+        parseGlbB64(loader, BAKED_PLAYER_GLB_B64),
+        parseGlbB64(loader, BAKED_WOMAN_GLB_B64)
+      ]);
+      const anims = playerGltf.animations || [];
+      const pick = (rx) => anims.find((c) => rx.test(c.name)) || null;
+      const walk = pick(/walk/i);
+      const idle = pick(/idle_neutral/i) || pick(/idle$/i) || pick(/idle/i);
+      const wave = pick(/wave/i) || pick(/interact/i) || idle;
+      normalizeRigTemplate(playerGltf.scene, idle, 1.64);
+      normalizeRigTemplate(womanGltf.scene, idle, 1.60);
+      _crowdAssets = {
+        isRpm: false,
+        playerScene: playerGltf.scene,
+        womanScene: womanGltf.scene,
+        clips: { walk, idle, wave }
+      };
+    }
     while (_readyCbs.length) {
       try { _readyCbs.shift()(_crowdAssets); } catch { /* ignore listener errors */ }
     }
@@ -350,8 +398,16 @@ const NPC_STYLES = {
 
 function _buildRiggedCrowdNPC(role, st) {
   const g = new THREE.Group();
-  const baseScene = st.female ? _crowdAssets.womanScene : _crowdAssets.playerScene;
+  let baseScene;
+  if (_crowdAssets.isRpm) {
+    if (st.female) baseScene = _crowdAssets.womanScene;
+    else if (st.beard) baseScene = _crowdAssets.elderScene;
+    else baseScene = _crowdAssets.maleScenes[(role.charCodeAt(role.length - 1) || 0) % _crowdAssets.maleScenes.length];
+  } else {
+    baseScene = st.female ? _crowdAssets.womanScene : _crowdAssets.playerScene;
+  }
   const model = skeletonClone(baseScene);
+  if (_crowdAssets.isRpm) upgradeCharacterMaterials(model, {});
   const { clothBumpTex, ajrakTex } = getLahoreAssets().charDetail || {};
 
   // Cache recolored materials globally per role across all NPC instances
@@ -363,9 +419,18 @@ function _buildRiggedCrowdNPC(role, st) {
     const isLegs = /legs/i.test(node.name);
     const isFeet = /feet/i.test(node.name);
     const handle = (m) => {
-      const cacheKey = `${m.name || m.uuid}_${isHead}_${isLegs}_${isFeet}`;
+      const cacheKey = `${baseScene.uuid}_${m.name || m.uuid}_${isHead}_${isLegs}_${isFeet}`;
       if (roleMats.has(cacheKey)) return roleMats.get(cacheKey);
       const c = m.clone();
+      if (_crowdAssets.isRpm) {
+        const mn = (m.name || '').toLowerCase();
+        if (mn.includes('outfit_top') && st.kurta) c.color.lerp(new THREE.Color(st.kurta), 0.55);
+        else if (mn.includes('outfit_bottom') && st.shalwar) c.color.lerp(new THREE.Color(st.shalwar), 0.55);
+        else if (mn.includes('skin') && st.skin) c.color.lerp(new THREE.Color(st.skin), 0.30);
+        else if (mn.includes('hair') && st.hair) c.color.lerp(new THREE.Color(st.hair), 0.45);
+        roleMats.set(cacheKey, c);
+        return c;
+      }
       c.roughness = 0.68;
       c.metalness = 0.04;
       if (st.female) {
@@ -399,7 +464,7 @@ function _buildRiggedCrowdNPC(role, st) {
   });
 
   const tmpScale = new THREE.Vector3();
-  if (headBone) {
+  if (headBone && !_crowdAssets.isRpm) {
     headBone.getWorldScale(tmpScale);
     const invH = 1 / Math.max(0.0005, tmpScale.x);
     const hg = new THREE.Group();
@@ -423,7 +488,7 @@ function _buildRiggedCrowdNPC(role, st) {
     }
     headBone.add(hg);
   }
-  if (chestBone && (st.dupatta || st.scarf)) {
+  if (chestBone && !_crowdAssets.isRpm && (st.dupatta || st.scarf)) {
     chestBone.getWorldScale(tmpScale);
     const invC = 1 / Math.max(0.0005, tmpScale.x);
     const cg = new THREE.Group();
@@ -459,19 +524,22 @@ function _buildRiggedCrowdNPC(role, st) {
 
   const mixer = new THREE.AnimationMixer(model);
   const actions = {};
-  if (_crowdAssets.clips.walk) {
-    actions.walk = mixer.clipAction(_crowdAssets.clips.walk);
+  const clipSet = _crowdAssets.isRpm
+    ? (st.female ? _crowdAssets.clipsF : _crowdAssets.clipsM)
+    : _crowdAssets.clips;
+  if (clipSet.walk) {
+    actions.walk = mixer.clipAction(clipSet.walk);
     actions.walk.setLoop(THREE.LoopRepeat, Infinity);
-    actions.walk.timeScale = 0.95;
+    actions.walk.timeScale = _crowdAssets.isRpm ? 0.58 : 0.95;
     actions.walk.play();
-    actions.walk.time = Math.random() * _crowdAssets.clips.walk.duration;
+    actions.walk.time = Math.random() * clipSet.walk.duration;
   }
-  if (_crowdAssets.clips.wave) {
-    actions.wave = mixer.clipAction(_crowdAssets.clips.wave);
+  if (clipSet.wave) {
+    actions.wave = mixer.clipAction(clipSet.wave);
     actions.wave.setLoop(THREE.LoopRepeat, Infinity);
   }
-  if (_crowdAssets.clips.idle) {
-    actions.idle = mixer.clipAction(_crowdAssets.clips.idle);
+  if (clipSet.idle) {
+    actions.idle = mixer.clipAction(clipSet.idle);
   }
   mixer.update(0.01);
 

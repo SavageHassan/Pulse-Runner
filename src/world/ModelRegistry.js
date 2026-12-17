@@ -4,7 +4,7 @@ import { BAKED_GLBS } from './BakedGlbs.js';
 import { log } from '../core/Log.js';
 
 const SLOTS = {
-  warden:         { url: './models/characters/warden.glb',      baked: null,                      targetHeight: 1.75 },
+  warden:         { url: './models/characters/chacha_soldier.glb', baked: null,                   targetHeight: 1.78 },
   rickshaw:       { url: './models/props/rickshaw.glb',         baked: null,                      targetHeight: 2.05 },
   thela:          { url: './models/props/thela.glb',            baked: null,                      targetHeight: 2.35 },
   train:          { url: './models/props/train.glb',            baked: null,                      targetHeight: 2.95 },

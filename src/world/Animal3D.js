@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
-import { addOutline } from './Outline.js';
+import { getRealismMaps } from './CharacterRealism.js';
 
 /**
  * Sheru — Lahore Police K-9 German Shepherd Guard Dog.
@@ -64,15 +64,16 @@ export class Animal3D {
     this.stateT = 0;
     this.lean = 0;
 
+    const furBump = getRealismMaps().furBump;
     // Rich German Shepherd bi-color / saddle coat + K-9 tactical gear materials
     this.mats = {
-      tan: new THREE.MeshStandardMaterial({ color: 0xc9823d, roughness: 0.76 }),
-      saddle: new THREE.MeshStandardMaterial({ color: 0x181513, roughness: 0.80 }),
-      cream: new THREE.MeshStandardMaterial({ color: 0xe7c796, roughness: 0.75 }),
-      earInner: new THREE.MeshStandardMaterial({ color: 0xc47e78, roughness: 0.72 }),
-      nose: new THREE.MeshStandardMaterial({ color: 0x100f0f, roughness: 0.22, metalness: 0.10 }),
-      eyeIris: new THREE.MeshStandardMaterial({ color: 0x5c310e, roughness: 0.18, metalness: 0.08 }),
-      pupil: new THREE.MeshStandardMaterial({ color: 0x090807, roughness: 0.14 }),
+      tan: new THREE.MeshPhysicalMaterial({ color: 0xc9823d, roughness: 0.78, sheen: 0.55, sheenRoughness: 0.75, sheenColor: new THREE.Color(0xe6aa68), bumpMap: furBump, bumpScale: 0.014 }),
+      saddle: new THREE.MeshPhysicalMaterial({ color: 0x1c1816, roughness: 0.80, sheen: 0.45, sheenRoughness: 0.72, sheenColor: new THREE.Color(0x4a3b32), bumpMap: furBump, bumpScale: 0.014 }),
+      cream: new THREE.MeshPhysicalMaterial({ color: 0xe7c796, roughness: 0.76, sheen: 0.55, sheenRoughness: 0.75, bumpMap: furBump, bumpScale: 0.012 }),
+      earInner: new THREE.MeshPhysicalMaterial({ color: 0xc47e78, roughness: 0.68, sheen: 0.35 }),
+      nose: new THREE.MeshPhysicalMaterial({ color: 0x100f0f, roughness: 0.14, metalness: 0.05, clearcoat: 0.9, clearcoatRoughness: 0.08 }),
+      eyeIris: new THREE.MeshPhysicalMaterial({ color: 0x5c310e, roughness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.03 }),
+      pupil: new THREE.MeshPhysicalMaterial({ color: 0x090807, roughness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.02 }),
       catchlight: new THREE.MeshBasicMaterial({ color: 0xf8fafc }),
       maw: new THREE.MeshStandardMaterial({ color: 0x7f1d28, roughness: 0.56 }),
       tongue: new THREE.MeshStandardMaterial({ color: 0xe16b7a, roughness: 0.50 }),
@@ -84,7 +85,6 @@ export class Animal3D {
     };
 
     this._build();
-    addOutline(this.root, { ratio: 0.021 });
   }
 
   _build() {

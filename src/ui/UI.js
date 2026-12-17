@@ -6,7 +6,7 @@ import { ART_ASSETS } from '../world/ArtAssets.js';
 import { MENU_ART } from '../world/MenuArt.js';
 import { STORY_PANELS } from '../world/StoryArt.js';
 import { LAHORE_NODES, LAHORE_NODE_LIST, renderLahoreMiniMap, renderFullLahoreMap } from '../world/LahoreMap.js';
-import { getCachedPortrait, generateCosmeticPortraits } from '../world/PortraitStudio.js';
+import { getCachedPortrait, generateCosmeticPortraits, renderCharacterPortrait } from '../world/PortraitStudio.js';
 import { svgIcon } from './Icons.js';
 
 const $ = (id) => document.getElementById(id);
@@ -611,16 +611,44 @@ export class UI {
       : `${svgIcon('flame', 13)} RUSH ${Math.floor(pct)}%`;
   }
 
+  _setPortraitImg(img, frame, id, url) {
+    if (!img || !url) return;
+    if (img.getAttribute('src') === url && img.complete && img.naturalWidth > 0) {
+      img.classList.add('ready');
+      frame?.classList.add('has-img');
+      return;
+    }
+    img.onload = () => {
+      img.classList.add('ready');
+      frame?.classList.add('has-img');
+    };
+    img.onerror = () => {
+      img.classList.remove('ready');
+      frame?.classList.remove('has-img');
+      img.removeAttribute('src');
+      if (img.dataset.fallbackTried) return;
+      img.dataset.fallbackTried = '1';
+      renderCharacterPortrait(id, { skipStaticUrl: true }).then((dataUrl) => {
+        if (dataUrl && img.isConnected) {
+          this._setPortraitImg(img, frame, id, dataUrl);
+        }
+      });
+    };
+    img.src = url;
+    if (img.complete && img.naturalWidth > 0) {
+      img.classList.add('ready');
+      frame?.classList.add('has-img');
+    }
+  }
+
   _applyPortrait(id, url) {
     if (!url) return;
     const grid = $('cosmetic-grid');
     if (!grid) return;
     const img = grid.querySelector(`img[data-portrait-id="${id}"]`);
     if (!img) return;
-    img.src = url;
-    img.classList.add('ready');
     const frame = img.closest('.cos-portrait');
-    frame?.classList.add('has-img');
+    this._setPortraitImg(img, frame, id, url);
   }
 
   // --------------------------------------------------------- cosmetics -----
@@ -645,9 +673,7 @@ export class UI {
       av.setAttribute('data-portrait-id', c.id);
       const cached = getCachedPortrait(c.id);
       if (cached) {
-        av.src = cached;
-        av.classList.add('ready');
-        portrait.classList.add('has-img');
+        this._setPortraitImg(av, portrait, c.id, cached);
       }
       portrait.append(fallback, av);
 

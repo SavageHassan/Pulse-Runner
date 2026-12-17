@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PALETTE } from './Materials.js';
 import { KIT } from './WorldKit.js';
 import { Rng } from '../core/Rng.js';
@@ -41,16 +42,8 @@ export class Environment {
     if (!this.renderer || !this.q.envMap) return;
     try {
       this.pmrem = new THREE.PMREMGenerator(this.renderer);
-      this.envScene = new THREE.Scene();
-      const probe = new THREE.Mesh(new THREE.SphereGeometry(10, 16, 12), this.sky.material);
-      this.envScene.add(probe);
-      const ground = new THREE.Mesh(
-        new THREE.PlaneGeometry(40, 40),
-        new THREE.MeshBasicMaterial({ color: 0x6b5744 })
-      );
-      ground.rotation.x = -Math.PI / 2;
-      ground.position.y = -4;
-      this.envScene.add(ground);
+      this.pmrem.compileEquirectangularShader?.();
+      this.envScene = new RoomEnvironment(this.renderer);
       this.refreshEnv();
     } catch (err) {
       log.warn('environment probe unavailable', err?.message);
@@ -64,7 +57,7 @@ export class Environment {
     this.envTarget?.dispose();
     this.envTarget = next;
     this.scene.environment = next.texture;
-    this.scene.environmentIntensity = 0.52;
+    this.scene.environmentIntensity = 0.85;
     this._envAt = performance.now();
   }
 

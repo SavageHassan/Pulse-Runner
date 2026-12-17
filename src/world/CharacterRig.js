@@ -4,6 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { addOutline } from './Outline.js';
+import { upgradeCharacterMaterials, createDupattaTexture } from './CharacterRealism.js';
 import { cosmeticById, characterMeta } from '../game/Cosmetics.js';
 import { log } from '../core/Log.js';
 import { BAKED_PLAYER_GLB_B64 } from './BakedPlayerGlb.js';
@@ -78,20 +79,58 @@ function createGltfLoader() {
   return loader;
 }
 
+/** Decodes an embedded gzip+base64 GLB injected for standalone Canvas builds. */
+async function getEmbeddedGlbBuffer(url) {
+  const b64 = typeof globalThis !== 'undefined' && globalThis.__EMBEDDED_GLBS__?.[url];
+  if (!b64) return null;
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (typeof DecompressionStream !== 'undefined' && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      const ds = new DecompressionStream('gzip');
+      const writer = ds.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      return await new Response(ds.readable).arrayBuffer();
+    }
+    return bytes.buffer;
+  } catch (err) {
+    log.warn('embedded GLB decode error', url, err?.message || err);
+    return null;
+  }
+}
+
 /** Loads (and caches) the character glTF. Resolves to null on any failure. */
 async function tryLoad(url, timeoutMs = 12000) {
+  const embedded = await getEmbeddedGlbBuffer(url);
+  if (embedded) {
+    return new Promise((resolve) => {
+      try {
+        createGltfLoader().parse(
+          embedded,
+          '',
+          (gltf) => resolve(gltf),
+          (err) => { log.warn('embedded GLB parse error', url, err?.message || err); resolve(null); }
+        );
+      } catch (err) {
+        log.warn('embedded GLB parse catch', url, err?.message || err);
+        resolve(null);
+      }
+    });
+  }
   return new Promise((resolve) => {
     let settled = false;
     const done = (v) => { if (!settled) { settled = true; resolve(v); } };
-    const timer = setTimeout(() => done(null), timeoutMs);
+    const timer = setTimeout(() => { log.warn('tryLoad timeout', url); done(null); }, timeoutMs);
     try {
       createGltfLoader().load(
         url,
         (gltf) => { clearTimeout(timer); done(gltf); },
         undefined,
-        () => { clearTimeout(timer); done(null); }
+        (err) => { clearTimeout(timer); log.warn('tryLoad error', url, err?.message || err); done(null); }
       );
-    } catch { clearTimeout(timer); done(null); }
+    } catch (err) { clearTimeout(timer); log.warn('tryLoad catch', url, err?.message || err); done(null); }
   });
 }
 
@@ -104,15 +143,18 @@ async function tryLoad(url, timeoutMs = 12000) {
  * character appears. Check the content type first.
  */
 async function modelExists(url) {
+  if (typeof globalThis !== 'undefined' && globalThis.__EMBEDDED_GLBS__?.[url]) return true;
   try {
     const res = await fetch(url, { method: 'HEAD' });
+    if (res.status === 405 || res.status === 501) return true;
     if (!res.ok) return false;
     const type = (res.headers.get('content-type') || '').toLowerCase();
     if (type.includes('text/html')) return false;
     const len = Number(res.headers.get('content-length') || 0);
     return !(len > 0 && len < 1024);        // an HTML error page is tiny
   } catch {
-    return false;
+    // On file:// or restricted servers where HEAD throws, let GLTFLoader attempt the load directly
+    return true;
   }
 }
 
@@ -126,18 +168,7 @@ const gltfUrlCache = new Map();
 export function loadCharacterModel() {
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
-    // 1. Prefer local repo player.glb (works cleanly with shared animations for all modular characters)
-    if (await modelExists(PLAYER_URL)) {
-      const local = await tryLoad(PLAYER_URL, 10000);
-      if (local) {
-        local._url = PLAYER_URL;
-        gltfUrlCache.set(PLAYER_URL, Promise.resolve(local));
-        log.info('using local rigged GLB character', {
-          clips: local.animations.map((a) => a.name).join(', ') || '(none)'
-        });
-        return local;
-      }
-    }
+    // 1. Prefer instant baked CC0 Hoodie Character when bundled (avoids 10s stalls on file:// or slow dev)
     if (BAKED_PLAYER_GLB_B64) {
       try {
         const bin = atob(BAKED_PLAYER_GLB_B64);
@@ -155,6 +186,18 @@ export function loadCharacterModel() {
         }
       } catch (e) {
         log.warn('character', 'baked GLB parse failed', { err: e?.message });
+      }
+    }
+    // 2. Local repo player.glb
+    if (await modelExists(PLAYER_URL)) {
+      const local = await tryLoad(PLAYER_URL, 4000);
+      if (local) {
+        local._url = PLAYER_URL;
+        gltfUrlCache.set(PLAYER_URL, Promise.resolve(local));
+        log.info('using local rigged GLB character', {
+          clips: local.animations.map((a) => a.name).join(', ') || '(none)'
+        });
+        return local;
       }
     }
     // 2. Fallback to CC0 Quaternius GLB on public CORS CDN
@@ -220,7 +263,9 @@ async function loadRpmAnimPack(packName) {
           return stripRootHorizontalDrift(c);
         })
       );
-      return entries.filter(Boolean);
+      const clips = entries.filter(Boolean);
+      if (clips.length === 0) rpmAnimPackCache.delete(packName);
+      return clips;
     })();
     rpmAnimPackCache.set(packName, p);
   }
@@ -242,13 +287,38 @@ export async function loadCharacterGltfForCosmetic(cosmeticId) {
 
   if (!gltfUrlCache.has(cacheKey)) {
     const p = (async () => {
-      const ok = await modelExists(url);
-      if (!ok) return loadCharacterModel();
+      let effectiveUrl = url;
+      let effectivePack = packName;
+      let ok = await modelExists(effectiveUrl);
+      if (!ok) {
+        // Female runners (Mehak, Areeba, Noor, Hira) fall back to the female RPM GLB + rpm_f anims instead of the male hoodie!
+        const isFemaleStyle = effectivePack === 'rpm_f' || ['zara', 'mehak', 'areeba', 'noor', 'hira_punk'].includes(meta?.modelStyle);
+        const femaleFallback = './models/characters/zara_rpm.glb';
+        const maleFallback = './models/characters/sherry_hero.glb';
+        if (isFemaleStyle && effectiveUrl !== femaleFallback && await modelExists(femaleFallback)) {
+          effectiveUrl = femaleFallback;
+          effectivePack = 'rpm_f';
+          ok = true;
+        } else if (!isFemaleStyle && effectiveUrl !== maleFallback && await modelExists(maleFallback)) {
+          effectiveUrl = maleFallback;
+          effectivePack = 'rpm_m';
+          ok = true;
+        }
+      }
+      if (!ok) {
+        gltfUrlCache.delete(cacheKey);
+        return loadCharacterModel();
+      }
       const [gltf, packAnims] = await Promise.all([
-        tryLoad(url, 14000),
-        packName ? loadRpmAnimPack(packName) : Promise.resolve([])
+        tryLoad(effectiveUrl, 14000),
+        effectivePack === 'player'
+          ? loadCharacterModel().then((pg) => pg?.animations || [])
+          : (effectivePack ? loadRpmAnimPack(effectivePack) : Promise.resolve([]))
       ]);
-      if (!gltf?.scene) return loadCharacterModel();
+      if (!gltf?.scene) {
+        gltfUrlCache.delete(cacheKey);
+        return loadCharacterModel();
+      }
       const anims = (gltf.animations && gltf.animations.length > 0)
         ? gltf.animations
         : packAnims;
@@ -394,6 +464,10 @@ export class CharacterRig {
     this.warden = warden;
     this.isRig = true;
     const meta = characterMeta(cosmeticId);
+    this.modelStyle = meta?.modelStyle || 'rumi';
+    this._runCadence = meta?.runCadence || 1.0;
+    this._runTilt = meta?.runTilt ?? 0.06;
+    this._leanMul = meta?.leanMul || 1.0;
     this.modelUrl = gltf._url || meta?.modelUrl || PLAYER_URL;
     this._hasCustomGlb = (!warden && !pursuer && this.modelUrl !== PLAYER_URL);
 
@@ -473,7 +547,12 @@ export class CharacterRig {
     this.model.updateMatrixWorld(true);
     const m = measureRendered(this.model);
     if (m.height > 0.05 && Number.isFinite(m.height)) {
-      const k = targetH / m.height;
+      let k = targetH / m.height;
+      if (this.modelStyle === 'robot') {
+        const b = new THREE.Box3().setFromObject(this.model);
+        const bh = b.max.y - b.min.y;
+        if (bh > 0.2) k = targetH / bh;
+      }
       this.model.scale.multiplyScalar(k);
     }
     if (idle) idle.stop();
@@ -495,8 +574,8 @@ export class CharacterRig {
     this._tmpQ0 = new THREE.Quaternion();
     this._tmpQ1 = new THREE.Quaternion();
     this._tmpQ2 = new THREE.Quaternion();
-    this.head = this._getBone('Head', 'head');
-    this.chest = this._getBone('Chest', 'Torso', 'Shoulders', 'chest', 'spine');
+    this.head = this._getBone('Head', 'head', 'mixamorig:Head');
+    this.chest = this._getBone('Chest', 'Torso', 'Shoulders', 'chest', 'Spine2', 'mixamorig:Spine2', 'mixamorig:Spine1', 'spine');
   }
 
   _getBone(...names) {
@@ -930,8 +1009,8 @@ export class CharacterRig {
       return b;
     };
 
-    const footL = this._getBone('Foot.L', 'FootL', 'foot.l', 'FrontFoot.L');
-    const footR = this._getBone('Foot.R', 'FootR', 'foot.r', 'FrontFoot.R');
+    const footL = this._getBone('Foot.L', 'FootL', 'foot.l', 'FrontFoot.L', 'LeftFoot', 'mixamorig:LeftFoot');
+    const footR = this._getBone('Foot.R', 'FootR', 'foot.r', 'FrontFoot.R', 'RightFoot', 'mixamorig:RightFoot');
     const endL = this._getBone('Foot.L_end', 'PT.L', 'toes.l');
     const endR = this._getBone('Foot.R_end', 'PT.R', 'toes.r');
 
@@ -979,11 +1058,11 @@ export class CharacterRig {
     this.mixer.update(0.002);
     this.model.updateMatrixWorld(true);
 
-    const head = this._getBone('Head', 'head');
-    const torso = this._getBone('Torso', 'spine', 'Hips');
-    const chest = this._getBone('Chest', 'Torso', 'Shoulders', 'chest', 'spine');
-    const wristL = this._getBone('Wrist.L', 'WristL', 'Hand.L', 'wrist.l', 'hand.l');
-    const wristR = this._getBone('Wrist.R', 'WristR', 'Hand.R', 'wrist.r', 'hand.r');
+    const head = this._getBone('Head', 'head', 'mixamorig:Head');
+    const torso = this._getBone('Torso', 'Hips', 'mixamorig:Hips', 'spine', 'hips');
+    const chest = this._getBone('Chest', 'Torso', 'Shoulders', 'chest', 'Spine2', 'mixamorig:Spine2', 'mixamorig:Spine1', 'spine');
+    const wristL = this._getBone('Wrist.L', 'WristL', 'Hand.L', 'wrist.l', 'hand.l', 'LeftHand', 'mixamorig:LeftHand');
+    const wristR = this._getBone('Wrist.R', 'WristR', 'Hand.R', 'wrist.r', 'hand.r', 'RightHand', 'mixamorig:RightHand');
     const assets = getLahoreAssets();
     const { clothBumpTex, ajrakTex } = assets.charDetail || {};
 
@@ -1016,7 +1095,7 @@ export class CharacterRig {
       packTrim: new THREE.MeshStandardMaterial({ color: 0xffb830, emissive: 0xffb830, emissiveIntensity: 0.20, roughness: 0.34 }),
       packCore: new THREE.MeshStandardMaterial({ color: 0xffd15c, emissive: 0xffd15c, emissiveIntensity: 1.4, roughness: 0.22 }),
       scarf: new THREE.MeshStandardMaterial({ color: 0xff9f1c, map: ajrakTex || null, roughness: 0.68, bumpMap: clothBumpTex || null, bumpScale: 0.015, side: THREE.DoubleSide }),
-      dupatta: new THREE.MeshStandardMaterial({ color: 0xf43f5e, map: ajrakTex || null, roughness: 0.65, bumpMap: clothBumpTex || null, bumpScale: 0.014, side: THREE.DoubleSide }),
+      dupatta: new THREE.MeshStandardMaterial({ color: 0xe11d74, emissive: 0x6b1038, emissiveIntensity: 0.16, roughness: 0.58, bumpMap: clothBumpTex || null, bumpScale: 0.016, side: THREE.DoubleSide }),
       kiteGold: new THREE.MeshStandardMaterial({ color: 0xffd43b, emissive: 0xf59e0b, emissiveIntensity: 0.38, roughness: 0.32, metalness: 0.10 }),
       kiteTrim: new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.44 }),
       kiteCyan: new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.44 }),
@@ -1027,6 +1106,11 @@ export class CharacterRig {
     if (this._rimUniforms) {
       for (const om of Object.values(this._outfitMats)) attachCharacterRimAura(om, this._rimUniforms);
     }
+
+    const hairMatDark = new THREE.MeshStandardMaterial({ color: 0x1b1512, roughness: 0.60 });
+    const goldTrim = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.25, roughness: 0.22, metalness: 0.78 });
+    const cyanGlow = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const magentaGlow = new THREE.MeshBasicMaterial({ color: 0xec4899 });
 
     if (head) {
       const invH = this._boneInvScale(head);
@@ -1053,11 +1137,71 @@ export class CharacterRig {
       patch.rotation.x = Math.PI / 2 - 0.28;
       patch.position.set(0, 0.054, -0.116);
       cap.add(crown, band, button, visor, patch);
-      cap.scale.setScalar(invH);
-      cap.position.set(0, 0.194 * invH, 0.006 * invH);
-      cap.rotation.x = -0.16;
+      cap.scale.setScalar(invH * 0.96);
+      cap.position.set(0, 0.118 * invH, -0.006 * invH);
+      cap.rotation.x = -0.14;
       head.add(cap);
       this.streetCap = cap;
+
+      // Zara (RPM): Long braided plait over right shoulder/chest + gold jhumka earrings
+      const zaraBraid = new THREE.Group();
+      const zaraHairMat = new THREE.MeshStandardMaterial({ color: 0x1a120e, roughness: 0.46 });
+      const braidPts = [
+        new THREE.Vector3(-0.075, 0.02, -0.065),
+        new THREE.Vector3(-0.118, -0.06, 0.015),
+        new THREE.Vector3(-0.125, -0.16, 0.095),
+        new THREE.Vector3(-0.108, -0.27, 0.115),
+        new THREE.Vector3(-0.088, -0.37, 0.105)
+      ];
+      const bCurve = new THREE.CatmullRomCurve3(braidPts);
+      for (let i = 0; i < 11; i++) {
+        const t = i / 10;
+        const pt = bCurve.getPoint(t);
+        const r = THREE.MathUtils.lerp(0.032, 0.015, t);
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), zaraHairMat);
+        seg.scale.set(1.0, 1.38, 0.95);
+        seg.position.copy(pt);
+        zaraBraid.add(seg);
+      }
+      const parandaTie = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.005, 6, 12), new THREE.MeshStandardMaterial({ color: 0xd9266d, roughness: 0.4 }));
+      parandaTie.rotation.x = Math.PI / 2;
+      parandaTie.position.set(-0.088, -0.375, 0.105);
+      const paranda = new THREE.Mesh(new THREE.ConeGeometry(0.020, 0.055, 8), goldTrim);
+      paranda.position.set(-0.086, -0.405, 0.102);
+      zaraBraid.add(parandaTie);
+      for (const sx of [-0.078, 0.078]) {
+        const jhumka = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.024, 8), goldTrim);
+        jhumka.position.set(sx, -0.022, 0.004);
+        zaraBraid.add(jhumka);
+      }
+      zaraBraid.scale.setScalar(invH);
+      zaraBraid.position.set(0, 0.04 * invH, 0);
+      zaraBraid.visible = false;
+      head.add(zaraBraid);
+      this._zaraBraid = zaraBraid;
+
+      // Bilal (RPM): Sculpted raised sand-beige & cobalt hoodie hood over head (open at +Z face)
+      const bilalHoodUp = new THREE.Group();
+      const hoodOuterMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe5d7bf, roughness: 0.76, sheen: 0.5, sheenColor: new THREE.Color(0xfef3c7), side: THREE.DoubleSide
+      });
+      const hoodInnerMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.72, side: THREE.DoubleSide });
+      // Three.js SphereGeometry: phi=pi/2 is +Z (face), phi=3pi/2 is -Z (back). Cover 0.78*pi .. 2.22*pi so +Z face is 100% open.
+      const hoodShellGeo = new THREE.SphereGeometry(0.148, 22, 16, Math.PI * 0.78, Math.PI * 1.44, 0, Math.PI * 0.76);
+      const hoodShell = new THREE.Mesh(hoodShellGeo, hoodOuterMat);
+      hoodShell.scale.set(1.06, 1.08, 1.12);
+      hoodShell.position.set(0, 0.038, -0.014);
+      const hoodRim = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.016, 10, 22, Math.PI * 1.25), hoodOuterMat);
+      hoodRim.rotation.z = -Math.PI * 0.125;
+      hoodRim.position.set(0, 0.035, 0.058);
+      const hoodBackDrape = new THREE.Mesh(new THREE.CylinderGeometry(0.128, 0.152, 0.11, 16, 1, true, Math.PI * 0.55, Math.PI * 0.9), hoodOuterMat);
+      hoodBackDrape.position.set(0, -0.055, -0.022);
+      bilalHoodUp.add(hoodShell, hoodRim, hoodBackDrape);
+      bilalHoodUp.scale.setScalar(invH);
+      bilalHoodUp.position.set(0, 0.062 * invH, -0.005 * invH);
+      bilalHoodUp.visible = false;
+      head.add(bilalHoodUp);
+      this._bilalHoodUp = bilalHoodUp;
 
       // Variant B (Zara): Flowing curved TubeGeometry ponytail + embellished headband
       const zaraHead = new THREE.Group();
@@ -1088,7 +1232,7 @@ export class CharacterRig {
       ponyLock.position.set(0, 0.038, -0.135);
       zaraHead.add(zBand, tie, ponyWave, ponyLock);
       zaraHead.scale.setScalar(invH);
-      zaraHead.position.set(0, 0.185 * invH, 0);
+      zaraHead.position.set(0, 0.108 * invH, 0);
       zaraHead.visible = false;
       head.add(zaraHead);
       this._zaraHead = zaraHead;
@@ -1121,15 +1265,11 @@ export class CharacterRig {
       }
       bilalHead.add(bBand, lensL, lensR, bridge);
       bilalHead.scale.setScalar(invH);
-      bilalHead.position.set(0, 0.155 * invH, 0.01 * invH);
+      bilalHead.position.set(0, 0.108 * invH, 0.008 * invH);
       bilalHead.visible = false;
       head.add(bilalHead);
       this._bilalHead = bilalHead;
 
-      const hairMatDark = new THREE.MeshStandardMaterial({ color: 0x1b1512, roughness: 0.60 });
-      const goldTrim = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.25, roughness: 0.22, metalness: 0.78 });
-      const cyanGlow = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
-      const magentaGlow = new THREE.MeshBasicMaterial({ color: 0xec4899 });
 
       // Girl 2 (Mehak — Basant Queen): Twin braided pigtails + golden maang-tikka forehead jewel
       const mehakHead = new THREE.Group();
@@ -1154,10 +1294,28 @@ export class CharacterRig {
       }
       mehakHead.add(tikkaBand, tikkaGem);
       mehakHead.scale.setScalar(invH);
-      mehakHead.position.set(0, 0.178 * invH, 0.005 * invH);
+      mehakHead.position.set(0, 0.108 * invH, 0.004 * invH);
       mehakHead.visible = false;
       head.add(mehakHead);
       this._mehakHead = mehakHead;
+
+      // Clean forehead maang-tikka for RPM Mehak resting flush on hairline & forehead
+      const mehakTikka = new THREE.Group();
+      const tChain = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.005, 0.072), goldTrim);
+      tChain.position.set(0, 0.048, 0.066);
+      tChain.rotation.x = 0.42;
+      const tSetting = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.006, 10), goldTrim);
+      tSetting.rotation.x = Math.PI / 2;
+      tSetting.position.set(0, 0.018, 0.104);
+      const tRuby = new THREE.Mesh(new THREE.OctahedronGeometry(0.010, 0), new THREE.MeshStandardMaterial({ color: 0xf43f5e, roughness: 0.2, metalness: 0.3 }));
+      tRuby.scale.set(1.0, 1.35, 0.55);
+      tRuby.position.set(0, 0.017, 0.108);
+      mehakTikka.add(tChain, tSetting, tRuby);
+      mehakTikka.scale.setScalar(invH);
+      mehakTikka.position.set(0, 0.088 * invH, 0.002 * invH);
+      mehakTikka.visible = false;
+      head.add(mehakTikka);
+      this._mehakTikka = mehakTikka;
 
       // Girl 3 (Areeba — Neon Skater): Sleek bob hair + glowing cat-ear DJ headphones + neon visor shades
       const aminaHead = new THREE.Group();
@@ -1180,10 +1338,26 @@ export class CharacterRig {
       visorBar.position.set(0, -0.018, 0.106);
       aminaHead.add(bobCap, djArc, visorBar);
       aminaHead.scale.setScalar(invH);
-      aminaHead.position.set(0, 0.172 * invH, 0.006 * invH);
+      aminaHead.position.set(0, 0.108 * invH, 0.005 * invH);
       aminaHead.visible = false;
       head.add(aminaHead);
       this._aminaHead = aminaHead;
+
+      // Clean DJ headphones for Areeba without covering her face/hair
+      const areebaPhones = new THREE.Group();
+      const apArc = djArc.clone();
+      areebaPhones.add(apArc);
+      for (const sx of [-1, 1]) {
+        const apCup = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.030, 14), cyanGlow);
+        apCup.rotation.z = Math.PI / 2;
+        apCup.position.set(sx * 0.142, 0.0, 0);
+        areebaPhones.add(apCup);
+      }
+      areebaPhones.scale.setScalar(invH);
+      areebaPhones.position.set(0, 0.055 * invH, 0.005 * invH);
+      areebaPhones.visible = false;
+      head.add(areebaPhones);
+      this._areebaPhones = areebaPhones;
 
       // Girl 4 (Noor — Royal Heritage): Jeweled Mughal gold crown + jhoomar side pearl pendant
       const noorHead = new THREE.Group();
@@ -1203,7 +1377,7 @@ export class CharacterRig {
       jhoomar.position.set(-0.108, 0.018, 0.065);
       noorHead.add(rubyGem, jhoomar);
       noorHead.scale.setScalar(invH);
-      noorHead.position.set(0, 0.168 * invH, 0.004 * invH);
+      noorHead.position.set(0, 0.108 * invH, 0.004 * invH);
       noorHead.visible = false;
       head.add(noorHead);
       this._noorHead = noorHead;
@@ -1297,7 +1471,7 @@ export class CharacterRig {
       grilleBar2.position.set(0, -0.095, 0.026);
       cricketHead.add(cShell, cPeak, grilleBar1, grilleBar2);
       cricketHead.scale.setScalar(invH);
-      cricketHead.position.set(0, 0.168 * invH, 0.005 * invH);
+      cricketHead.position.set(0, 0.108 * invH, 0.005 * invH);
       cricketHead.visible = false;
       head.add(cricketHead);
       this._cricketHead = cricketHead;
@@ -1311,7 +1485,7 @@ export class CharacterRig {
       sikkeBand.position.set(0, 0.01, 0);
       dervishHead.add(sikkeCone, sikkeBand);
       dervishHead.scale.setScalar(invH);
-      dervishHead.position.set(0, 0.168 * invH, 0);
+      dervishHead.position.set(0, 0.155 * invH, 0);
       dervishHead.visible = false;
       head.add(dervishHead);
       this._dervishHead = dervishHead;
@@ -1344,7 +1518,7 @@ export class CharacterRig {
       );
       ustadHead.add(pagBase, pagWrap, pagTop, kalgi, whiteStache);
       ustadHead.scale.setScalar(invH);
-      ustadHead.position.set(0, 0.172 * invH, 0.004 * invH);
+      ustadHead.position.set(0, 0.110 * invH, 0.004 * invH);
       ustadHead.visible = false;
       head.add(ustadHead);
       this._ustadHead = ustadHead;
@@ -1373,10 +1547,59 @@ export class CharacterRig {
       );
       wRunnerHead.add(wCrown, wBand, wVisor, wCrest, wStache);
       wRunnerHead.scale.setScalar(invH);
-      wRunnerHead.position.set(0, 0.176 * invH, 0.006 * invH);
+      wRunnerHead.position.set(0, 0.112 * invH, 0.006 * invH);
       wRunnerHead.visible = false;
       head.add(wRunnerHead);
       this._wardenRunnerHead = wRunnerHead;
+
+      // Tariq (Cyber Night): Cyber-ninja dark hood + glowing cyan face mask
+      const tariqHead = new THREE.Group();
+      const ninjaMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.45 });
+      const tHood = new THREE.Mesh(new THREE.SphereGeometry(0.136, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.68), ninjaMat);
+      tHood.position.set(0, 0.018, -0.01);
+      const tMask = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.095, 0.09, 14, 1, false, -0.95, 1.9), ninjaMat);
+      tMask.position.set(0, -0.045, 0.025);
+      const tVisor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.024, 0.05), cyanGlow);
+      tVisor.position.set(0, 0.005, 0.112);
+      const tMaskGlow = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.012, 0.04), cyanGlow);
+      tMaskGlow.position.set(0, -0.052, 0.118);
+      tariqHead.add(tHood, tMask, tVisor, tMaskGlow);
+      tariqHead.scale.setScalar(invH);
+      tariqHead.position.set(0, 0.082 * invH, 0.004 * invH);
+      tariqHead.visible = false;
+      head.add(tariqHead);
+      this._tariqHead = tariqHead;
+
+      // Hira (Street Punk): Crimson rebel bandana + gold-streaked punk crest
+      const hiraHead = new THREE.Group();
+      const bandanaMat = new THREE.MeshStandardMaterial({ color: 0xb83b2e, roughness: 0.55 });
+      const hBand = new THREE.Mesh(new THREE.TorusGeometry(0.122, 0.020, 8, 22), bandanaMat);
+      hBand.rotation.x = Math.PI / 2 - 0.12;
+      hBand.position.set(0, 0.032, 0);
+      const hKnot = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.095, 6), bandanaMat);
+      hKnot.rotation.x = -1.2;
+      hKnot.position.set(0, 0.025, -0.145);
+      const hStreak = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.14, 6), goldTrim);
+      hStreak.rotation.x = -0.45;
+      hStreak.position.set(0.025, 0.105, -0.05);
+      hiraHead.add(hBand, hKnot, hStreak);
+      hiraHead.scale.setScalar(invH);
+      hiraHead.position.set(0, 0.108 * invH, 0.004 * invH);
+      hiraHead.visible = false;
+      head.add(hiraHead);
+      this._hiraHead = hiraHead;
+
+      // Bilal (Canal Road Skater): Cool skater headband
+      const bilalBand = new THREE.Group();
+      const bb = new THREE.Mesh(new THREE.TorusGeometry(0.118, 0.016, 8, 22), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.5 }));
+      bb.rotation.x = Math.PI / 2 - 0.15;
+      bb.position.set(0, 0.032, 0);
+      bilalBand.add(bb);
+      bilalBand.scale.setScalar(invH);
+      bilalBand.position.set(0, 0.108 * invH, 0.005 * invH);
+      bilalBand.visible = false;
+      head.add(bilalBand);
+      this._bilalBand = bilalBand;
     }
 
     // Dynamic Embroidered Ajrak Neck Scarf, Street Headphones, Dupatta, Capes, Skirts & Character Backpacks!
@@ -1386,11 +1609,26 @@ export class CharacterRig {
       this.tilt.worldToLocal(pChest);
       const collarHolder = this._alignToTiltSpace(chest, new THREE.Vector3(pChest.x, pChest.y + 0.06, pChest.z));
 
-      const scarfCollar = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.030, 10, 22), this._outfitMats.scarf);
-      scarfCollar.rotation.x = Math.PI / 2 + 0.16;
-      scarfCollar.position.set(0, 0.036, 0.01);
+      const scarfCollar = new THREE.Group();
+      const knitMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf59e0b, roughness: 0.78, sheen: 0.72, sheenColor: new THREE.Color(0xfde047)
+      });
+      const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.088, 0.022, 10, 22), knitMat);
+      ring1.rotation.x = Math.PI / 2 + 0.14;
+      ring1.position.set(0, 0.032, 0.006);
+      const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.018, 8, 22), knitMat);
+      ring2.rotation.x = Math.PI / 2 + 0.24;
+      ring2.position.set(0, 0.012, 0.012);
+      const frontFoldL = new THREE.Mesh(new RoundedBoxGeometry(0.055, 0.16, 0.020, 2, 0.008), knitMat);
+      frontFoldL.position.set(-0.032, -0.055, 0.095);
+      frontFoldL.rotation.set(-0.18, 0.12, 0.14);
+      const frontFoldR = new THREE.Mesh(new RoundedBoxGeometry(0.050, 0.13, 0.018, 2, 0.008), knitMat);
+      frontFoldR.position.set(0.035, -0.045, 0.092);
+      frontFoldR.rotation.set(-0.16, -0.10, -0.12);
+      scarfCollar.add(ring1, ring2, frontFoldL, frontFoldR);
       collarHolder.add(scarfCollar);
       this._scarfCollar = scarfCollar;
+      this._scarfKnitMat = knitMat;
 
       // Studio Headphones resting cleanly around Rumi's collar
       const hpGroup = new THREE.Group();
@@ -1422,22 +1660,44 @@ export class CharacterRig {
         this._scarfTails.push(tailPivot);
       }
 
-      // Zara's flowing Pakistani embroidered Dupatta shawl drape
-      const zaraDupatta = new THREE.Group();
-      const dupCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-0.14, 0.04, 0.08),
-        new THREE.Vector3(0.0, -0.06, 0.14),
-        new THREE.Vector3(0.14, 0.02, 0.04),
-        new THREE.Vector3(0.13, -0.04, -0.10),
-        new THREE.Vector3(0.10, -0.26, -0.16)
-      ]);
-      const dupGeo = new THREE.TubeGeometry(dupCurve, 22, 0.026, 8, false);
-      dupGeo.scale(1.35, 0.72, 1.0);
-      const dupMesh = new THREE.Mesh(dupGeo, this._outfitMats.dupatta);
-      zaraDupatta.add(dupMesh);
-      zaraDupatta.visible = false;
-      collarHolder.add(zaraDupatta);
-      this._zaraDupatta = zaraDupatta;
+      const buildDrapedDupatta = (styleKey) => {
+        const g = new THREE.Group();
+        const tex = createDupattaTexture(styleKey);
+        const mat = new THREE.MeshPhysicalMaterial({
+          color: 0xffffff,
+          map: tex || null,
+          roughness: 0.48,
+          sheen: 0.85,
+          sheenColor: new THREE.Color(0xfde047),
+          side: THREE.DoubleSide
+        });
+        // Softly draped shoulder-to-waist diagonal shawl + back drape (stays close to torso)
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(-0.120, 0.022, -0.055),
+          new THREE.Vector3(-0.110, 0.012, 0.052),
+          new THREE.Vector3(-0.015, -0.095, 0.095),
+          new THREE.Vector3(0.105, -0.165, 0.068),
+          new THREE.Vector3(0.125, -0.085, -0.055),
+          new THREE.Vector3(0.108, -0.26, -0.118)
+        ]);
+        const geo = new THREE.TubeGeometry(curve, 24, 0.021, 8, false);
+        geo.scale(1.18, 0.52, 1.0);
+        const mainShawl = new THREE.Mesh(geo, mat);
+        // Trailing patterned sash down the back/side
+        const sashGeo = new THREE.BoxGeometry(0.11, 0.34, 0.012);
+        const sashL = new THREE.Mesh(sashGeo, mat);
+        sashL.position.set(-0.135, -0.12, -0.105);
+        sashL.rotation.set(0.24, 0.15, -0.10);
+        const sashR = new THREE.Mesh(sashGeo, mat);
+        sashR.position.set(0.125, -0.15, -0.115);
+        sashR.rotation.set(0.28, -0.12, 0.12);
+        g.add(mainShawl, sashL, sashR);
+        g.visible = false;
+        collarHolder.add(g);
+        return g;
+      };
+      this._zaraDupatta = buildDrapedDupatta('zara');
+      this._mehakDupatta = buildDrapedDupatta('mehak');
 
       // Flowing Royal/Mystic Shoulder Cape (shared geometry for Noor Royal & Sufi Dervish)
       const capeGroup = new THREE.Group();
@@ -1518,6 +1778,195 @@ export class CharacterRig {
       wardenBackGear.visible = false;
       collarHolder.add(wardenBackGear);
       this._wardenBackBaton = wardenBackGear;
+
+      // Rumi: Street-artist painted backpack with spray-paint can poking out
+      const rumiPack = new THREE.Group();
+      const rpBody = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.30, 0.13, 3, 0.03), new THREE.MeshStandardMaterial({ color: 0xc9422e, roughness: 0.52 }));
+      rpBody.position.set(0, -0.18, -0.17);
+      const rpFlap = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.08, 0.14, 2, 0.02), new THREE.MeshStandardMaterial({ color: 0xffb830, roughness: 0.42 }));
+      rpFlap.position.set(0, -0.07, -0.17);
+      const sprayCan = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.14, 12), new THREE.MeshStandardMaterial({ color: 0x22d3ee, metalness: 0.65, roughness: 0.25 }));
+      sprayCan.position.set(0.09, -0.02, -0.17);
+      sprayCan.rotation.z = -0.22;
+      const sprayCap = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.03, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
+      sprayCap.position.set(0.105, 0.06, -0.17);
+      rumiPack.add(rpBody, rpFlap, sprayCan, sprayCap);
+      rumiPack.visible = false;
+      collarHolder.add(rumiPack);
+      this._rumiPack = rumiPack;
+
+      // Bilal: Silver chain necklace + Skateboard strapped diagonally across back
+      const bilalGear = new THREE.Group();
+      const chainMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.20 });
+      const chain = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.010, 8, 20), chainMat);
+      chain.rotation.x = Math.PI / 2 + 0.35;
+      chain.position.set(0, 0.01, 0.04);
+      const deck = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.68, 0.024, 2, 0.01), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.42 }));
+      const deckStripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.50, 0.028), new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.45 }));
+      const boardWrap = new THREE.Group();
+      boardWrap.add(deck, deckStripe);
+      for (const wy of [-0.20, 0.20]) {
+        for (const wx of [-0.07, 0.07]) {
+          const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.024, 10), new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.3 }));
+          wh.rotation.z = Math.PI / 2;
+          wh.position.set(wx, wy, -0.032);
+          boardWrap.add(wh);
+        }
+      }
+      boardWrap.position.set(0, -0.18, -0.18);
+      boardWrap.rotation.z = 0.42;
+      bilalGear.add(chain, boardWrap);
+      bilalGear.visible = false;
+      collarHolder.add(bilalGear);
+      this._bilalGear = bilalGear;
+
+      // Tariq (Cyber Night): Dual glowing cyan cyber-blades in an X on back
+      const tariqBack = new THREE.Group();
+      const bladeMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+      const hiltMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.22 });
+      for (const sgn of [-1, 1]) {
+        const scabbard = new THREE.Group();
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.64, 0.012), bladeMat);
+        const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.16, 8), hiltMat);
+        hilt.position.set(0, 0.36, 0);
+        scabbard.add(blade, hilt);
+        scabbard.position.set(sgn * 0.04, -0.14, -0.17);
+        scabbard.rotation.z = sgn * 0.56;
+        tariqBack.add(scabbard);
+      }
+      tariqBack.visible = false;
+      collarHolder.add(tariqBack);
+      this._tariqBack = tariqBack;
+
+      // Hira (Street Punk): Twin graffiti spray-canister pack on back
+      const hiraPack = new THREE.Group();
+      const hpMat = new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.55 });
+      const hpBase = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.24, 0.11, 2, 0.02), hpMat);
+      hpBase.position.set(0, -0.18, -0.16);
+      hiraPack.add(hpBase);
+      for (const [sx, col] of [[-0.06, 0xf59e0b], [0.06, 0xf43f5e]]) {
+        const can = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.18, 10), new THREE.MeshStandardMaterial({ color: col, metalness: 0.5, roughness: 0.3 }));
+        can.position.set(sx, -0.12, -0.19);
+        hiraPack.add(can);
+      }
+      hiraPack.visible = false;
+      collarHolder.add(hiraPack);
+      this._hiraPack = hiraPack;
+
+      // Inspector Chacha: High-vis gold tactical sash
+      const wardenSash = new THREE.Group();
+      const sashStrip = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.42, 0.28), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.28, roughness: 0.35 }));
+      sashStrip.rotation.z = 0.62;
+      sashStrip.position.set(0, -0.16, 0);
+      wardenSash.add(sashStrip);
+      wardenSash.visible = false;
+      collarHolder.add(wardenSash);
+      this._wardenSash = wardenSash;
+
+      // Inspector Chacha: Glowing red/blue patrol shoulder beacon
+      const wardenBeacon = new THREE.Group();
+      const beaconBase = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.04), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 }));
+      const beaconRed = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.025, 0.035), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      beaconRed.position.set(-0.015, 0.022, 0);
+      const beaconBlue = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.025, 0.035), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
+      beaconBlue.position.set(0.015, 0.022, 0);
+      wardenBeacon.add(beaconBase, beaconRed, beaconBlue);
+      wardenBeacon.position.set(0.15, 0.04, -0.02);
+      wardenBeacon.visible = false;
+      collarHolder.add(wardenBeacon);
+      this._wardenBeacon = wardenBeacon;
+
+      // Noor (Royal Heritage): Golden Shahi Aegis round Mughal shield strapped on back
+      const noorShield = new THREE.Group();
+      const shRim = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.024, 18), goldTrim);
+      shRim.rotation.x = Math.PI / 2;
+      const shFace = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.028, 18), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.35, metalness: 0.45 }));
+      shFace.rotation.x = Math.PI / 2;
+      const shBoss = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), goldTrim);
+      shBoss.position.set(0, 0, -0.018);
+      noorShield.add(shRim, shFace, shBoss);
+      noorShield.position.set(0, -0.17, -0.17);
+      noorShield.visible = false;
+      collarHolder.add(noorShield);
+      this._noorShield = noorShield;
+
+      // Mehak (Basant Queen): Colorful diamond Basant patang kite strapped on back
+      const mehakKite = new THREE.Group();
+      const mkBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.016), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 }));
+      mkBody.rotation.z = Math.PI / 4;
+      const mkStripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.245, 0.020), new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.45 }));
+      mkStripe.rotation.z = Math.PI / 4;
+      const mkTail = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.14, 4), new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.45 }));
+      mkTail.position.set(0, -0.22, 0);
+      mehakKite.add(mkBody, mkStripe, mkTail);
+      mehakKite.position.set(0, -0.16, -0.17);
+      mehakKite.visible = false;
+      collarHolder.add(mehakKite);
+      this._mehakKite = mehakKite;
+
+      // Zara: Compact Anarkali leather messenger satchel on back
+      const zaraPack = new THREE.Group();
+      const zpBody = new THREE.Mesh(new RoundedBoxGeometry(0.20, 0.22, 0.10, 2, 0.025), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.52 }));
+      zpBody.position.set(0, -0.19, -0.15);
+      const zpFlap = new THREE.Mesh(new RoundedBoxGeometry(0.21, 0.09, 0.11, 2, 0.02), new THREE.MeshStandardMaterial({ color: 0xd9266d, roughness: 0.48 }));
+      zpFlap.position.set(0, -0.11, -0.15);
+      zaraPack.add(zpBody, zpFlap);
+      zaraPack.visible = false;
+      collarHolder.add(zaraPack);
+      this._zaraPack = zaraPack;
+
+      // Areeba (Neon Skater): Neon-rimmed cyber boombox mini-pack
+      const areebaPack = new THREE.Group();
+      const apBody = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.17, 0.11, 2, 0.025), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.6 }));
+      apBody.position.set(0, -0.17, -0.16);
+      for (const sx of [-0.075, 0.075]) {
+        const spk = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.008, 8, 16), cyanGlow);
+        spk.position.set(sx, -0.17, -0.218);
+        areebaPack.add(spk);
+      }
+      areebaPack.add(apBody);
+      areebaPack.visible = false;
+      collarHolder.add(areebaPack);
+      this._areebaPack = areebaPack;
+
+      // Ustad Ji: Royal burgundy & gold embroidered waistcoat shawl collar
+      const ustadShawl = new THREE.Group();
+      const uScarf = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.026, 8, 18), new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.55 }));
+      uScarf.rotation.x = Math.PI / 2 + 0.15;
+      uScarf.position.set(0, 0.02, 0.01);
+      const uTrim = new THREE.Mesh(new THREE.TorusGeometry(0.138, 0.008, 6, 18), goldTrim);
+      uTrim.rotation.x = Math.PI / 2 + 0.15;
+      uTrim.position.set(0, 0.005, 0.012);
+      ustadShawl.add(uScarf, uTrim);
+      ustadShawl.visible = false;
+      collarHolder.add(ustadShawl);
+      this._ustadShawl = ustadShawl;
+
+      // Sufi Dervish: Glowing golden Sufi lantern + mystic waist ring
+      const dervishGear = new THREE.Group();
+      const dRing = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.014, 8, 22), goldTrim);
+      dRing.rotation.x = Math.PI / 2;
+      dRing.position.set(0, -0.26, 0);
+      const lanternBody = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.085, 6), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+      lanternBody.position.set(0.18, -0.26, 0.04);
+      const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.035, 6), goldTrim);
+      lanternCap.position.set(0.18, -0.20, 0.04);
+      dervishGear.add(dRing, lanternBody, lanternCap);
+      dervishGear.visible = false;
+      collarHolder.add(dervishGear);
+      this._dervishGear = dervishGear;
+
+      // Rex (Dino Mascot): Festive Lahore marigold & emerald mascot bandana collar
+      const dinoCollar = new THREE.Group();
+      const dcRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.028, 8, 18), new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.5 }));
+      dcRing.rotation.x = Math.PI / 2 + 0.2;
+      dcRing.position.set(0, 0.02, 0.03);
+      const dcTag = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.4 }));
+      dcTag.position.set(0, -0.02, 0.19);
+      dinoCollar.add(dcRing, dcTag);
+      dinoCollar.visible = false;
+      collarHolder.add(dinoCollar);
+      this._dinoCollar = dinoCollar;
     }
 
     // Girl Skirt Flare + Rex Dino Mascot Wagging Tail + Dorsal Spine Spikes attached smoothly at torso/hips!
@@ -1569,16 +2018,36 @@ export class CharacterRig {
     for (const [wb, side] of [[wristL, 'L'], [wristR, 'R']]) {
       if (!wb) continue;
       const invW = this._boneInvScale(wb);
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.038, 0.045, 12), this._outfitMats.capMain);
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.033, 0.024, 12), this._outfitMats.capMain);
       cuff.scale.setScalar(invW);
-      cuff.position.set(0, -0.015 * invW, 0);
+      cuff.position.set(0, -0.012 * invW, 0);
       wb.add(cuff);
       if (side === 'L') this._wristL = cuff;
       else this._wristR = cuff;
     }
 
-    const footL = this._getBone('Foot.L', 'FootL', 'foot.l');
-    const footR = this._getBone('Foot.R', 'FootR', 'foot.r');
+    const footL = this._getBone('Foot.L', 'FootL', 'foot.l', 'LeftFoot', 'mixamorig:LeftFoot');
+    const footR = this._getBone('Foot.R', 'FootR', 'foot.r', 'RightFoot', 'mixamorig:RightFoot');
+    const kneeL = this._getBone('LowerLeg.L', 'Shin.L', 'LeftLeg', 'mixamorig:LeftLeg');
+    const kneeR = this._getBone('LowerLeg.R', 'Shin.R', 'RightLeg', 'mixamorig:RightLeg');
+    this._cricketPads = [];
+    const padMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.42 });
+    const padStrapMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.45 });
+    for (const kn of [kneeL, kneeR]) {
+      if (!kn) continue;
+      const pK = new THREE.Vector3();
+      kn.getWorldPosition(pK);
+      this.tilt.worldToLocal(pK);
+      const padHolder = this._alignToTiltSpace(kn, new THREE.Vector3(pK.x, Math.max(0.18, pK.y - 0.12), pK.z));
+      const padFront = new THREE.Mesh(new RoundedBoxGeometry(0.11, 0.28, 0.055, 2, 0.015), padMat);
+      padFront.position.set(0, 0, 0.055);
+      const padTop = new THREE.Mesh(new RoundedBoxGeometry(0.10, 0.06, 0.05, 2, 0.012), padStrapMat);
+      padTop.position.set(0, 0.13, 0.058);
+      padHolder.add(padFront, padTop);
+      padHolder.visible = false;
+      this._cricketPads.push(padHolder);
+    }
+
     this._neonSkates = [];
     for (const ft of [footL, footR]) {
       if (!ft) continue;
@@ -1670,6 +2139,7 @@ export class CharacterRig {
         this._kiteBaseQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, 0, 0));
       }
 
+      kiteG.visible = false;
       this.tilt.add(kiteG);
       this.shahiKite = kiteG;
     }
@@ -1678,6 +2148,7 @@ export class CharacterRig {
   }
 
   _makeWarden() {
+    if (this.modelUrl && this.modelUrl.includes('chacha_soldier')) return;
     // Dress Chacha Rasheed as an authentic, seasoned Punjab Traffic Police / Lahore Warden!
     const assets = getLahoreAssets();
     const { clothBumpTex, punjabBandTex, pakBadgeTex } = assets.charDetail || {};
@@ -1996,15 +2467,38 @@ export class CharacterRig {
     if (idle) idle.stop();
   }
 
-  /** Clone the shared materials so tinting one character cannot tint them all. */
+  /** Snapshot pristine base materials once so switching runners never compounds tints or drops shaders. */
   _prepareMaterials() {
+    if (!this._baseMaterials) {
+      this._baseMaterials = new Map();
+      this.model.traverse((o) => {
+        if (!o.isMesh || !o.material) return;
+        this._baseMaterials.set(
+          o,
+          Array.isArray(o.material) ? o.material.map((m) => m.clone()) : o.material.clone()
+        );
+      });
+    }
+    this._applyUpgradedMaterials(this.modelStyle);
+  }
+
+  _applyUpgradedMaterials(style) {
+    if (this._baseMaterials) {
+      this.model.traverse((o) => {
+        if (!o.isMesh || !this._baseMaterials.has(o)) return;
+        const base = this._baseMaterials.get(o);
+        o.material = Array.isArray(base) ? base.map((m) => m.clone()) : base.clone();
+      });
+    }
+    upgradeCharacterMaterials(this.model, { modelStyle: style, warden: this.warden });
     const seen = new Map();
+    this.mats = {};
     this.model.traverse((o) => {
       if (!o.isMesh || !o.material) return;
       const apply = (m) => {
         if (seen.has(m.uuid)) return seen.get(m.uuid);
         const c = m.clone();
-        c.envMapIntensity = 0.88;
+        if (c.envMapIntensity == null) c.envMapIntensity = 0.95;
         if (this._rimUniforms) attachCharacterRimAura(c, this._rimUniforms);
         seen.set(m.uuid, c);
         if (m.name) this.mats[m.name] = c;
@@ -2051,12 +2545,19 @@ export class CharacterRig {
     const c = cosmeticById(id);
     const meta = characterMeta(id);
     const style = meta?.modelStyle || 'rumi';
+    const styleChanged = (this.modelStyle !== style);
     this.modelStyle = style;
+    this._runCadence = meta?.runCadence || 1.0;
+    this._runTilt = meta?.runTilt ?? 0.06;
+    this._leanMul = meta?.leanMul || 1.0;
+    if (styleChanged && this._hasCustomGlb) {
+      this._applyUpgradedMaterials(style);
+    }
     const { clothBumpTex } = getLahoreAssets().charDetail || {};
     const useOwnGltfColors = this._hasCustomGlb;
 
     if (!useOwnGltfColors) {
-      const skinHex = style === 'robot' ? 0x64748b : style === 'dino' ? 0x16a34a : 0xe5a87a;
+      const skinHex = style === 'robot' ? 0x64748b : style === 'dino' ? 0x16a34a : (style === 'noor' ? 0xe5ac86 : 0xe5a87a);
       const hairHex = style === 'robot' ? 0x334155 : style === 'dino' ? 0x15803d : (style === 'ustad' || style === 'warden_runner') ? 0x475569 : 0x1b1512;
 
       this.model.traverse((node) => {
@@ -2064,7 +2565,20 @@ export class CharacterRig {
         const mats = Array.isArray(node.material) ? node.material : [node.material];
         for (const m of mats) {
           if (!m || !m.color || m.map) continue;
-          if (m.name === 'Purple') {
+          if (m.name === 'LimeGreen' && style === 'noor') {
+            m.color.setHex(0x0f766e);
+            m.roughness = 0.44;
+          } else if (m.name === 'Red' && style === 'noor') {
+            m.color.setHex(0x9f1239);
+            m.roughness = 0.44;
+          } else if (m.name === 'Brown' && style === 'noor') {
+            m.color.setHex(0x3b0764);
+            m.roughness = 0.56;
+          } else if (m.name === 'Gold' && style === 'noor') {
+            m.color.setHex(0xfacc15);
+            m.metalness = 0.72;
+            m.roughness = 0.25;
+          } else if (m.name === 'Purple') {
             m.color.setHex(c.jacket);
             m.roughness = 0.56;
             m.metalness = 0.04;
@@ -2092,60 +2606,95 @@ export class CharacterRig {
     }
 
     if (this._outfitMats) {
-      this._outfitMats.capMain.color.setHex(c.accent);
-      this._outfitMats.capTrim.color.setHex(c.jacket);
+      this._outfitMats.capMain.color.setHex(style === 'rumi' ? 0x1e293b : (style === 'zara' ? 0xf5efe6 : c.accent));
+      this._outfitMats.capTrim.color.setHex(style === 'rumi' ? 0x117a65 : c.jacket);
       this._outfitMats.packShell.color.setHex(c.pack);
       this._outfitMats.packTrim.color.setHex(c.accent);
       this._outfitMats.packTrim.emissive.setHex(c.accent);
       this._outfitMats.packCore.color.setHex(c.capsule);
       this._outfitMats.packCore.emissive.setHex(c.capsule);
       this._outfitMats.scarf.color.setHex(style === 'zara' ? 0xffffff : c.accent);
-      if (this._outfitMats.dupatta) this._outfitMats.dupatta.color.setHex(c.accent);
+      if (this._scarfKnitMat) this._scarfKnitMat.color.setHex(style === 'rumi' ? 0xf59e0b : c.accent);
     }
-    // Never strap clunky replacement heads/scarves/bats over distinct custom GLB models!
+    // Toggle Wolf3D_Glasses (Bilal only) & Wolf3D_Headwear (Ustad Ji fedora only)
+    this.model.traverse((n) => {
+      if (n.isMesh && /wolf3d_glasses/i.test(n.name || '')) {
+        n.visible = (style === 'bilal');
+      }
+      if (n.isMesh && /wolf3d_headwear/i.test(n.name || '')) {
+        n.visible = (style === 'ustad');
+      }
+      if (n.isMesh && /wolf3d_hair/i.test(n.name || '')) {
+        n.visible = (style !== 'cyber_night' && style !== 'warden_runner');
+      }
+    });
+
+    // Enable signature 3D gear & silhouettes per character (only skip clunky replacement heads that would clip custom GLB faces)
     const useFallbackHatProps = !useOwnGltfColors;
     if (this.streetCap) this.streetCap.visible = (useFallbackHatProps && style === 'rumi');
-    if (this._rumiPhones) this._rumiPhones.visible = (useFallbackHatProps && style === 'rumi');
+    if (this._rumiPhones) this._rumiPhones.visible = false;
+    if (this._rumiPack) this._rumiPack.visible = (style === 'rumi');
     if (this._zaraHead) this._zaraHead.visible = (useFallbackHatProps && style === 'zara');
-    if (this._zaraDupatta) this._zaraDupatta.visible = (useFallbackHatProps && (style === 'zara' || style === 'mehak'));
+    if (this._zaraBraid) this._zaraBraid.visible = (style === 'zara');
+    if (this._zaraDupatta) this._zaraDupatta.visible = (style === 'zara');
+    if (this._mehakDupatta) this._mehakDupatta.visible = (style === 'mehak');
     if (this._bilalHead) this._bilalHead.visible = (useFallbackHatProps && style === 'bilal');
+    if (this._bilalBand) this._bilalBand.visible = (useFallbackHatProps && style === 'bilal');
+    if (this._bilalHoodUp) this._bilalHoodUp.visible = false;
+    if (this._bilalGear) this._bilalGear.visible = (style === 'bilal');
     if (this._mehakHead) this._mehakHead.visible = (useFallbackHatProps && style === 'mehak');
+    if (this._mehakTikka) this._mehakTikka.visible = (style === 'mehak');
     if (this._aminaHead) this._aminaHead.visible = (useFallbackHatProps && style === 'areeba');
-    if (this._noorHead) this._noorHead.visible = (useFallbackHatProps && style === 'noor');
+    if (this._areebaPhones) this._areebaPhones.visible = (style === 'areeba');
+    if (this._noorHead) this._noorHead.visible = (style === 'noor');
     if (this._robotHead) this._robotHead.visible = (useFallbackHatProps && style === 'robot');
     if (this._robotBody) this._robotBody.visible = (useFallbackHatProps && style === 'robot');
     if (this._dinoHead) this._dinoHead.visible = (useFallbackHatProps && style === 'dino');
     if (this._dinoBody) this._dinoBody.visible = (useFallbackHatProps && style === 'dino');
     if (this._cricketHead) this._cricketHead.visible = (useFallbackHatProps && style === 'cricket');
-    if (this._cricketBat) this._cricketBat.visible = (useFallbackHatProps && style === 'cricket');
-    if (this._dervishHead) this._dervishHead.visible = (useFallbackHatProps && style === 'dervish');
+    if (this._cricketBat) this._cricketBat.visible = (style === 'cricket');
+    if (this._cricketPads) { for (const cp of this._cricketPads) cp.visible = (style === 'cricket'); }
+    if (this._dervishHead) this._dervishHead.visible = (style === 'dervish');
+    if (this._dervishGear) this._dervishGear.visible = (style === 'dervish');
     if (this._ustadHead) this._ustadHead.visible = (useFallbackHatProps && style === 'ustad');
-    if (this._ustadCharkhi) this._ustadCharkhi.visible = (useFallbackHatProps && style === 'ustad');
-    if (this._wardenRunnerHead) this._wardenRunnerHead.visible = (useFallbackHatProps && style === 'warden_runner');
-    if (this._wardenBackBaton) this._wardenBackBaton.visible = (useFallbackHatProps && style === 'warden_runner');
-    if (this._scarfCollar) this._scarfCollar.visible = (useFallbackHatProps && (style === 'rumi' || style === 'zara'));
+    if (this._ustadCharkhi) this._ustadCharkhi.visible = (style === 'ustad');
+    if (this._ustadShawl) this._ustadShawl.visible = (style === 'ustad');
+    if (this._wardenRunnerHead) this._wardenRunnerHead.visible = (style === 'warden_runner');
+    if (this._wardenBackBaton) this._wardenBackBaton.visible = (style === 'warden_runner');
+    if (this._wardenSash) this._wardenSash.visible = (style === 'warden_runner');
+    if (this._wardenBeacon) this._wardenBeacon.visible = (style === 'warden_runner');
+    if (this._noorShield) this._noorShield.visible = (style === 'noor');
+    if (this._mehakKite) this._mehakKite.visible = (style === 'mehak');
+    if (this._zaraPack) this._zaraPack.visible = (useFallbackHatProps && style === 'zara');
+    if (this._areebaPack) this._areebaPack.visible = (style === 'areeba');
+    if (this._dinoCollar) this._dinoCollar.visible = (style === 'dino');
+    if (this._tariqHead) this._tariqHead.visible = (style === 'cyber_night');
+    if (this._tariqBack) this._tariqBack.visible = (style === 'cyber_night');
+    if (this._hiraHead) this._hiraHead.visible = (style === 'hira_punk');
+    if (this._hiraPack) this._hiraPack.visible = (style === 'hira_punk');
+    if (this._scarfCollar) this._scarfCollar.visible = (style === 'rumi' || (useFallbackHatProps && style === 'zara'));
     if (this._scarfTails) {
-      const showScarf = (useFallbackHatProps && (style === 'rumi' || style === 'zara'));
+      const showScarf = (style === 'rumi' || (useFallbackHatProps && style === 'zara'));
       for (const st of this._scarfTails) st.visible = showScarf;
     }
     if (this._royalCape) {
-      this._royalCape.visible = (useFallbackHatProps && (style === 'noor' || style === 'dervish'));
-      if (this._royalCapeMat) this._royalCapeMat.color.setHex(style === 'dervish' ? 0x7f1d1d : c.jacket);
+      this._royalCape.visible = (style === 'noor' || style === 'dervish');
+      if (this._royalCapeMat) this._royalCapeMat.color.setHex(style === 'dervish' ? 0x1e3a8a : c.jacket);
     }
     if (this._girlSkirt) {
-      this._girlSkirt.visible = (useFallbackHatProps && (style === 'mehak' || style === 'noor'));
+      this._girlSkirt.visible = (useFallbackHatProps && (style === 'noor' || style === 'mehak'));
       this._girlSkirt.material.color.setHex(style === 'noor' ? c.accent : c.jacket);
     }
     if (this._neonSkates) {
-      for (const sk of this._neonSkates) sk.visible = (useFallbackHatProps && style === 'areeba');
+      for (const sk of this._neonSkates) sk.visible = (style === 'areeba');
     }
-    if (this._wristL) this._wristL.visible = (useFallbackHatProps && style !== 'robot' && style !== 'dino');
-    if (this._wristR) this._wristR.visible = (useFallbackHatProps && style !== 'robot' && style !== 'dino');
+    if (this._wristL) this._wristL.visible = (style !== 'robot' && style !== 'dino' && style !== 'warden_runner');
+    if (this._wristR) this._wristR.visible = (style !== 'robot' && style !== 'dino' && style !== 'warden_runner');
   }
 
   _play(name, fade = 0.18, { once = false, timeScale = 1 } = {}) {
     const next = this.actions[name];
-    if (!next || next === this.current) {
+    if (!next || (next === this.current && next.isRunning())) {
       if (next) next.timeScale = timeScale;
       return;
     }
@@ -2220,6 +2769,38 @@ export class CharacterRig {
   /** Same signature as the procedural Courier. */
   update(dt, s = {}) {
     const mode = s.mode || 'run';
+    const safeDt = Math.max(0, Math.min(dt, 0.033));
+    const prevMode = this._lastMode || mode;
+    if (prevMode !== mode) {
+      if (prevMode === 'air' && mode === 'run') {
+        // Smooth, weighty landing squash
+        this._squash = -0.11;
+        this._squashVel = 0;
+      } else if (prevMode === 'run' && mode === 'air' && (s.vy ?? 0) > 0.5) {
+        // Subtle takeoff stretch
+        this._squash = 0.06;
+        this._squashVel = 0;
+      } else if (prevMode !== 'slide' && mode === 'slide') {
+        this._squash = -0.07;
+        this._squashVel = 0;
+      }
+      this._lastMode = mode;
+    }
+    this._squash = this._squash || 0;
+    this._squashVel = this._squashVel || 0;
+    // Critically damped spring back to neutral scale (no oscillation or jitter)
+    const springK = 110;
+    const damp = 21;
+    this._squashVel += (-springK * this._squash - damp * this._squashVel) * safeDt;
+    this._squash += this._squashVel * safeDt;
+    if (Math.abs(this._squash) < 0.001 && Math.abs(this._squashVel) < 0.005) {
+      this._squash = 0;
+      this._squashVel = 0;
+    }
+    const sqY = Math.max(0.86, Math.min(1.09, 1 + this._squash));
+    const sqXZ = 1 / Math.sqrt(sqY);
+    this.tilt.scale.set(sqXZ, sqY, sqXZ);
+
     this.setState(mode);
     this.stateT += dt;
     const speed = Math.max(0, s.speed || 0);
@@ -2227,7 +2808,8 @@ export class CharacterRig {
     const ridingRickshaw = !!merged.rickshaw && !merged.jetpack && mode !== 'crash';
     const ridingCycle = !!merged.cycle && !merged.jetpack && !ridingRickshaw && mode !== 'crash';
 
-    this.lean += ((s.lean || 0) - this.lean) * Math.min(1, dt * 12);
+    const targetLean = (s.lean || 0) * (this._leanMul || 1.0);
+    this.lean += (targetLean - this.lean) * Math.min(1, dt * 12);
     if (mode === 'captured') {
       const capK = s.captureBlend ?? 1;
       const flipK = s.flipBlend ?? capK;
@@ -2271,17 +2853,23 @@ export class CharacterRig {
           dropY = -0.10;
         } else {
           const boostMul = s.boost ? 1.35 : 1;
-          const walkFallbackMul = !this.CLIP.matched?.run ? 1.85 : 1;
-          this._play(this.CLIP.run, 0.10, { timeScale: THREE.MathUtils.clamp((speed / 8.2) * boostMul * walkFallbackMul, 0.85, 4.2) });
-          tiltX = s.boost ? 0.24 : 0.06;
+          const walkFallbackMul = !this.CLIP.matched?.run ? 2.25 : 1;
+          const cadence = this._runCadence || 1.0;
+          this._play(this.CLIP.run, 0.10, { timeScale: THREE.MathUtils.clamp((speed / 8.2) * boostMul * walkFallbackMul * cadence, 0.85, 4.4) });
+          const speedLean = Math.min(0.11, Math.max(0, (speed - 9) * 0.006));
+          tiltX = s.boost ? 0.26 : ((this._runTilt ?? 0.06) + speedLean);
+          if (this.modelStyle === 'areeba') {
+            this.root.rotation.z += Math.sin(performance.now() * 0.0065) * 0.055;
+          }
         }
         break;
       }
       case 'air': {
         if (s.jetpack) {
-          this._play(this.CLIP.idle, 0.10, { timeScale: 0.45 });
-          tiltX = 0.10;
-          dropY = 0.04 + Math.sin(performance.now() * 0.008) * 0.04;
+          this._play(this.CLIP.idle, 0.10, { timeScale: 0.40 });
+          const hov = Math.sin(performance.now() * 0.0075);
+          tiltX = 0.48 + hov * 0.04;
+          dropY = 0.08 + hov * 0.05;
         } else if (ridingRickshaw) {
           this._play(this.CLIP.idle, 0.08, { timeScale: 0.35 });
           tiltX = (s.vy ?? 0) > 0 ? -0.14 : 0.10;
@@ -2352,6 +2940,10 @@ export class CharacterRig {
       }
       case 'pose': {
         this._play(this.CLIP.pose, 0.25);
+        const pt = performance.now() * 0.001;
+        dropY = Math.sin(pt * 2.1) * 0.012;
+        this.tilt.rotation.y += Math.sin(pt * 0.95) * 0.08;
+        tiltX = 0.02 + Math.sin(pt * 2.1) * 0.015;
         break;
       }
       case 'idle':
@@ -2361,9 +2953,10 @@ export class CharacterRig {
       }
     }
 
-    this.tilt.rotation.x += (tiltX - this.tilt.rotation.x) * Math.min(1, dt * 14);
-    this.tilt.position.y += (dropY - this.tilt.position.y) * Math.min(1, dt * 14);
-    this.mixer.update(dt);
+    const smoothK = Math.min(1, safeDt * 13);
+    this.tilt.rotation.x += (tiltX - this.tilt.rotation.x) * smoothK;
+    this.tilt.position.y += (dropY - this.tilt.position.y) * smoothK;
+    this.mixer.update(Math.min(dt, 0.05));
     this.tilt.updateMatrixWorld(true);
 
     // ---- Post-mixer sagittal-plane procedural bone posing (base Quaternius rig only so custom GLBs never twist joints) ----

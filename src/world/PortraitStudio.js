@@ -1,5 +1,7 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { COSMETICS, characterMeta } from '../game/Cosmetics.js';
+import { BAKED_RUNNER_PORTRAITS } from '../ui/BakedRunnerPortraits.js';
 import { CharacterRig, loadCharacterGltfForCosmetic } from './CharacterRig.js';
 
 const PORTRAIT_CACHE = new Map();
@@ -29,6 +31,13 @@ function getStudio() {
     studioRenderer.setClearColor(0x000000, 0);
 
     studioScene = new THREE.Scene();
+    try {
+      const pmrem = new THREE.PMREMGenerator(studioRenderer);
+      const envTex = pmrem.fromScene(new RoomEnvironment(studioRenderer), 0.04).texture;
+      studioScene.environment = envTex;
+      studioScene.environmentIntensity = 0.9;
+      pmrem.dispose();
+    } catch {}
     const hemi = new THREE.HemisphereLight(0xfff6e5, 0x22304a, 1.4);
     const key = new THREE.DirectionalLight(0xfff1d6, 2.15);
     key.position.set(2.2, 3.6, 3.2);
@@ -63,12 +72,37 @@ function measureModelBox(root) {
   return box;
 }
 
-export function getCachedPortrait(cosmeticId) {
-  return PORTRAIT_CACHE.get(cosmeticId) || null;
+function resolvePortraitUrl(url) {
+  if (url && typeof window !== 'undefined' && window.__INLINE_IMAGES__) {
+    const clean = url.replace(/^\.\//, '');
+    if (window.__INLINE_IMAGES__[clean]) return window.__INLINE_IMAGES__[clean];
+  }
+  return url;
 }
 
-export async function renderCharacterPortrait(cosmeticId) {
+export function getCachedPortrait(cosmeticId) {
   if (PORTRAIT_CACHE.has(cosmeticId)) return PORTRAIT_CACHE.get(cosmeticId);
+  if (BAKED_RUNNER_PORTRAITS[cosmeticId]) return BAKED_RUNNER_PORTRAITS[cosmeticId];
+  const meta = characterMeta(cosmeticId);
+  return resolvePortraitUrl(meta?.portraitUrl || null);
+}
+
+export async function renderCharacterPortrait(cosmeticId, { skipStaticUrl = false } = {}) {
+  if (PORTRAIT_CACHE.has(cosmeticId)) {
+    const cached = PORTRAIT_CACHE.get(cosmeticId);
+    if (!skipStaticUrl || (typeof cached === 'string' && cached.startsWith('data:'))) {
+      return cached;
+    }
+  }
+  if (!skipStaticUrl) {
+    if (BAKED_RUNNER_PORTRAITS[cosmeticId]) {
+      return BAKED_RUNNER_PORTRAITS[cosmeticId];
+    }
+    const metaPortrait = resolvePortraitUrl(characterMeta(cosmeticId)?.portraitUrl);
+    if (metaPortrait) {
+      return metaPortrait;
+    }
+  }
   const studio = getStudio();
   if (!studio) return null;
 
@@ -104,7 +138,7 @@ export async function renderCharacterPortrait(cosmeticId) {
 
     const h = Math.max(0.8, size.y);
     const w = Math.max(0.5, size.x, size.z);
-    const dist = Math.max(h * 1.65, w * 1.85);
+    const dist = meta?.modelStyle === 'dino' ? Math.max(h * 1.25, w * 1.30) : Math.max(h * 1.65, w * 1.85);
     const lookY = box.min.y + h * 0.53;
 
     studio.camera.position.set(center.x + dist * 0.08, lookY + h * 0.06, center.z + dist);
