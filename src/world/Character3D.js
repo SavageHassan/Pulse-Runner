@@ -350,11 +350,51 @@ export class Character3D {
       badge.position.set(0.10, 0.06, 0.142);
       this.chest.add(crossBelt, waistBelt, buckle, radioMic, badge);
 
+      // High-vis Lahore Traffic Police reflective chest & shoulder bands
+      const hiVisMat = new THREE.MeshStandardMaterial({
+        color: 0xd9f99d, emissive: 0xa3e635, emissiveIntensity: 0.42, roughness: 0.28, metalness: 0.15
+      });
+      const frontHiVis = new THREE.Mesh(rbox(0.39, 0.032, 0.275, 0.008), hiVisMat);
+      frontHiVis.position.set(0, -0.055, 0);
+      const upperHiVis = new THREE.Mesh(rbox(0.41, 0.024, 0.27, 0.006), hiVisMat);
+      upperHiVis.position.set(0, 0.015, 0);
+      this.chest.add(frontHiVis, upperHiVis);
+
+      // Brass shirt buttons down center placket
+      for (let bi = 0; bi < 3; bi++) {
+        const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.016, 10), M.accent);
+        btn.rotation.x = Math.PI / 2;
+        btn.position.set(0, -0.13 + bi * 0.095, 0.142);
+        this.chest.add(btn);
+      }
+
+      // Utility belt pouches & radio holster
+      const pouchL = new THREE.Mesh(rbox(0.075, 0.095, 0.055, 0.012), leatherMat);
+      pouchL.position.set(-0.18, -0.22, 0.08);
+      const pouchR = new THREE.Mesh(rbox(0.075, 0.095, 0.055, 0.012), leatherMat);
+      pouchR.position.set(0.18, -0.22, 0.08);
+      this.chest.add(pouchL, pouchR);
+
+      // Flashing red/blue shoulder patrol beacon
+      const beaconG = new THREE.Group();
+      const bBase = new THREE.Mesh(rbox(0.088, 0.032, 0.046, 0.008), visorMat);
+      const bRed = new THREE.Mesh(sphere(0.022, 8), new THREE.MeshBasicMaterial({ color: 0xff2a4b }));
+      const bBlue = new THREE.Mesh(sphere(0.022, 8), new THREE.MeshBasicMaterial({ color: 0x2563eb }));
+      bRed.position.set(-0.021, 0.024, 0.01);
+      bBlue.position.set(0.021, 0.024, 0.01);
+      beaconG.add(bBase, bRed, bBlue);
+      beaconG.position.set(0.165, 0.165, 0.02);
+      this.chest.add(beaconG);
+      this._wardenPatrolRed = bRed;
+      this._wardenPatrolBlue = bBlue;
+
       // Epaulets with brass rank pips
       for (const sx of [-0.155, 0.155]) {
-        const ep = new THREE.Mesh(rbox(0.11, 0.024, 0.072, 0.008), M.trousers);
+        const ep = new THREE.Mesh(rbox(0.115, 0.026, 0.074, 0.008), M.trousers);
         ep.position.set(sx, 0.155, 0);
-        this.chest.add(ep);
+        const pip = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.012, 8), M.accent);
+        pip.position.set(sx, 0.172, 0);
+        this.chest.add(ep, pip);
       }
 
       // Turned hardwood Lathi / Danda baton in right hand
@@ -1072,15 +1112,25 @@ export class Character3D {
       }
       case 'stumble': {
         reset();
-        const w = Math.sin(this.stateT * 26) * 0.16;
-        this.root.rotation.z = -this.lean * 0.26 + w;
-        this.torso.rotation.x = 0.45;
-        this.head.rotation.x = -0.3;
-        AL.hip.rotation.x = -1.6 + w; AR.hip.rotation.x = -1.3 - w;
-        AL.knee.rotation.x = -0.5; AR.knee.rotation.x = -0.5;
-        this.phase += dt * 9;
-        set(L, Math.sin(this.phase) * 0.6);
-        set(R, Math.sin(this.phase + Math.PI) * 0.6);
+        const rec = Math.exp(-this.stateT * 4.2);
+        const tripArc = Math.sin(Math.min(Math.PI, this.stateT * 7.5)) * rec;
+        const sway = Math.sin(this.stateT * 8.2);
+        this.hips.position.y = 0.88 - 0.14 * tripArc - 0.04 * rec;
+        this.root.rotation.z = -this.lean * 0.22 + sway * 0.13 * rec;
+        this.torso.rotation.x = 0.34 * rec + 0.08;
+        this.chest.rotation.y = sway * 0.18 * rec;
+        this.head.rotation.x = -0.26 * rec;
+        this.head.rotation.y = -sway * 0.12 * rec;
+        // Asymmetric windmill catch-balance arms decaying smoothly into run swing
+        AL.hip.rotation.x = (-1.15 + sway * 0.26) * rec;
+        AR.hip.rotation.x = (-0.75 - sway * 0.30) * rec;
+        AL.hip.rotation.z = -0.45 * rec;
+        AR.hip.rotation.z = 0.45 * rec;
+        AL.knee.rotation.x = -0.55 * rec;
+        AR.knee.rotation.x = -0.45 * rec;
+        this.phase += dt * (8.5 + (1 - rec) * 4.0);
+        set(L, Math.sin(this.phase) * (0.55 + (1 - rec) * 0.35));
+        set(R, Math.sin(this.phase + Math.PI) * (0.55 + (1 - rec) * 0.35));
         break;
       }
       case 'crash': {
@@ -1097,33 +1147,35 @@ export class Character3D {
       case 'captured': {
         reset();
         const capK = s.captureBlend ?? 1;
-        const w = this.stateT * 9.5;
-        this.hips.position.y = 0.88;
-        this.torso.rotation.x = 0.12 * capK;
-        set(R, 0.04 * capK);
-        R.knee.rotation.x = 0;
-        set(L, (0.55 + Math.sin(w) * 0.34) * capK);
-        L.knee.rotation.x = (-1.1 + Math.cos(w) * 0.25) * capK;
-        AL.hip.rotation.x = (-1.85 + Math.sin(w * 1.1) * 0.28) * capK;
-        AR.hip.rotation.x = (-1.85 + Math.cos(w * 1.05) * 0.28) * capK;
-        AL.hip.rotation.z = -0.76 * capK;
-        AR.hip.rotation.z = 0.76 * capK;
+        const sigh = Math.sin(this.stateT * 3.4);
+        this.hips.position.y = 0.85 - 0.04 * capK;
+        this.torso.rotation.x = 0.14 * capK;
+        this.head.rotation.y = -0.34 * capK;
+        this.head.rotation.x = 0.16 * capK;
+        set(L, 0.06 * capK);
+        set(R, -0.06 * capK);
+        // Upright busted surrender arms raised chest-high
+        AL.hip.rotation.x = (-1.18 + sigh * 0.06) * capK;
+        AR.hip.rotation.x = (-1.12 - sigh * 0.06) * capK;
+        AL.hip.rotation.z = -0.24 * capK;
+        AR.hip.rotation.z = 0.24 * capK;
+        AL.knee.rotation.x = -0.90 * capK;
+        AR.knee.rotation.x = -0.88 * capK;
         break;
       }
       case 'capture': {
         reset();
         const grab = s.grabBlend ?? 1;
-        const hoist = Math.max(0, Math.min(1, (grab - 0.35) / 0.65));
-        const reachLow = 1 - hoist;
-        const w = Math.sin(this.stateT * 12) * 0.28;
-        this.torso.rotation.x = 0.34 * reachLow - 0.05 * hoist;
-        // Left arm reaches down to snatch Rumi's ankle, then hoists high overhead!
-        AL.hip.rotation.x = -1.25 * reachLow - 2.38 * hoist;
-        AL.hip.rotation.z = -0.22;
-        AL.knee.rotation.x = -0.25;
-        // Right arm brandishes wooden lathi baton high!
-        AR.hip.rotation.x = -2.05 + w;
-        AR.hip.rotation.z = 0.38;
+        const wag = Math.sin(this.stateT * 10.5) * 0.24;
+        this.torso.rotation.x = 0.14 * (1 - grab) + 0.06 * grab;
+        this.head.rotation.y = 0.26 * grab;
+        // Left arm grips runner's shoulder firmly
+        AL.hip.rotation.x = -1.28 * grab - 0.45 * (1 - grab);
+        AL.hip.rotation.z = 0.28 * grab;
+        AL.knee.rotation.x = -0.34 * grab;
+        // Right arm raises wooden lathi baton & shakes it!
+        AR.hip.rotation.x = -1.92 + wag;
+        AR.hip.rotation.z = 0.36;
         break;
       }
       case 'glance': {
@@ -1222,6 +1274,11 @@ export class Character3D {
           this.shahiKite.scale.setScalar(1.0);
         }
       }
+    }
+    if (this._wardenPatrolRed && this._wardenPatrolBlue) {
+      const strobe = Math.sin(performance.now() * 0.016) > 0;
+      this._wardenPatrolRed.visible = strobe;
+      this._wardenPatrolBlue.visible = !strobe;
     }
     if (this.headAlert) {
       this.headAlert.visible = !!s.alertActive;

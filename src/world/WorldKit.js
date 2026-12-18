@@ -1421,15 +1421,46 @@ export function buildMysteryBox() {
     face.userData.noOutline = true;
     g.add(face);
   }
+  // Ornate brass front lockplate & corner rivets
+  const brassMat = flatMat(0xfde047, { roughness: 0.18, metalness: 0.85, emissive: 0.25, emissiveColor: 0xf59e0b });
+  const lockPlate = mesh(box(0.24, 0.20, 0.06, 0.02), brassMat, { y: 0.72, z: 0.48, cast: false });
+  const lockKey = mesh(cyl(0.03, 0.03, 0.08, 10), flatMat(0x0f172a, { roughness: 0.3 }), { y: 0.71, z: 0.50, rx: Math.PI / 2, cast: false });
+  g.add(lockPlate, lockKey);
+  for (const sx of [-0.44, 0.44]) {
+    for (const sz of [-0.44, 0.44]) {
+      g.add(mesh(cyl(0.045, 0.045, 0.05, 8), brassMat, { x: sx, y: 0.96, z: sz, cast: false }));
+    }
+  }
+  // Dual glowing Aura: base golden halo + elevated cyan energy ring + soft glow column
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.68, 0.03, 8, 28),
-    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false })
+    new THREE.TorusGeometry(0.76, 0.045, 10, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.80, blending: THREE.AdditiveBlending, depthWrite: false })
   );
   ring.rotation.x = Math.PI / 2;
   ring.position.y = 0.06;
   ring.userData.noOutline = true;
   g.add(ring);
+
+  const auraRing2 = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.028, 8, 28),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false })
+  );
+  auraRing2.position.y = 0.52;
+  auraRing2.rotation.x = 0.42;
+  auraRing2.userData.noOutline = true;
+  g.add(auraRing2);
+
+  const glowCol = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.54, 0.78, 1.55, 20, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  );
+  glowCol.position.y = 0.78;
+  glowCol.userData.noOutline = true;
+  g.add(glowCol);
+
   g.userData.ring = ring;
+  g.userData.auraRing2 = auraRing2;
+  g.userData.glowCol = glowCol;
   g.userData.isMysteryBox = true;
   return g;
 }

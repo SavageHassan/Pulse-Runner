@@ -53,8 +53,8 @@ test('goals roll per local day and week and track progress', () => {
   const g = new Goals(p);
   assert.equal(p.goals.dailyKey, dayKey());
   assert.equal(p.goals.weeklyKey, weekKey());
-  assert.equal(p.goals.daily.length, 3);
-  assert.equal(p.goals.weekly.length, 2);
+  assert.equal(p.goals.daily.length, 5);
+  assert.equal(p.goals.weekly.length, 4);
 
   const before = g.all.map((x) => x.key).join(',');
   g.refresh();

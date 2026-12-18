@@ -999,29 +999,368 @@ export function buildStreetPlanter() {
   return compactStaticGroup(g);
 }
 
-/** Iconic Pakistani Honda CD-70 motorcycle — rubber tires flush on y = 0 */
+const _cg125TexMats = new Map();
+function _getCG125TankDecalMat(tankHex) {
+  const key = `tank_${tankHex}`;
+  if (_cg125TexMats.has(key)) return _cg125TexMats.get(key);
+  if (typeof document === 'undefined') {
+    const fallback = mat(tankHex, { roughness: 0.24, metalness: 0.55 });
+    _cg125TexMats.set(key, fallback);
+    return fallback;
+  }
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 192;
+  const ctx = c.getContext('2d');
+  const hexStr = '#' + (tankHex >>> 0).toString(16).padStart(6, '0');
+  const isRed = ((tankHex >> 16) & 255) > ((tankHex & 255) + 40);
+  // Base gloss tank color
+  const grad = ctx.createLinearGradient(0, 0, 0, c.height);
+  grad.addColorStop(0, isRed ? '#ef233c' : '#2b2d34');
+  grad.addColorStop(0.55, hexStr);
+  grad.addColorStop(1, isRed ? '#8b0000' : '#0f1115');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, c.width, c.height);
+  // Classic CG 125 angled racing stripe (white + gold/silver)
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, 128);
+  ctx.lineTo(512, 82);
+  ctx.lineTo(512, 108);
+  ctx.lineTo(0, 152);
+  ctx.closePath();
+  ctx.fillStyle = '#f8fafc';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(0, 150);
+  ctx.lineTo(512, 106);
+  ctx.lineTo(512, 122);
+  ctx.lineTo(0, 166);
+  ctx.closePath();
+  ctx.fillStyle = isRed ? '#fbbf24' : '#ef4444';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(32, 114);
+  ctx.lineTo(480, 72);
+  ctx.lineTo(480, 80);
+  ctx.lineTo(32, 121);
+  ctx.closePath();
+  ctx.fillStyle = isRed ? '#111827' : '#d1d5db';
+  ctx.fill();
+  ctx.restore();
+  // HONDA badge + wing mark
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.lineWidth = 4;
+  ctx.font = 'italic 900 54px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.strokeText('HONDA', 256, 62);
+  ctx.fillText('HONDA', 256, 62);
+  // Subtle wing lines under text
+  ctx.fillStyle = isRed ? '#fde68a' : '#f8fafc';
+  ctx.fillRect(156, 86, 200, 4);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const m = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.22,
+    metalness: 0.42
+  });
+  _cg125TexMats.set(key, m);
+  return m;
+}
+
+function _getCG125SideBadgeMat(tankHex) {
+  const key = `side_${tankHex}`;
+  if (_cg125TexMats.has(key)) return _cg125TexMats.get(key);
+  if (typeof document === 'undefined') {
+    const fallback = mat(tankHex, { roughness: 0.26, metalness: 0.50 });
+    _cg125TexMats.set(key, fallback);
+    return fallback;
+  }
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const hexStr = '#' + (tankHex >>> 0).toString(16).padStart(6, '0');
+  const isRed = ((tankHex >> 16) & 255) > ((tankHex & 255) + 40);
+  ctx.fillStyle = hexStr;
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.fillStyle = isRed ? '#fbbf24' : '#ef4444';
+  ctx.fillRect(14, 18, 228, 10);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'italic 900 42px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CG 125', 128, 72);
+  ctx.fillStyle = 'rgba(255,255,255,0.65)';
+  ctx.font = 'bold 16px sans-serif';
+  ctx.fillText('SPECIAL EDITION', 128, 104);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.MeshStandardMaterial({
+    map: tex,
+    roughness: 0.24,
+    metalness: 0.45
+  });
+  _cg125TexMats.set(key, m);
+  return m;
+}
+
+function _getPunjabPlateMat() {
+  const key = 'plate_leb125';
+  if (_cg125TexMats.has(key)) return _cg125TexMats.get(key);
+  if (typeof document === 'undefined') {
+    const fallback = mat(0xf8fafc, { roughness: 0.55 });
+    _cg125TexMats.set(key, fallback);
+    return fallback;
+  }
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, 256, 128);
+  // Green Punjab header bar
+  ctx.fillStyle = '#15803d';
+  ctx.fillRect(0, 0, 256, 32);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('PUNJAB', 128, 22);
+  // Border
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 250, 122);
+  // Number
+  ctx.fillStyle = '#0f172a';
+  ctx.font = '900 48px sans-serif';
+  ctx.fillText('LEB 125', 128, 86);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45, metalness: 0.1 });
+  _cg125TexMats.set(key, m);
+  return m;
+}
+
+/** Iconic Pakistani Honda CG 125 motorcycle — spoked chrome wheels flush on y = 0 */
 export function buildCD70Bike(tankHex = 0xdc2626) {
   const g = new THREE.Group();
   const y0 = 0; // Track.js places bikes on 0.22 sidewalks
-  const tyreM = mat(0x18181b, { roughness: 0.9 });
-  const chromeM = mat(0xd4d4d8, { roughness: 0.22, metalness: 0.85 });
-  const tankM = mat(tankHex, { roughness: 0.32, metalness: 0.35 });
-  const seatM = mat(0x1f2937, { roughness: 0.85 });
-  const lampM = mat(0xfff3c4, { emissive: 1.4 });
+  const wheelY = y0 + 0.305; // tire radius 0.255 + tube 0.050 = 0.305 -> flush on y = 0
+  const frontZ = -0.58;
+  const rearZ = 0.56;
 
-  for (const z of [-0.62, 0.62]) {
-    part(g, torus(0.30, 0.06, 12), tyreM, { y: y0 + 0.35, z, ry: Math.PI / 2 });
-    part(g, cyl(0.12, 0.12, 0.12, 8), chromeM, { y: y0 + 0.35, z, rz: Math.PI / 2 });
+  // Materials
+  const tyreM = mat(0x141619, { roughness: 0.92, metalness: 0.04 });
+  const frameM = mat(0x18181b, { roughness: 0.48, metalness: 0.38 });
+  const seatM = mat(0x1a1d22, { roughness: 0.86, metalness: 0.05 });
+  const rubberM = mat(0x1e2024, { roughness: 0.92, metalness: 0.02 });
+  const chromeM = mat(0xe4e4e7, { roughness: 0.16, metalness: 0.92 });
+  const aluM = mat(0xa8b0b8, { roughness: 0.34, metalness: 0.72 });
+  const darkMetalM = mat(0x3f444c, { roughness: 0.42, metalness: 0.65 });
+  const tankM = mat(tankHex, { roughness: 0.22, metalness: 0.50 });
+  const tankDecalM = _getCG125TankDecalMat(tankHex);
+  const sideBadgeM = _getCG125SideBadgeMat(tankHex);
+  const plateM = _getPunjabPlateMat();
+  const lampM = mat(0xfff8dc, { emissive: 1.55, roughness: 0.15 });
+  const tailM = mat(0xef4444, { emissive: 1.15, roughness: 0.25 });
+  const amberM = mat(0xf59e0b, { emissive: 0.85, roughness: 0.25 });
+  const dialM = mat(0x1e293b, { roughness: 0.3, metalness: 0.5 });
+
+  // ── 1. Spoked Chrome Wheels (front & rear) ──
+  for (const z of [frontZ, rearZ]) {
+    const isRear = z > 0;
+    const tubeR = isRear ? 0.050 : 0.044;
+    // Deep tread rubber tire
+    part(g, torus(0.255, tubeR, 14), tyreM, { y: wheelY, z, ry: Math.PI / 2 });
+    // Shiny chrome rim band
+    part(g, torus(0.214, 0.015, 12), chromeM, { y: wheelY, z, ry: Math.PI / 2 });
+    // Brake drum hub + backing plate
+    part(g, cyl(isRear ? 0.082 : 0.072, isRear ? 0.082 : 0.072, 0.092, 12), aluM, { y: wheelY, z, rz: Math.PI / 2 });
+    part(g, cyl(0.022, 0.022, 0.18, 8), chromeM, { y: wheelY, z, rz: Math.PI / 2 });
+    // 10 crisp wire spokes (5 radial pairs)
+    for (let i = 0; i < 5; i++) {
+      const ang = (i / 5) * Math.PI;
+      part(g, cyl(0.0045, 0.0045, 0.425, 4), chromeM, {
+        x: (i % 2 === 0 ? 0.012 : -0.012),
+        y: wheelY,
+        z,
+        rx: ang
+      });
+    }
+    // Rear sprocket disc on left side
+    if (isRear) {
+      part(g, cyl(0.095, 0.095, 0.012, 12), darkMetalM, { x: -0.056, y: wheelY, z, rz: Math.PI / 2 });
+    }
   }
-  part(g, rbox(0.24, 0.34, 0.56, 0.05), chromeM, { y: y0 + 0.42, z: 0.02 });
-  part(g, cyl(0.055, 0.065, 1.05, 8), chromeM, { x: 0.16, y: y0 + 0.34, z: 0.22, rx: Math.PI / 2 });
-  part(g, rbox(0.28, 0.24, 0.54, 0.08), tankM, { y: y0 + 0.74, z: -0.22 });
-  part(g, rbox(0.26, 0.14, 0.68, 0.05), seatM, { y: y0 + 0.70, z: 0.34 });
-  part(g, cyl(0.035, 0.035, 0.68, 6), chromeM, { y: y0 + 0.66, z: -0.52, rx: 0.28 });
-  part(g, cyl(0.025, 0.025, 0.62, 6), chromeM, { y: y0 + 0.96, z: -0.44, rz: Math.PI / 2 });
-  part(g, sph(0.11, 8), lampM, { y: y0 + 0.84, z: -0.64 });
 
-  g.rotation.z = 0.08;
+  // ── 2. Curved Chrome Fenders (Front & Rear Mudguards) ──
+  const frontFenderGeo = new THREE.TorusGeometry(0.312, 0.042, 7, 14, Math.PI * 0.56);
+  part(g, frontFenderGeo, chromeM, { y: wheelY + 0.008, z: frontZ, rx: -Math.PI * 0.28, ry: Math.PI / 2 });
+  const rearFenderGeo = new THREE.TorusGeometry(0.315, 0.048, 7, 14, Math.PI * 0.60);
+  part(g, rearFenderGeo, chromeM, { y: wheelY + 0.012, z: rearZ, rx: -Math.PI * 0.34, ry: Math.PI / 2 });
+  // Front fender stays
+  for (const sx of [-0.072, 0.072]) {
+    part(g, cyl(0.007, 0.007, 0.28, 5), chromeM, { x: sx, y: wheelY + 0.14, z: frontZ + 0.12, rx: -0.58 });
+  }
+
+  // ── 3. Double-Cradle Black Steel Frame & Swingarm ──
+  // Steering head tube
+  part(g, cyl(0.028, 0.028, 0.22, 8), frameM, { y: y0 + 0.77, z: -0.37, rx: 0.42 });
+  // Front downtube
+  part(g, cyl(0.018, 0.018, 0.46, 6), frameM, { y: y0 + 0.50, z: -0.25, rx: 0.52 });
+  // Lower engine cradle bars
+  for (const sx of [-0.075, 0.075]) {
+    part(g, cyl(0.013, 0.013, 0.48, 6), frameM, { x: sx, y: y0 + 0.27, z: -0.02, rx: Math.PI / 2 });
+    // Rear swingarm arms
+    part(g, rbox(0.022, 0.036, 0.42, 0.006), frameM, { x: sx * 1.12, y: wheelY + 0.005, z: 0.36 });
+  }
+  // Subframe rails under seat
+  for (const sx of [-0.088, 0.088]) {
+    part(g, cyl(0.013, 0.013, 0.56, 6), frameM, { x: sx, y: y0 + 0.62, z: 0.32, rx: Math.PI / 2 + 0.08 });
+  }
+  // Kickstand / side stand touching ground (leans slightly left)
+  part(g, cyl(0.009, 0.007, 0.30, 5), frameM, { x: -0.11, y: y0 + 0.145, z: 0.10, rz: 0.26, rx: 0.22 });
+
+  // ── 4. Iconic Upright Air-Cooled 125cc OHV Engine ──
+  // Lower crankcase
+  part(g, rbox(0.20, 0.19, 0.30, 0.045), aluM, { y: y0 + 0.36, z: -0.02 });
+  // Clutch cover (right) & stator cover (left)
+  part(g, cyl(0.095, 0.095, 0.055, 12), aluM, { x: 0.10, y: y0 + 0.34, z: -0.01, rz: Math.PI / 2 });
+  part(g, cyl(0.082, 0.082, 0.050, 12), aluM, { x: -0.10, y: y0 + 0.34, z: 0.01, rz: Math.PI / 2 });
+  // Upright cylinder barrel + 6 stacked cooling fins
+  part(g, cyl(0.068, 0.072, 0.19, 10), aluM, { y: y0 + 0.51, z: -0.10, rx: -0.10 });
+  for (let i = 0; i < 6; i++) {
+    const finW = 0.175 + (i >= 4 ? 0.018 : 0);
+    const finD = 0.145 + (i >= 4 ? 0.020 : 0);
+    part(g, rbox(finW, 0.012, finD, 0.004), darkMetalM, {
+      y: y0 + 0.44 + i * 0.028,
+      z: -0.10 - i * 0.003,
+      rx: -0.10
+    });
+  }
+  // Chrome OHV rocker cover
+  part(g, rbox(0.14, 0.042, 0.13, 0.014), chromeM, { y: y0 + 0.61, z: -0.12, rx: -0.10 });
+  // Carburetor + intake manifold
+  part(g, cyl(0.036, 0.036, 0.10, 8), aluM, { y: y0 + 0.51, z: 0.02, rx: Math.PI / 2 });
+  // Kickstarter (right) + gear lever (left) + twin footpegs
+  part(g, cyl(0.009, 0.009, 0.21, 5), chromeM, { x: 0.135, y: y0 + 0.39, z: 0.12, rx: -0.45 });
+  part(g, rbox(0.065, 0.020, 0.024, 0.006), rubberM, { x: 0.165, y: y0 + 0.47, z: 0.16 });
+  for (const sx of [-0.155, 0.155]) {
+    part(g, cyl(0.016, 0.016, 0.11, 6), rubberM, { x: sx, y: y0 + 0.27, z: 0.08, rz: Math.PI / 2 });
+  }
+  // Full chrome chain guard (left rear)
+  part(g, rbox(0.042, 0.125, 0.52, 0.02), chromeM, { x: -0.095, y: wheelY + 0.03, z: 0.34 });
+
+  // ── 5. Full-Length Sweeping Chrome Exhaust Pipe & Muffler ──
+  // Header downpipe from cylinder front port
+  part(g, cyl(0.024, 0.024, 0.36, 8), chromeM, { x: 0.095, y: y0 + 0.44, z: -0.22, rx: 0.35, rz: -0.18 });
+  // Mid elbow under engine right side
+  part(g, cyl(0.024, 0.026, 0.36, 8), chromeM, { x: 0.135, y: y0 + 0.27, z: 0.04, rx: Math.PI / 2 });
+  // Iconic long tapered CG 125 chrome silencer muffler
+  part(g, cyl(0.048, 0.034, 0.62, 12), chromeM, { x: 0.152, y: y0 + 0.31, z: 0.48, rx: Math.PI / 2 - 0.09 });
+  // Exhaust heat shield plate
+  part(g, rbox(0.016, 0.070, 0.36, 0.006), aluM, { x: 0.194, y: y0 + 0.32, z: 0.36, rx: -0.09 });
+  // Dark exhaust tip opening
+  part(g, cyl(0.026, 0.026, 0.03, 10), frameM, { x: 0.152, y: y0 + 0.335, z: 0.785, rx: Math.PI / 2 - 0.09 });
+
+  // ── 6. Twin Rear Chrome Shock Absorbers ──
+  for (const sx of [-0.118, 0.118]) {
+    part(g, cyl(0.017, 0.017, 0.34, 8), chromeM, { x: sx, y: y0 + 0.49, z: 0.48, rx: -0.34 });
+    // Upper chrome shroud
+    part(g, cyl(0.028, 0.028, 0.12, 8), chromeM, { x: sx, y: y0 + 0.56, z: 0.44, rx: -0.34 });
+    // Lower coil-spring sleeve rings
+    for (let s = 0; s < 4; s++) {
+      part(g, torus(0.022, 0.0055, 8), frameM, {
+        x: sx,
+        y: y0 + 0.39 + s * 0.028,
+        z: 0.525 - s * 0.010,
+        rx: Math.PI / 2 - 0.34
+      });
+    }
+  }
+
+  // ── 7. Sculpted CG 125 Fuel Tank + HONDA Racing Decal ──
+  part(g, rbox(0.255, 0.215, 0.49, 0.072), tankM, { y: y0 + 0.755, z: -0.14, rx: -0.06 });
+  // Side decal plates with authentic HONDA + white/gold CG 125 stripes
+  const decalGeo = new THREE.PlaneGeometry(0.39, 0.145);
+  part(g, decalGeo, tankDecalM, { x: -0.130, y: y0 + 0.755, z: -0.14, ry: -Math.PI / 2, rx: -0.06 });
+  part(g, decalGeo, tankDecalM, { x: 0.130, y: y0 + 0.755, z: -0.14, ry: Math.PI / 2, rx: -0.06 });
+  // Chrome fuel cap on top of tank
+  part(g, cyl(0.036, 0.038, 0.022, 10), chromeM, { y: y0 + 0.87, z: -0.17, rx: -0.06 });
+
+  // ── 8. Glossy Side Battery Covers ("CG 125" Badge) ──
+  part(g, rbox(0.23, 0.145, 0.24, 0.028), tankM, { y: y0 + 0.585, z: 0.16 });
+  const sideGeo = new THREE.PlaneGeometry(0.20, 0.105);
+  part(g, sideGeo, sideBadgeM, { x: -0.118, y: y0 + 0.585, z: 0.16, ry: -Math.PI / 2 });
+  part(g, sideGeo, sideBadgeM, { x: 0.118, y: y0 + 0.585, z: 0.16, ry: Math.PI / 2 });
+
+  // ── 9. Quilted Flat-Top Black Seat & Chrome Grab Rail ──
+  part(g, rbox(0.235, 0.115, 0.56, 0.044), seatM, { y: y0 + 0.705, z: 0.36 });
+  // Subtle ribbed stitching ridges across seat top
+  for (let r = 0; r < 5; r++) {
+    part(g, rbox(0.195, 0.014, 0.028, 0.006), rubberM, { y: y0 + 0.762, z: 0.16 + r * 0.095 });
+  }
+  // Chrome rear passenger grab rail
+  for (const sx of [-0.115, 0.115]) {
+    part(g, cyl(0.011, 0.011, 0.32, 6), chromeM, { x: sx, y: y0 + 0.735, z: 0.58, rx: Math.PI / 2 - 0.12 });
+  }
+  part(g, cyl(0.011, 0.011, 0.235, 6), chromeM, { y: y0 + 0.755, z: 0.735, rz: Math.PI / 2 });
+
+  // ── 10. Telescopic Front Forks, Headlight, Gauges, Handlebars & Mirrors ──
+  for (const sx of [-0.072, 0.072]) {
+    // Upper chrome stanchion
+    part(g, cyl(0.017, 0.017, 0.36, 8), chromeM, { x: sx, y: y0 + 0.68, z: -0.45, rx: 0.42 });
+    // Black rubber fork gaiter boot
+    part(g, cyl(0.026, 0.024, 0.11, 8), rubberM, { x: sx, y: y0 + 0.56, z: -0.50, rx: 0.42 });
+    // Lower brushed aluminum slider leg down to axle
+    part(g, cyl(0.022, 0.021, 0.27, 8), aluM, { x: sx, y: y0 + 0.41, z: -0.54, rx: 0.42 });
+  }
+  // Upper & lower triple-clamp yokes
+  part(g, rbox(0.18, 0.026, 0.065, 0.008), aluM, { y: y0 + 0.84, z: -0.39, rx: 0.42 });
+  part(g, rbox(0.18, 0.026, 0.065, 0.008), frameM, { y: y0 + 0.68, z: -0.45, rx: 0.42 });
+  // Classic round chrome headlight bucket + bright glass lens
+  part(g, cyl(0.088, 0.070, 0.105, 14), chromeM, { y: y0 + 0.80, z: -0.54, rx: Math.PI / 2 });
+  part(g, sph(0.078, 12), lampM, { y: y0 + 0.80, z: -0.59, sz: 0.45 });
+  // Front amber turn signals on chrome stalks
+  for (const sx of [-0.145, 0.145]) {
+    part(g, cyl(0.007, 0.007, 0.07, 5), chromeM, { x: sx * 0.8, y: y0 + 0.78, z: -0.53, rz: Math.PI / 2 });
+    part(g, rbox(0.044, 0.030, 0.032, 0.01), amberM, { x: sx, y: y0 + 0.78, z: -0.53 });
+  }
+  // Dual analog speedometer & tachometer chrome cups
+  for (const sx of [-0.046, 0.046]) {
+    part(g, cyl(0.038, 0.034, 0.056, 10), chromeM, { x: sx, y: y0 + 0.905, z: -0.47, rx: -0.48 });
+    part(g, cyl(0.031, 0.031, 0.008, 10), dialM, { x: sx, y: y0 + 0.928, z: -0.456, rx: -0.48 });
+  }
+  // Swept chrome handlebars + black rubber grips + brake/clutch levers
+  part(g, cyl(0.013, 0.013, 0.56, 8), chromeM, { y: y0 + 0.96, z: -0.35, rz: Math.PI / 2 });
+  for (const sx of [-0.26, 0.26]) {
+    // Handlebar riser sweep back
+    part(g, cyl(0.012, 0.012, 0.10, 6), chromeM, { x: sx * 0.96, y: y0 + 0.955, z: -0.32, rx: Math.PI / 2, ry: sx > 0 ? -0.35 : 0.35 });
+    // Ribbed black rubber grip
+    part(g, cyl(0.019, 0.019, 0.11, 8), rubberM, { x: sx * 1.08, y: y0 + 0.955, z: -0.30, rx: Math.PI / 2, ry: sx > 0 ? -0.35 : 0.35 });
+    // Lever blade
+    part(g, rbox(0.012, 0.010, 0.095, 0.003), aluM, { x: sx * 0.88, y: y0 + 0.945, z: -0.37, ry: sx > 0 ? 0.2 : -0.2 });
+    // Rear-view mirror stem + round chrome mirror head
+    part(g, cyl(0.0055, 0.0055, 0.19, 5), chromeM, { x: sx * 0.78, y: y0 + 1.045, z: -0.34, rz: sx > 0 ? -0.22 : 0.22 });
+    part(g, cyl(0.044, 0.044, 0.014, 10), chromeM, { x: sx * 0.88, y: y0 + 1.135, z: -0.34, rx: Math.PI / 2 });
+  }
+
+  // ── 11. Rear Taillight, Turn Signals & Punjab License Plate ──
+  part(g, rbox(0.095, 0.062, 0.055, 0.012), frameM, { y: y0 + 0.655, z: 0.77 });
+  part(g, rbox(0.078, 0.046, 0.022, 0.008), tailM, { y: y0 + 0.655, z: 0.796 });
+  for (const sx of [-0.11, 0.11]) {
+    part(g, cyl(0.006, 0.006, 0.06, 5), chromeM, { x: sx * 0.8, y: y0 + 0.655, z: 0.75, rz: Math.PI / 2 });
+    part(g, rbox(0.040, 0.026, 0.028, 0.008), amberM, { x: sx, y: y0 + 0.655, z: 0.75 });
+  }
+  // White/green Punjab license plate ("LEB 125")
+  const plateGeo = new THREE.PlaneGeometry(0.16, 0.088);
+  part(g, plateGeo, plateM, { y: y0 + 0.56, z: 0.845, rx: -0.26 });
+
+  g.rotation.z = 0.06;
   return compactStaticGroup(g);
 }
 

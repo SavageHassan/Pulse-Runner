@@ -2135,11 +2135,17 @@ export class CharacterRig {
         boneQ.premultiply(tiltInv);
         this._kiteAnchorBone = kiteAnchor;
         this._kiteRestQuatInv = boneQ.clone().invert();
-        this._kiteRestOffset = new THREE.Vector3(0, 0.98, -0.16).sub(restPos);
+        this._kiteRestOffset = new THREE.Vector3(0, 0.08, -0.20);
         this._kiteBaseQuat = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.08, 0, 0));
       }
 
-      kiteG.visible = false;
+      if (this._kiteAnchorBone) {
+        const initPos = new THREE.Vector3();
+        this._kiteAnchorBone.getWorldPosition(initPos);
+        this.tilt.worldToLocal(initPos);
+        kiteG.position.copy(initPos).add(this._kiteRestOffset);
+      }
+      kiteG.visible = (this.modelStyle !== 'dino' && this.modelStyle !== 'robot');
       this.tilt.add(kiteG);
       this.shahiKite = kiteG;
     }
@@ -2148,7 +2154,27 @@ export class CharacterRig {
   }
 
   _makeWarden() {
-    if (this.modelUrl && this.modelUrl.includes('chacha_soldier')) return;
+    if (this.modelUrl && this.modelUrl.includes('chacha_soldier')) {
+      const idleAction = this.actions[this.CLIP.idle];
+      if (idleAction) idleAction.reset().play();
+      this.mixer.update(0.002);
+      this.model.updateMatrixWorld(true);
+      const chest = this._bones?.['Chest'] || this._bones?.['Torso'] || this._bones?.['Spine2'];
+      if (chest) {
+        const bGroup = new THREE.Group();
+        const bBase = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.05), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.5 }));
+        const bRed = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff2a4b }));
+        const bBlue = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), new THREE.MeshBasicMaterial({ color: 0x2563eb }));
+        bRed.position.set(-0.022, 0.028, 0.01);
+        bBlue.position.set(0.022, 0.028, 0.01);
+        bGroup.add(bBase, bRed, bBlue);
+        bGroup.position.set(0.16, 0.14, 0.02);
+        chest.add(bGroup);
+        this._wardenPatrolRed = bRed;
+        this._wardenPatrolBlue = bBlue;
+      }
+      return;
+    }
     // Dress Chacha Rasheed as an authentic, seasoned Punjab Traffic Police / Lahore Warden!
     const assets = getLahoreAssets();
     const { clothBumpTex, punjabBandTex, pakBadgeTex } = assets.charDetail || {};
@@ -2665,6 +2691,7 @@ export class CharacterRig {
     if (this._wardenBeacon) this._wardenBeacon.visible = (style === 'warden_runner');
     if (this._noorShield) this._noorShield.visible = (style === 'noor');
     if (this._mehakKite) this._mehakKite.visible = (style === 'mehak');
+    if (this.shahiKite) this.shahiKite.visible = (style !== 'dino' && style !== 'robot' && style !== 'mehak');
     if (this._zaraPack) this._zaraPack.visible = (useFallbackHatProps && style === 'zara');
     if (this._areebaPack) this._areebaPack.visible = (style === 'areeba');
     if (this._dinoCollar) this._dinoCollar.visible = (style === 'dino');
@@ -2811,10 +2838,10 @@ export class CharacterRig {
     const targetLean = (s.lean || 0) * (this._leanMul || 1.0);
     this.lean += (targetLean - this.lean) * Math.min(1, dt * 12);
     if (mode === 'captured') {
+      // Grounded busted posture — gentle defeated breathing sway, zero upside-down flip!
       const capK = s.captureBlend ?? 1;
-      const flipK = s.flipBlend ?? capK;
-      this.root.rotation.z = Math.PI * flipK + Math.sin(performance.now() * 0.0068) * 0.06 * flipK;
-      this.tilt.rotation.y = 0;
+      this.root.rotation.z += (Math.sin(performance.now() * 0.004) * 0.03 * capK - this.root.rotation.z) * Math.min(1, safeDt * 14);
+      this.tilt.rotation.y += (-0.18 * capK - this.tilt.rotation.y) * Math.min(1, safeDt * 10);
     } else {
       this.root.rotation.z = this.lean * (merged.jetpack ? 0.36 : (ridingCycle ? 0.30 : 0.22));
       this.tilt.rotation.y = this.lean * (ridingCycle || ridingRickshaw ? 0.28 : 0.24);
@@ -2826,8 +2853,9 @@ export class CharacterRig {
     switch (mode) {
       case 'opening': {
         if (s.openingBeat === 'steal') {
-          this._play(this.CLIP.interact || this.CLIP.idle, 0.10, { timeScale: 1.05 });
-          tiltX = 0.08;
+          const openClip = (this.CLIP.interact && this.actions[this.CLIP.interact]) ? this.CLIP.interact : this.CLIP.idle;
+          this._play(openClip, 0.14, { timeScale: 0.95 });
+          tiltX = 0.05;
         } else if (s.openingBeat === 'spot') {
           this._play(this.CLIP.run, 0.10, { timeScale: THREE.MathUtils.clamp((speed || 7.2) / 8.2, 0.85, 1.45) });
           tiltX = 0.05;
@@ -2911,9 +2939,15 @@ export class CharacterRig {
         break;
       }
       case 'stumble': {
-        this._play(this.actions['CharacterArmature|HitRecieve'] ? 'CharacterArmature|HitRecieve' : this.CLIP.walk, 0.06, { timeScale: 1.6 });
-        tiltX = 0.42;
-        this.root.rotation.z += Math.sin(this.stateT * 26) * 0.14;
+        // Athletic forward-lurch trip & smooth damped recovery stride
+        const rec = Math.exp(-this.stateT * 4.2);
+        const tripArc = Math.sin(Math.min(Math.PI, this.stateT * 7.5)) * rec;
+        const runScale = THREE.MathUtils.clamp(0.68 + (1 - rec) * 0.48, 0.65, 1.35);
+        this._play(this.CLIP.run, 0.10, { timeScale: runScale });
+        tiltX = 0.30 * rec + 0.06;
+        dropY = -0.13 * tripArc - 0.04 * rec;
+        this.root.rotation.z += Math.sin(this.stateT * 8.2) * 0.13 * rec;
+        this.tilt.rotation.y += Math.sin(this.stateT * 6.8) * 0.18 * rec;
         break;
       }
       case 'crash': {
@@ -2921,15 +2955,16 @@ export class CharacterRig {
         break;
       }
       case 'captured': {
-        this._play(this.CLIP.idle, 0.10, { timeScale: 0.4 });
-        tiltX = 0.08 * (s.captureBlend ?? 1);
+        this._play(this.CLIP.idle, 0.14, { timeScale: 0.52 });
+        const capK = s.captureBlend ?? 1;
+        tiltX = 0.11 * capK + Math.sin(performance.now() * 0.005) * 0.02 * capK;
+        dropY = -0.05 * capK;
         break;
       }
       case 'capture': {
-        this._play(this.CLIP.idle, 0.10, { timeScale: 0.85 });
+        this._play(this.CLIP.idle, 0.12, { timeScale: 0.90 });
         const grab = s.grabBlend ?? 1;
-        const hoist = Math.max(0, Math.min(1, (grab - 0.35) / 0.65));
-        tiltX = 0.28 * (1 - hoist) - 0.06 * hoist;
+        tiltX = 0.14 * (1 - grab) + 0.05 * grab;
         break;
       }
       case 'glance': {
@@ -2944,6 +2979,13 @@ export class CharacterRig {
         dropY = Math.sin(pt * 2.1) * 0.012;
         this.tilt.rotation.y += Math.sin(pt * 0.95) * 0.08;
         tiltX = 0.02 + Math.sin(pt * 2.1) * 0.015;
+        break;
+      }
+      case 'walk': {
+        const wClip = (this.CLIP.walk && this.actions[this.CLIP.walk]) ? this.CLIP.walk : this.CLIP.run;
+        const wScale = (wClip === this.CLIP.walk) ? THREE.MathUtils.clamp((speed || 1.8) / 1.8, 0.75, 1.45) : THREE.MathUtils.clamp((speed || 1.8) / 4.2, 0.42, 0.78);
+        this._play(wClip, 0.14, { timeScale: wScale });
+        tiltX = 0.03;
         break;
       }
       case 'idle':
@@ -2962,14 +3004,15 @@ export class CharacterRig {
     // ---- Post-mixer sagittal-plane procedural bone posing (base Quaternius rig only so custom GLBs never twist joints) ----
     const now = performance.now() * 0.001;
     const useProceduralLimbs = !this._hasCustomGlb;
-    const ul = useProceduralLimbs ? this._getBone('UpperLeg.L', 'upperleg.l') : null;
-    const ur = useProceduralLimbs ? this._getBone('UpperLeg.R', 'upperleg.r') : null;
-    const ll = useProceduralLimbs ? this._getBone('LowerLeg.L', 'lowerleg.l') : null;
-    const lr = useProceduralLimbs ? this._getBone('LowerLeg.R', 'lowerleg.r') : null;
-    const al = useProceduralLimbs ? this._getBone('UpperArm.L', 'upperarm.l', 'Arm.L') : null;
-    const ar = useProceduralLimbs ? this._getBone('UpperArm.R', 'upperarm.r', 'Arm.R') : null;
-    const fal = useProceduralLimbs ? this._getBone('LowerArm.L', 'lowerarm.l') : null;
-    const far = useProceduralLimbs ? this._getBone('LowerArm.R', 'lowerarm.r') : null;
+    const needsActionArms = useProceduralLimbs || mode === 'stumble' || mode === 'capture' || mode === 'captured' || mode === 'alert';
+    const ul = useProceduralLimbs ? this._getBone('UpperLeg.L', 'upperleg.l', 'LeftUpLeg', 'mixamorig:LeftUpLeg') : null;
+    const ur = useProceduralLimbs ? this._getBone('UpperLeg.R', 'upperleg.r', 'RightUpLeg', 'mixamorig:RightUpLeg') : null;
+    const ll = useProceduralLimbs ? this._getBone('LowerLeg.L', 'lowerleg.l', 'LeftLeg', 'mixamorig:LeftLeg') : null;
+    const lr = useProceduralLimbs ? this._getBone('LowerLeg.R', 'lowerleg.r', 'RightLeg', 'mixamorig:RightLeg') : null;
+    const al = needsActionArms ? this._getBone('UpperArm.L', 'upperarm.l', 'Arm.L', 'LeftArm', 'mixamorig:LeftArm', 'mixamorigLeftArm') : null;
+    const ar = needsActionArms ? this._getBone('UpperArm.R', 'upperarm.r', 'Arm.R', 'RightArm', 'mixamorig:RightArm', 'mixamorigRightArm') : null;
+    const fal = needsActionArms ? this._getBone('LowerArm.L', 'lowerarm.l', 'LeftForeArm', 'mixamorig:LeftForeArm', 'mixamorigLeftForeArm') : null;
+    const far = needsActionArms ? this._getBone('LowerArm.R', 'lowerarm.r', 'RightForeArm', 'mixamorig:RightForeArm', 'mixamorigRightForeArm') : null;
 
     if (useProceduralLimbs && ridingRickshaw) {
       // Seated cleanly on Auto-Rickshaw driver bench, legs forward-bent, both hands gripping handlebars!
@@ -3039,30 +3082,50 @@ export class CharacterRig {
       this._rotateBoneInTilt(ar, 1, 0, 0, -2.25 + shake);
       this._rotateBoneInTilt(al, 1, 0, 0, -1.55);
       this._rotateBoneInTilt(al, 0, 0, 1, -0.45);
+    } else if (mode === 'stumble') {
+      // Asymmetric windmill arms catching balance + head stabilizing forward
+      const rec = Math.exp(-this.stateT * 4.2);
+      const sway = Math.sin(this.stateT * 9.0);
+      this._rotateBoneInTilt(al, 1, 0, 0, (-1.15 + sway * 0.28) * rec);
+      this._rotateBoneInTilt(ar, 1, 0, 0, (-0.78 - sway * 0.32) * rec);
+      this._rotateBoneInTilt(al, 0, 0, 1, (0.58 + sway * 0.10) * rec);
+      this._rotateBoneInTilt(ar, 0, 0, 1, (-0.52 + sway * 0.10) * rec);
+      if (this.head) {
+        this._rotateBoneInTilt(this.head, 1, 0, 0, -0.26 * rec);
+        this._rotateBoneInTilt(this.head, 0, 1, 0, sway * 0.16 * rec);
+      }
+      if (this.chest) this._rotateBoneInTilt(this.chest, 0, 1, 0, sway * 0.18 * rec);
     } else if (mode === 'captured') {
+      // Upright busted surrender pose: hands raised near chest/shoulders, sheepish head glance at Warden
       const capK = s.captureBlend ?? 1;
-      // Held upside down by one ankle: right leg straight & vertical, free leg kicking, arms splayed sideways so hands stay clear of road!
-      this._rotateBoneInTilt(ur, 1, 0, 0, -0.04 * capK);
-      if (lr) this._rotateBoneInTilt(lr, 1, 0, 0, 0);
-      this._rotateBoneInTilt(ul, 1, 0, 0, (-0.54 + Math.sin(now * 9.5) * 0.32) * capK);
-      this._rotateBoneInTilt(ll, 1, 0, 0, (1.12 + Math.cos(now * 9.5) * 0.24) * capK);
-      this._rotateBoneInTilt(al, 1, 0, 0, (-1.85 + Math.sin(now * 11.2) * 0.28) * capK);
-      this._rotateBoneInTilt(ar, 1, 0, 0, (-1.85 + Math.cos(now * 10.6) * 0.28) * capK);
-      this._rotateBoneInTilt(al, 0, 0, 1, (0.76 + Math.sin(now * 8.4) * 0.16) * capK);
-      this._rotateBoneInTilt(ar, 0, 0, 1, (-0.76 - Math.cos(now * 8.4) * 0.16) * capK);
+      const sigh = Math.sin(now * 3.4);
+      this._rotateBoneInTilt(al, 1, 0, 0, (-1.18 + sigh * 0.06) * capK);
+      this._rotateBoneInTilt(ar, 1, 0, 0, (-1.12 - sigh * 0.06) * capK);
+      this._rotateBoneInTilt(al, 0, 0, 1, 0.36 * capK);
+      this._rotateBoneInTilt(ar, 0, 0, 1, -0.36 * capK);
+      if (fal) this._rotateBoneInTilt(fal, 1, 0, 0, -0.92 * capK);
+      if (far) this._rotateBoneInTilt(far, 1, 0, 0, -0.88 * capK);
+      if (this.head) {
+        this._rotateBoneInTilt(this.head, 0, 1, 0, (-0.34 + Math.sin(now * 2.1) * 0.08) * capK);
+        this._rotateBoneInTilt(this.head, 1, 0, 0, 0.16 * capK);
+      }
     } else if (mode === 'capture') {
-      // Chacha Rasheed reaches down to snatch Rumi's ankle, then hoists him high while shaking his lathi baton!
+      // Commanding collar-grab pose: left arm grips runner's shoulder, right arm shakes/points lathi baton!
       const grab = s.grabBlend ?? 1;
-      const hoist = Math.max(0, Math.min(1, (grab - 0.35) / 0.65));
-      const reachLow = 1 - hoist;
-      const shake = Math.sin(now * 12) * 0.28;
-      this._rotateBoneInTilt(al, 1, 0, 0, -1.25 * reachLow - 2.38 * hoist);
-      this._rotateBoneInTilt(al, 0, 0, 1, 0.22);
-      this._rotateBoneInTilt(fal, 1, 0, 0, -0.22);
-      this._rotateBoneInTilt(ar, 1, 0, 0, -2.05 + shake);
-      this._rotateBoneInTilt(ar, 0, 0, 1, -0.45);
+      const wag = Math.sin(now * 10.5) * 0.24;
+      this._rotateBoneInTilt(al, 1, 0, 0, -1.28 * grab - 0.5 * (1 - grab));
+      this._rotateBoneInTilt(al, 0, 0, 1, -0.32 * grab);
+      if (fal) this._rotateBoneInTilt(fal, 1, 0, 0, -0.38 * grab);
+      this._rotateBoneInTilt(ar, 1, 0, 0, -1.92 + wag);
+      this._rotateBoneInTilt(ar, 0, 0, 1, -0.42);
+      if (this.head) this._rotateBoneInTilt(this.head, 0, 1, 0, 0.26 * grab);
     }
 
+    if (this._wardenPatrolRed && this._wardenPatrolBlue) {
+      const strobe = Math.sin(now * 16.0) > 0;
+      this._wardenPatrolRed.visible = strobe;
+      this._wardenPatrolBlue.visible = !strobe;
+    }
     if (this.headAlert) {
       this.headAlert.visible = !!s.alertActive;
       if (s.alertActive && this._alertRings) {
@@ -3239,7 +3302,7 @@ export class CharacterRig {
     }
 
     if (this.blob) {
-      this.blob.visible = mode !== 'captured';
+      this.blob.visible = true;
       if (this.blob.visible) {
         const air = Math.max(0, (s.y || 0) - (s.groundY || 0));
         this.blob.position.y = 0.02 - (s.y || 0);

@@ -1,3 +1,4 @@
+import { computeTotalXp, getMedalProgress, getBadgeStatuses, medalShieldSvg } from '../game/Medals.js';
 import { t, applyStaticStrings } from './i18n.js';
 import { COSMETICS, cosmeticById, characterMeta, unlockProgress } from '../game/Cosmetics.js';
 import { POWERUPS, POWERUP_IDS } from '../game/Powerups.js';
@@ -402,7 +403,7 @@ export class UI {
     card.hidden = true;
   }
 
-  showResults({ score, distance, capsules, best, isPB, notes, beatName, crashKind, profile }) {
+  showResults({ score, distance, capsules, best, isPB, notes, beatName, crashKind, profile, runXp = 0, rankUp = false }) {
     this._lastProfile = profile;
     this._lastResults = { score, distance, capsules, best, isPB };
     if (this._resAnimId) {
@@ -422,8 +423,53 @@ export class UI {
       finalScore >= 2500 ? 'CANAL DAREDEVIL' :
       finalScore >= 900 ? 'ANARKALI SPRINTER' :
       'BASANT ROOKIE';
+    const medalStats = profile?.stats || {};
+    const medalProg = getMedalProgress(computeTotalXp(medalStats));
     const rankEl = $('res-rank');
-    if (rankEl) rankEl.textContent = rank;
+    if (rankEl) {
+      rankEl.textContent = `${medalProg.tier.short} TIER`;
+      rankEl.style.background = `linear-gradient(180deg, ${medalProg.tier.colorLight}, ${medalProg.tier.color})`;
+      rankEl.style.color = '#0f172a';
+    }
+    const medalCard = $('res-medal-card');
+    if (medalCard) {
+      medalCard.style.setProperty('--tier-color', medalProg.tier.color);
+      medalCard.style.setProperty('--tier-glow', medalProg.tier.glow);
+      medalCard.classList.toggle('is-rank-up', !!rankUp);
+      const shieldEl = $('res-medal-shield');
+      if (shieldEl) shieldEl.innerHTML = medalShieldSvg(medalProg.tier, 46);
+      const nameEl = $('res-medal-name');
+      if (nameEl) nameEl.textContent = medalProg.tier.name;
+      const gainEl = $('res-medal-xp-gain');
+      if (gainEl) gainEl.textContent = `+${Math.max(0, Math.floor(runXp))} XP`;
+      const upEl = $('res-medal-up');
+      if (upEl) upEl.hidden = !rankUp;
+      const barEl = $('res-medal-bar');
+      if (barEl) {
+        barEl.style.width = `${medalProg.pct}%`;
+        barEl.style.background = `linear-gradient(90deg, ${medalProg.tier.color}, ${medalProg.tier.colorLight})`;
+      }
+      const subEl = $('res-medal-sub');
+      if (subEl) {
+        subEl.textContent = medalProg.isMax
+          ? `${medalProg.xp.toLocaleString()} XP — MAX TIER REACHED!`
+          : `${medalProg.intoXp.toLocaleString()} / ${medalProg.spanXp.toLocaleString()} XP to ${medalProg.next.name}`;
+      }
+      const badgeRow = $('res-badge-row');
+      if (badgeRow) {
+        const badges = getBadgeStatuses(medalStats);
+        badgeRow.innerHTML = badges.map((b) => {
+          const dots = [1, 2, 3, 4].map((lv) =>
+            `<i class="${lv <= b.level ? 'on' : ''}" style="${lv <= b.level ? `background:${b.tierColor}` : ''}"></i>`
+          ).join('');
+          return `<div class="res-badge-chip${b.level > 0 ? ' has-lv' : ''}" title="${b.label}: ${b.tierName}${b.nextGoal ? ` (next: ${b.nextGoal}${b.unit})` : ' (MAX)'}">
+            <span class="rb-ico">${b.icon}</span>
+            <span class="rb-lbl">${b.label}</span>
+            <span class="rb-dots">${dots}</span>
+          </div>`;
+        }).join('');
+      }
+    }
 
     const dispatches = {
       tram: [

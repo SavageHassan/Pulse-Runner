@@ -17,7 +17,13 @@ const DEFS = [
   { id: 'coins', verb: 'Collect {v} coins total', field: 'coins', tiers: [150, 400, 900, 2000], cumulative: true },
   { id: 'noStumble', verb: 'Run {v} m without a single stumble', field: 'cleanDistance', tiers: [250, 450, 700, 1000] },
   { id: 'ghost', verb: 'Finish {v} m ahead of your ghost', field: 'ghostLead', tiers: [50, 120, 220, 350] },
-  { id: 'runs', verb: 'Finish {v} runs', field: 'runsDelta', tiers: [3, 5, 8, 12], cumulative: true }
+  { id: 'runs', verb: 'Finish {v} runs', field: 'runsDelta', tiers: [3, 5, 8, 12], cumulative: true },
+  { id: 'megaScore', verb: 'Hit {v} score to boost your multiplier', field: 'score', tiers: [1500, 3200, 6500, 12000] },
+  { id: 'sprint', verb: 'Cover {v} m total across Lahore', field: 'distance', tiers: [1200, 2800, 5000, 9000], cumulative: true },
+  { id: 'coinStreak', verb: 'Grab {v} coins in one run', field: 'capsules', tiers: [35, 65, 100, 150] },
+  { id: 'vaults', verb: 'Leap over {v} barriers cleanly', field: 'jumps', tiers: [10, 25, 50, 90], cumulative: true },
+  { id: 'slides', verb: 'Duck under {v} signs cleanly', field: 'rolls', tiers: [8, 18, 35, 65], cumulative: true },
+  { id: 'treasure', verb: 'Claim {v} Mystery Chests for bonus loot', field: 'mysteryBoxes', tiers: [2, 4, 7, 12], cumulative: true }
 ];
 
 export function dayKey(d = new Date()) {
@@ -73,11 +79,11 @@ export class Goals {
     const dk = dayKey(now), wk = weekKey(now);
     if (g.dailyKey !== dk || !Array.isArray(g.daily) || g.daily.length === 0) {
       g.dailyKey = dk;
-      g.daily = makeSet(`d:${dk}`, 3, 0);
+      g.daily = makeSet(`d:${dk}`, 5, 0);
     }
     if (g.weeklyKey !== wk || !Array.isArray(g.weekly) || g.weekly.length === 0) {
       g.weeklyKey = wk;
-      g.weekly = makeSet(`w:${wk}`, 2, 2);
+      g.weekly = makeSet(`w:${wk}`, 4, 2);
     }
     return this.all;
   }

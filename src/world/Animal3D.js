@@ -400,6 +400,40 @@ export class Animal3D {
       return;
     }
 
+    if (mode === 'walk') {
+      // Weighty 4-beat GSD patrol walk synced tightly to ground speed (zero sliding!)
+      const stride = 0.92;
+      this.phase += dt * (Math.max(0.9, speed) / stride) * Math.PI * 2;
+      const p = this.phase;
+      const walkSwing = (leg, phase, isHind) => {
+        const s = Math.sin(phase);
+        const lift = Math.max(0, Math.cos(phase));
+        leg.hip.rotation.x = -s * (isHind ? 0.44 : 0.48);
+        leg.knee.rotation.x = (isHind ? 0.38 : -0.52) * lift;
+        leg.paw.rotation.x = lift * 0.28 - Math.max(0, s) * 0.14;
+      };
+      // Classic diagonal walk: FL+BR advance while FR+BL stay firmly planted
+      walkSwing(this.legFL, p, false);
+      walkSwing(this.legBR, p + 0.35, true);
+      walkSwing(this.legFR, p + Math.PI, false);
+      walkSwing(this.legBL, p + Math.PI + 0.35, true);
+      this.body.position.y = 0.74 + Math.abs(Math.sin(p)) * 0.036;
+      this.body.rotation.x = Math.sin(p * 2) * 0.022;
+      this.chest.rotation.x = -0.04 + Math.sin(p) * 0.025;
+      this.rear.rotation.x = 0.04 - Math.sin(p) * 0.025;
+      this.head.rotation.x = -0.10 + Math.sin(p * 2) * 0.035;
+      this.head.rotation.y = Math.sin(this.stateT * 1.9) * 0.10;
+      if (this.jaw) this.jaw.rotation.x = 0.10 + Math.max(0, Math.sin(p)) * 0.07;
+      for (let i = 0; i < this.tail.length; i++) {
+        const t = this.tail[i];
+        t.rotation.x = (i === 0 ? -0.32 : 0.20);
+        t.rotation.y = Math.sin(this.stateT * 6.0 - i * 0.55) * 0.26;
+      }
+      this.root.rotation.z = Math.sin(p) * 0.026;
+      if (this.blob) this.blob.material.opacity = 0.34;
+      return;
+    }
+
     if (mode === 'idle' || mode === 'pose' || speed < 0.2) {
       // Alert sitting/standing watch stance
       const breath = Math.sin(this.stateT * 2.6);

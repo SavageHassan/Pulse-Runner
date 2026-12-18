@@ -866,9 +866,13 @@ export class Track {
         p.userData.worldZ = seg.zStart + z;
         p.userData.side = x < 0 ? -1 : 1;
         p.userData.baseRotY = ry;
+        const activities = ['stroll', 'stroll', 'cheer', 'chat', 'hawker', 'skywatch'];
+        const act = kind === 'npcChaiwala' ? 'hawker' : activities[Math.floor(rng.next() * activities.length)];
+        p.userData.activity = act;
+        p.userData.phase = rng.next() * Math.PI * 2;
         p.userData.walkDir = rng.chance(0.5) ? 1 : -1;
-        p.userData.walkSpeed = 1.05 + rng.next() * 0.75;
-        p.userData.walkRange = 3.2 + rng.next() * 2.5;
+        p.userData.walkSpeed = act === 'stroll' ? (1.1 + rng.next() * 0.75) : 0;
+        p.userData.walkRange = 3.0 + rng.next() * 2.8;
         p.userData.walkOffset = (rng.next() - 0.5) * 2.0;
         this.activeCrowd.push(p);
       }
@@ -958,7 +962,14 @@ export class Track {
         if (!isCross(rowL[s]) && !rowL[s].startsWith('protoPark')) {
           const zJitter = (rng.next() - 0.5) * 3.0;
           const npcL = npcRoles[Math.floor(rng.next() * npcRoles.length)];
-          place(npcL, -5.55 - rng.next() * 0.55, slotZ[s] + zJitter, Math.PI / 2, 1, 0.22);
+          const zL = slotZ[s] + zJitter;
+          const xL = -5.55 - rng.next() * 0.55;
+          place(npcL, xL, zL, Math.PI / 2, 1, 0.22);
+          if (rng.chance(0.65)) {
+            const mateL = npcRoles[Math.floor(rng.next() * npcRoles.length)];
+            const pA = place(mateL, xL - 0.35, zL + 1.15, Math.PI, 1, 0.22);
+            if (pA?.userData) { pA.userData.activity = 'chat'; pA.userData.walkSpeed = 0; pA.userData.baseRotY = Math.PI * 0.85; }
+          }
           if (rng.chance(0.55)) {
             const fk = furnPool[Math.floor(rng.next() * furnPool.length)];
             const fx = fk === 'streetPlanter' ? -4.75 : -7.35;
@@ -970,7 +981,14 @@ export class Track {
         if (!isCross(rowR[s]) && !rowR[s].startsWith('protoPark')) {
           const zJitter = (rng.next() - 0.5) * 3.0;
           const npcR = npcRoles[Math.floor(rng.next() * npcRoles.length)];
-          place(npcR, 5.55 + rng.next() * 0.55, slotZ[s] + zJitter, -Math.PI / 2, 1, 0.22);
+          const zR = slotZ[s] + zJitter;
+          const xR = 5.55 + rng.next() * 0.55;
+          place(npcR, xR, zR, -Math.PI / 2, 1, 0.22);
+          if (rng.chance(0.65)) {
+            const mateR = npcRoles[Math.floor(rng.next() * npcRoles.length)];
+            const pB = place(mateR, xR + 0.35, zR - 1.15, 0, 1, 0.22);
+            if (pB?.userData) { pB.userData.activity = 'chat'; pB.userData.walkSpeed = 0; pB.userData.baseRotY = 0.25; }
+          }
           if (rng.chance(0.55)) {
             const fk = furnPool[Math.floor(rng.next() * furnPool.length)];
             const fx = fk === 'streetPlanter' ? 4.75 : 7.35;
@@ -999,9 +1017,12 @@ export class Track {
       for (let s = 0; s < 3; s++) {
         placeSlot(1, rightCanal[s], 8 + s * 16);
       }
-      place('npcShopper1', -5.4, 14, Math.PI / 2, 1, 0.22);
-      place('npcKid', -5.4, 32, Math.PI / 2, 1, 0.22);
-      place('npcUncle', 5.8, 20, -Math.PI / 2, 1, 0.22);
+      place('npcShopper1', -5.4, 12, Math.PI / 2, 1, 0.22);
+      place('npcShopper2', -5.7, 13.3, Math.PI * 0.85, 1, 0.22);
+      place('npcKid', -5.4, 28, Math.PI / 2, 1, 0.22);
+      place('npcChaiwala', 5.9, 10, -Math.PI / 2, 1, 0.22);
+      place('npcUncle', 5.8, 21, -Math.PI / 2, 1, 0.22);
+      place('npcShopper0', 5.5, 34, -Math.PI / 2, 1, 0.22);
       place('cd70Red', 4.8, 38, -0.3, 1, 0.22);
       if (seg.index % 2 === 0) place('footbridge', 0, 28, 0);
     }
@@ -1177,7 +1198,12 @@ export class Track {
       if (dz < -4 || dz > 34) continue;
 
       if (u.isRiggedCrowd && u.mixer) {
-        const want = u.walkSpeed ? (u.actions?.walk || u.actions?.idle) : (u.actions?.idle || u.actions?.walk);
+        const act = u.activity || (u.walkSpeed ? 'stroll' : 'chat');
+        const nearRunner = dz > -1 && dz < 13;
+        const wantWave = (act === 'cheer' && nearRunner) || act === 'hawker';
+        const want = u.walkSpeed
+          ? (u.actions?.walk || u.actions?.idle)
+          : (wantWave ? (u.actions?.wave || u.actions?.idle) : (u.actions?.idle || u.actions?.walk));
         if (want && u.activeAction !== want) {
           want.reset().fadeIn(0.18).play();
           u.activeAction?.fadeOut(0.18);
@@ -1190,6 +1216,12 @@ export class Track {
           npc.position.z = u.localBaseZ + u.walkOffset;
           u.worldZ = (npc.parent?.position.z || 0) + npc.position.z;
           npc.rotation.y = u.walkDir > 0 ? 0 : Math.PI;
+        } else if (act === 'cheer' && nearRunner) {
+          npc.rotation.y = u.side < 0 ? Math.PI * 0.42 : -Math.PI * 0.42;
+        } else if (act === 'chat') {
+          npc.rotation.y = (u.baseRotY ?? 0) + Math.sin(t * 1.4 + (u.phase || 0)) * 0.14;
+        } else if (act === 'skywatch') {
+          npc.rotation.y = (u.baseRotY ?? (u.side < 0 ? Math.PI / 2 : -Math.PI / 2)) + Math.sin(t * 0.8 + (u.phase || 0)) * 0.35;
         } else {
           npc.rotation.y = u.baseRotY ?? (u.side < 0 ? Math.PI / 2 : -Math.PI / 2);
         }
@@ -1232,13 +1264,37 @@ export class Track {
         if (npc._armR) { npc._armR.rotation.x = Math.sin(step) * 0.42; npc._armR.rotation.z = -0.06; }
         if (npc._head) npc._head.rotation.y = Math.sin(t * 1.1 + u.phase) * 0.14;
       } else {
+        const act = u.activity || 'chat';
+        const nearRunner = dz > -1 && dz < 13;
+        const ph = u.phase || 0;
         npc.rotation.y = u.baseRotY ?? (u.side < 0 ? Math.PI / 2 : -Math.PI / 2);
-        npc._body.position.y = u.baseY + Math.abs(Math.sin(t * 2.2 + u.phase)) * 0.015;
         if (npc._legL) npc._legL.rotation.x = 0;
         if (npc._legR) npc._legR.rotation.x = 0;
-        if (npc._armL) { npc._armL.rotation.x = 0; npc._armL.rotation.z = 0.08; }
-        if (npc._armR) { npc._armR.rotation.x = 0; npc._armR.rotation.z = -0.08; }
-        if (npc._head) npc._head.rotation.y = Math.sin(t * 1.3 + u.phase) * 0.18;
+        if (act === 'cheer' && nearRunner) {
+          // Enthusiastic wave & hop when runner zips past!
+          npc._body.position.y = u.baseY + Math.abs(Math.sin(t * 7.5 + ph)) * 0.09;
+          if (npc._armR) { npc._armR.rotation.x = -2.4 + Math.sin(t * 12 + ph) * 0.35; npc._armR.rotation.z = -0.25; }
+          if (npc._armL) { npc._armL.rotation.x = -0.3; npc._armL.rotation.z = 0.12; }
+          if (npc._head) { npc._head.rotation.x = 0; npc._head.rotation.y = 0; }
+        } else if (act === 'hawker') {
+          // Chaiwala / vendor beckoning customers warmly
+          npc._body.position.y = u.baseY + Math.abs(Math.sin(t * 3.8 + ph)) * 0.03;
+          if (npc._armR) { npc._armR.rotation.x = -1.6 + Math.sin(t * 6.5 + ph) * 0.45; npc._armR.rotation.z = -0.18; }
+          if (npc._armL) { npc._armL.rotation.x = -0.6 + Math.cos(t * 3.2 + ph) * 0.2; npc._armL.rotation.z = 0.10; }
+          if (npc._head) { npc._head.rotation.y = Math.sin(t * 2.1 + ph) * 0.28; npc._head.rotation.x = 0; }
+        } else if (act === 'skywatch') {
+          // Watching Basant kites overhead
+          npc._body.position.y = u.baseY + Math.abs(Math.sin(t * 1.8 + ph)) * 0.015;
+          if (npc._armR) { npc._armR.rotation.x = -0.9; npc._armR.rotation.z = -0.12; }
+          if (npc._armL) { npc._armL.rotation.x = 0; npc._armL.rotation.z = 0.08; }
+          if (npc._head) { npc._head.rotation.x = -0.45; npc._head.rotation.y = Math.sin(t * 1.1 + ph) * 0.42; }
+        } else {
+          // Lively Lahori conversation gesturing & nodding
+          npc._body.position.y = u.baseY + Math.abs(Math.sin(t * 2.6 + ph)) * 0.022;
+          if (npc._armL) { npc._armL.rotation.x = -0.55 + Math.sin(t * 4.2 + ph) * 0.28; npc._armL.rotation.z = 0.14; }
+          if (npc._armR) { npc._armR.rotation.x = -0.45 + Math.cos(t * 3.8 + ph) * 0.25; npc._armR.rotation.z = -0.12; }
+          if (npc._head) { npc._head.rotation.x = Math.sin(t * 3.4 + ph) * 0.10; npc._head.rotation.y = Math.sin(t * 1.7 + ph) * 0.24; }
+        }
       }
     }
     // capsules spin and bob
@@ -1339,6 +1395,14 @@ export class Track {
       o.position.y = 0.78 + Math.sin(this.time * 2.8 + mb.z) * 0.12;
       if (o.userData.ring) {
         o.userData.ring.scale.setScalar(1 + Math.sin(this.time * 4.5 + mb.z) * 0.12);
+      }
+      if (o.userData.auraRing2) {
+        o.userData.auraRing2.rotation.z += dt * 2.4;
+        o.userData.auraRing2.rotation.y -= dt * 1.9;
+        o.userData.auraRing2.scale.setScalar(1 + Math.cos(this.time * 4.0 + mb.z) * 0.10);
+      }
+      if (o.userData.glowCol) {
+        o.userData.glowCol.material.opacity = 0.12 + Math.sin(this.time * 5.0 + mb.z) * 0.06;
       }
     }
     for (const wl of this.activeWordLetters) {
