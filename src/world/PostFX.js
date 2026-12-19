@@ -22,13 +22,13 @@ import { log } from '../core/Log.js';
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uVignette: { value: 0.08 },
-    uContrast: { value: 1.03 },
-    uSaturation: { value: 1.10 },
-    uLift: { value: new THREE.Color(0x161e30) },
-    uWarm: { value: new THREE.Color(0xfff4de) },
-    uCool: { value: new THREE.Color(0xcce8ff) },
-    uFringe: { value: 0.0016 },
+    uVignette: { value: 0.14 },
+    uContrast: { value: 1.06 },
+    uSaturation: { value: 1.16 },
+    uLift: { value: new THREE.Color(0x131a2c) },
+    uWarm: { value: new THREE.Color(0xfff1d6) },
+    uCool: { value: new THREE.Color(0xc4e4ff) },
+    uFringe: { value: 0.0012 },
     uFlash: { value: 0.0 },
     uFlashColor: { value: new THREE.Color(0xff6a3d) },
     uSpeed: { value: 0.0 },
@@ -53,11 +53,15 @@ const GradeShader = {
       // Chromatic fringe grows towards the edges and with speed. Tiny on
       // purpose — enough to soften the "rendered boxes" feel, never enough to
       // blur an obstacle edge near the centre where the player is reading.
-      float fr = uFringe * (1.0 + uSpeed * 2.0);
+      float fr = uFringe * (1.0 + uSpeed * 1.8);
       vec3 col;
-      col.r = texture2D(tDiffuse, vUv + c * fr).r;
-      col.g = texture2D(tDiffuse, vUv).g;
-      col.b = texture2D(tDiffuse, vUv - c * fr).b;
+      if (fr > 0.00025 && r2 > 0.03) {
+        col.r = texture2D(tDiffuse, vUv + c * fr).r;
+        col.g = texture2D(tDiffuse, vUv).g;
+        col.b = texture2D(tDiffuse, vUv - c * fr).b;
+      } else {
+        col = texture2D(tDiffuse, vUv).rgb;
+      }
 
       // Split tone: warm highlights, cool shadows. Pulled halfway back to
       // white so it tints the image instead of draining it — an earlier pass
@@ -108,8 +112,8 @@ export class PostFX {
       this.renderPass = new RenderPass(scene, camera);
       this.composer.addPass(this.renderPass);
 
-      // High threshold (1.08) so only genuine emissive lamps/kites/aura rings bloom while crisp sidewalks stay sharp
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.22, 0.45, 1.08);
+      // Crisp selective bloom (threshold 1.02) so headlights, lamps, coins & power-ups shimmer cleanly
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.24, 0.38, 1.02);
       this.composer.addPass(this.bloom);
 
       this.grade = new ShaderPass(GradeShader);

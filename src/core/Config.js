@@ -19,24 +19,24 @@ export const CONFIG = {
     riskRouteBonus: 1.35
   },
   move: {
-    laneChangeTime: 0.105,     // snappy Subway Surfers lane flicks
-    jumpVelocity: 11.2,
-    gravity: -27,
-    jumpCutGravity: -34,      // crisp hop that still clears cars cleanly
+    laneChangeTime: 0.10,      // snappy Subway Surfers lane flicks
+    jumpVelocity: 13.6,
+    gravity: -46,
+    jumpCutGravity: -62,       // crisp, grounded hop (~0.58s full arc, clears cars cleanly)
     slideTime: 0.55,
     slideCooldown: 0.07,
     // Swipe down in the air is a real dive, not a nudge: an instant drop to
     // the deck. Genre analyses call this out as a skill the game teaches late,
     // and it is what makes a mistimed jump recoverable.
-    airDiveSpeed: 26,
-    airSlideDrop: 38,
+    airDiveSpeed: 32,
+    airSlideDrop: 46,
     // Matched to the rendered courier (~1.56 m standing). The overhead bar's
     // underside sits at 1.10 m: above the slide, below the head.
     hitboxStand: { w: 0.6, h: 1.56, d: 0.6 },
     hitboxSlide: { w: 0.6, h: 0.72, d: 0.9 },
     stumbleTime: 0.68,
     recoverInvuln: 0.35,
-    openingDuration: 5.4
+    openingDuration: 4.4
   },
   input: {
     swipeMinPx: 34,           // overridden by settings.sensitivity
@@ -143,9 +143,9 @@ export const CONFIG = {
     capsulePopTime: 0.16
   },
   quality: {
-    high:   { shadows: true,  shadowMap: 1024, pixelRatioCap: 1.5,  spray: true,  envMap: true,  propDensity: 1.0,  fogFar: 205, bloom: 0.22, smaa: false, fringe: 0.0016, bloomScale: 0.35, surgeDetail: 'full', outline: 0.9 },
-    medium: { shadows: true,  shadowMap: 512,  pixelRatioCap: 1.25, spray: true,  envMap: true,  propDensity: 0.8,  fogFar: 185, bloom: 0.18, smaa: false, fringe: 0.0012, bloomScale: 0.30, surgeDetail: 'full', outline: 0.85 },
-    low:    { shadows: false, shadowMap: 256,  pixelRatioCap: 1.0,  spray: true,  envMap: false, propDensity: 0.6,  fogFar: 150, bloom: 0.12, smaa: false, fringe: 0.0008, bloomScale: 0.22, surgeDetail: 'lite', outline: 0.8 }
+    high:   { shadows: true,  shadowMap: 1024, pixelRatioCap: 1.5,  spray: true,  envMap: true,  propDensity: 1.0,  fogFar: 215, bloom: 0.24, smaa: false, fringe: 0.0012, bloomScale: 0.32, surgeDetail: 'full', outline: 0.9 },
+    medium: { shadows: true,  shadowMap: 512,  pixelRatioCap: 1.25, spray: true,  envMap: true,  propDensity: 0.85, fogFar: 190, bloom: 0.16, smaa: false, fringe: 0.0008, bloomScale: 0.26, surgeDetail: 'full', outline: 0.85 },
+    low:    { shadows: false, shadowMap: 256,  pixelRatioCap: 1.0,  spray: false, envMap: false, propDensity: 0.65, fogFar: 155, bloom: 0.0,  smaa: false, fringe: 0.0,    bloomScale: 0.20, surgeDetail: 'lite', outline: 0.8 }
   },
   perf: {
     lowFpsThreshold: 44,      // sustained below this -> step quality down once

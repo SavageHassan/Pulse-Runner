@@ -562,7 +562,9 @@ export class Track {
             if (nc === '.' || nc === '*') frontFreeRows++;
             else break;
           }
-          const frontRoom = frontFreeRows >= 3 ? 16.5 : frontFreeRows === 2 ? 12.0 : frontFreeRows === 1 ? 6.8 : 2.6;
+          const maxRoom = frontFreeRows >= 3 ? 16.5 : frontFreeRows === 2 ? 12.0 : frontFreeRows === 1 ? 6.8 : 2.6;
+          const jitterFrac = 0.55 + rng.next() * 0.45;
+          const frontRoom = frontFreeRows >= 1 ? Math.max(2.6, maxRoom * jitterFrac) : maxRoom;
           const startWorldZ = anchorZ + frontRoom;
           spawnZ = startWorldZ - zStart;
 
@@ -578,12 +580,13 @@ export class Track {
           const backRoom = Math.min(7.2, rearSafeRows * 3.8);
           const minZ = Math.max(zStart + ROW_SPACING * 1.4, anchorZ - backRoom);
           const v = obj.userData?.variant ?? 0;
-          const driveSpeed = v < 5 ? (10.5 + rng.next() * 3.4) : (8.4 + rng.next() * 2.2);
+          const driveSpeed = v < 5 ? (8.2 + rng.next() * 6.8) : (6.8 + rng.next() * 4.4);
           const tToAnchor = frontRoom / driveSpeed;
-          const triggerAhead = Math.min(74, Math.max(26, frontRoom + Math.max(15.5, speed || 16) * tToAnchor + 4.0));
+          const triggerAhead = Math.min(74, Math.max(24, frontRoom + Math.max(15.5, speed || 16) * tToAnchor + (1.5 + rng.next() * 6.5)));
+          const startDelay = rng.chance(0.45) ? (rng.next() * 0.75) : 0;
           tramEntry = {
             obj, lane: l, z: startWorldZ, minZ, segZStart: zStart, driveSpeed, triggerAhead, moving: false,
-            phase: rng.next() * Math.PI * 2, honked: false, flashT: 0
+            startDelay, phase: rng.next() * Math.PI * 2, honked: false, flashT: 0
           };
           this.activeTrams.push(tramEntry);
           seg.extras.push({ pool: 'tram', obj, tram: tramEntry });
@@ -796,8 +799,10 @@ export class Track {
         c.obj.visible = false;
         seg.group.remove(c.obj);
         this.pools.capsule.release(c.obj);
-        seg.capsules.splice(seg.capsules.indexOf(c), 1);
-        this.activeCapsules.splice(this.activeCapsules.indexOf(c), 1);
+        const sci = seg.capsules.indexOf(c);
+        if (sci >= 0) seg.capsules.splice(sci, 1);
+        const aci = this.activeCapsules.indexOf(c);
+        if (aci >= 0) this.activeCapsules.splice(aci, 1);
       }
     }
 
@@ -965,7 +970,7 @@ export class Track {
           const zL = slotZ[s] + zJitter;
           const xL = -5.55 - rng.next() * 0.55;
           place(npcL, xL, zL, Math.PI / 2, 1, 0.22);
-          if (rng.chance(0.65)) {
+          if (rng.chance(0.28)) {
             const mateL = npcRoles[Math.floor(rng.next() * npcRoles.length)];
             const pA = place(mateL, xL - 0.35, zL + 1.15, Math.PI, 1, 0.22);
             if (pA?.userData) { pA.userData.activity = 'chat'; pA.userData.walkSpeed = 0; pA.userData.baseRotY = Math.PI * 0.85; }
@@ -984,7 +989,7 @@ export class Track {
           const zR = slotZ[s] + zJitter;
           const xR = 5.55 + rng.next() * 0.55;
           place(npcR, xR, zR, -Math.PI / 2, 1, 0.22);
-          if (rng.chance(0.65)) {
+          if (rng.chance(0.28)) {
             const mateR = npcRoles[Math.floor(rng.next() * npcRoles.length)];
             const pB = place(mateR, xR + 0.35, zR - 1.15, 0, 1, 0.22);
             if (pB?.userData) { pB.userData.activity = 'chat'; pB.userData.walkSpeed = 0; pB.userData.baseRotY = 0.25; }
@@ -1184,18 +1189,18 @@ export class Track {
     }
   }
 
-  update(dt, playerZ, speed) {
+  update(dt, playerZ, speed, freezeTraffic = false) {
     this._syncJunctionOcclusion(playerZ);
     this.time = (this.time || 0) + dt;
     // Animate Lahore sidewalk pedestrians continuing their casual stroll or idle routines (never turning/waving at player)
     const t = this.time;
-    this._crowdStep = ((this._crowdStep || 0) + 1) & 1;
+    this._crowdStep = ((this._crowdStep || 0) + 1) % 3;
     for (let i = 0; i < this.activeCrowd.length; i++) {
       const npc = this.activeCrowd[i];
       const u = npc.userData;
       if (!u || !u.isCrowd) continue;
       const dz = u.worldZ - playerZ;
-      if (dz < -4 || dz > 34) continue;
+      if (dz < -4 || dz > 30) continue;
 
       if (u.isRiggedCrowd && u.mixer) {
         const act = u.activity || (u.walkSpeed ? 'stroll' : 'chat');
@@ -1225,11 +1230,11 @@ export class Track {
         } else {
           npc.rotation.y = u.baseRotY ?? (u.side < 0 ? Math.PI / 2 : -Math.PI / 2);
         }
-        if (dz <= 26) {
-          if (dz <= 12) {
+        if (dz <= 24) {
+          if (dz <= 13) {
             u.mixer.update(dt + (u._dtAcc || 0));
             u._dtAcc = 0;
-          } else if ((i & 1) === this._crowdStep) {
+          } else if ((i % 3) === this._crowdStep) {
             u.mixer.update(dt + (u._dtAcc || 0));
             u._dtAcc = 0;
           } else {
@@ -1318,6 +1323,8 @@ export class Track {
       o.position.y = (o.userData.baseY ?? 1.0) + Math.sin(t * 3 + c.z) * 0.08;
     }
     for (const sn of this.activeSnatches) {
+      const sz = sn.z - playerZ;
+      if (sz < -6 || sz > 64) continue;
       if (!sn.taken && sn.prop) {
         sn.prop.rotation.y += dt * 3.2;
         sn.ring.rotation.y -= dt * 2.2;
@@ -1356,6 +1363,8 @@ export class Track {
         if (o.userData.core) o.userData.core.rotation.y += dt * 14;
         continue;
       }
+      const pz = p.z - playerZ;
+      if (pz < -6 || pz > 75) continue;
       o.position.y = 1.25 + Math.sin(this.time * 2.8 + p.z) * 0.14;
       const u = o.userData;
       if (u.core) {
@@ -1391,6 +1400,8 @@ export class Track {
         o.rotation.y += dt * 11;
         continue;
       }
+      const mz = mb.z - playerZ;
+      if (mz < -6 || mz > 75) continue;
       o.rotation.y += dt * 1.8;
       o.position.y = 0.78 + Math.sin(this.time * 2.8 + mb.z) * 0.12;
       if (o.userData.ring) {
@@ -1416,6 +1427,8 @@ export class Track {
         o.rotation.y += dt * 14;
         continue;
       }
+      const wz = wl.z - playerZ;
+      if (wz < -6 || wz > 75) continue;
       o.rotation.y += dt * 2.3;
       o.position.y = 1.18 + Math.sin(this.time * 3.1 + wl.z) * 0.14;
       if (o.userData.ring) {
@@ -1436,14 +1449,17 @@ export class Track {
     // oncoming Pakistani cars & rickshaws drive toward the player down the lanes with 1:1 hitbox sync
     for (const tr of this.activeTrams) {
       const distAhead = tr.z - playerZ;
-      if (!tr.moving && distAhead <= (tr.triggerAhead ?? 44)) tr.moving = true;
-      const isMovingNow = tr.moving && tr.z > tr.minZ;
+      if (!freezeTraffic && !tr.moving && distAhead <= (tr.triggerAhead ?? 44)) {
+        if ((tr.startDelay || 0) > 0) tr.startDelay = Math.max(0, tr.startDelay - dt);
+        else tr.moving = true;
+      }
+      const isMovingNow = !freezeTraffic && tr.moving && tr.z > tr.minZ;
       const distToStop = Math.max(0, tr.z - tr.minZ);
       const ease = isMovingNow ? Math.min(1, 0.25 + distToStop / 2.2) : 0;
       if (isMovingNow) {
         tr.z = Math.max(tr.minZ, tr.z - tr.driveSpeed * ease * dt);
       }
-      if (!tr.honked && speed > 0 && distAhead > 15 && distAhead < 34) {
+      if (!freezeTraffic && !tr.honked && speed > 0 && distAhead > 15 && distAhead < 34) {
         tr.honked = true;
         if (this.time - (this._lastHornAt ?? -9) > 1.35) {
           this._lastHornAt = this.time;
@@ -1452,23 +1468,25 @@ export class Track {
         }
       }
       const ud = tr.obj.userData;
-      if (tr.flashT > 0) {
-        tr.flashT = Math.max(0, tr.flashT - dt);
-        const hi = tr.flashT > 0 && Math.sin(tr.flashT * 26) > 0;
-        if (ud.headlightMeshes && ud.headlightBaseMat && ud.headlightFlashMat) {
-          const wantMat = hi ? ud.headlightFlashMat : ud.headlightBaseMat;
-          for (let mi = 0; mi < ud.headlightMeshes.length; mi++) {
-            if (ud.headlightMeshes[mi].material !== wantMat) ud.headlightMeshes[mi].material = wantMat;
+      if (distAhead > -12 && distAhead < 85) {
+        if (tr.flashT > 0) {
+          tr.flashT = Math.max(0, tr.flashT - dt);
+          const hi = tr.flashT > 0 && Math.sin(tr.flashT * 26) > 0;
+          if (ud.headlightMeshes && ud.headlightBaseMat && ud.headlightFlashMat) {
+            const wantMat = hi ? ud.headlightFlashMat : ud.headlightBaseMat;
+            for (let mi = 0; mi < ud.headlightMeshes.length; mi++) {
+              if (ud.headlightMeshes[mi].material !== wantMat) ud.headlightMeshes[mi].material = wantMat;
+            }
           }
-        }
-        if (ud.beamMesh) ud.beamMesh.scale.set(hi ? 1.14 : 1.0, hi ? 1.28 : 1.0, 1.0);
-      } else {
-        if (ud.headlightMeshes && ud.headlightBaseMat) {
-          for (let mi = 0; mi < ud.headlightMeshes.length; mi++) {
-            if (ud.headlightMeshes[mi].material !== ud.headlightBaseMat) ud.headlightMeshes[mi].material = ud.headlightBaseMat;
+          if (ud.beamMesh) ud.beamMesh.scale.set(hi ? 1.14 : 1.0, hi ? 1.28 : 1.0, 1.0);
+        } else {
+          if (ud.headlightMeshes && ud.headlightBaseMat) {
+            for (let mi = 0; mi < ud.headlightMeshes.length; mi++) {
+              if (ud.headlightMeshes[mi].material !== ud.headlightBaseMat) ud.headlightMeshes[mi].material = ud.headlightBaseMat;
+            }
           }
+          if (ud.beamMesh && ud.beamMesh.scale.x !== 1) ud.beamMesh.scale.set(1, 1, 1);
         }
-        if (ud.beamMesh && ud.beamMesh.scale.x !== 1) ud.beamMesh.scale.set(1, 1, 1);
       }
       tr.obj.position.z = tr.z - tr.segZStart;
       if (tr.cell) tr.cell.z = tr.z;

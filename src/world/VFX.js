@@ -1,49 +1,79 @@
 import * as THREE from 'three';
 
+const _dummy = new THREE.Object3D();
+const _col = new THREE.Color();
+const MAX_PARTICLES = 200;
+
 /**
- * Lightweight pooled 3D arcade particle VFX (coin starbursts, footstep dust,
- * landing puffs, power-up burst rings, and continuous active power-up trails)
- * for crisp Subway Surfers game feel.
+ * High-performance pooled 3D arcade particle VFX rendered in ONE single
+ * InstancedMesh draw call (instead of 180 individual meshes & materials).
+ * Crisp diamond sparks pop cleanly with additive bloom and zero per-frame GC.
  */
 export class VFX {
   constructor(scene) {
     this.group = new THREE.Group();
     scene.add(this.group);
 
+    this.geo = new THREE.OctahedronGeometry(0.068, 0);
+    this.mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    this.mesh = new THREE.InstancedMesh(this.geo, this.mat, MAX_PARTICLES);
+    this.mesh.userData.noOutline = true;
+    this.mesh.frustumCulled = false;
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
     this.particles = [];
-    const geo = new THREE.SphereGeometry(0.055, 7, 5);
-    const max = 180;
-    for (let i = 0; i < max; i++) {
-      const m = new THREE.Mesh(
-        geo,
-        new THREE.MeshBasicMaterial({
-          color: 0xffd43b,
-          transparent: true,
-          opacity: 0.9,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false
-        })
-      );
-      m.userData.noOutline = true;
-      m.visible = false;
-      this.group.add(m);
-      this.particles.push({ mesh: m, vx: 0, vy: 0, vz: 0, grav: 7.5, life: 0, maxLife: 0.4, sx: 1, sy: 1, sz: 1 });
+    _dummy.position.set(0, -100, 0);
+    _dummy.scale.set(0, 0, 0);
+    _dummy.updateMatrix();
+    _col.setHex(0xffd43b);
+
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      this.mesh.setMatrixAt(i, _dummy.matrix);
+      this.mesh.setColorAt(i, _col);
+      this.particles.push({
+        x: 0, y: -100, z: 0,
+        vx: 0, vy: 0, vz: 0,
+        r: 1, g: 0.83, b: 0.23,
+        grav: 7.5, life: 0, maxLife: 0.4,
+        sx: 1, sy: 1, sz: 1,
+        active: false
+      });
     }
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    this.group.add(this.mesh);
     this.cursor = 0;
+    this._dirty = false;
+    this._colorDirty = false;
   }
 
   _spawn(x, y, z, vx, vy, vz, color, life, sx = 1, sy = sx, sz = sx, grav = 7.5) {
-    const p = this.particles[this.cursor];
-    this.cursor = (this.cursor + 1) % this.particles.length;
-    p.mesh.position.set(x, y, z);
-    p.mesh.rotation.set(0, 0, 0);
-    p.mesh.material.color.setHex(color);
-    p.mesh.material.opacity = 0.95;
-    p.mesh.scale.set(sx, sy, sz);
-    p.mesh.visible = true;
+    const idx = this.cursor;
+    const p = this.particles[idx];
+    this.cursor = (idx + 1) % MAX_PARTICLES;
+    p.x = x; p.y = y; p.z = z;
     p.vx = vx; p.vy = vy; p.vz = vz; p.grav = grav;
     p.life = life; p.maxLife = life;
     p.sx = sx; p.sy = sy; p.sz = sz;
+    p.active = true;
+
+    _col.setHex(color);
+    p.r = _col.r; p.g = _col.g; p.b = _col.b;
+    this.mesh.setColorAt(idx, _col);
+    this._colorDirty = true;
+
+    _dummy.position.set(x, y, z);
+    _dummy.rotation.set(0, 0, 0);
+    _dummy.scale.set(sx, sy, sz);
+    _dummy.updateMatrix();
+    this.mesh.setMatrixAt(idx, _dummy.matrix);
+    this._dirty = true;
   }
 
   /** Golden starburst sparks when collecting a coin! */
@@ -57,7 +87,7 @@ export class VFX {
         Math.sin(a) * 1.4,
         i % 2 === 0 ? 0xffd43b : 0xfff8cc,
         0.30,
-        0.85, 0.85, 0.85, 6.5
+        0.95, 0.95, 0.95, 6.5
       );
     }
   }
@@ -74,7 +104,7 @@ export class VFX {
         -1.2 - Math.random() * 1.5,
         0xf4e3c8,
         0.30,
-        0.95, 0.65, 0.95, 4.5
+        1.05, 0.72, 1.05, 4.5
       );
     }
   }
@@ -92,7 +122,7 @@ export class VFX {
         Math.sin(a) * 3.0 - 1.2,
         i % 2 === 0 ? 0xa3e635 : 0x22d3ee,
         0.36,
-        1.1, 0.7, 1.8, 5.5
+        1.15, 0.75, 1.9, 5.5
       );
     }
   }
@@ -108,9 +138,24 @@ export class VFX {
         Math.sin(a) * 3.4,
         i % 2 === 0 ? color : 0xfff3b0,
         0.44,
-        1.2, 1.2, 1.6, 5.5
+        1.25, 1.25, 1.75, 5.5
       );
     }
+  }
+
+  /** Lightweight cosmetic running trail for unlocked Rank rewards (zero allocations). */
+  rankTrail(x, y, z, colorA = 0xf5b935, colorB = 0xffe680) {
+    this._spawn(
+      x + (Math.random() - 0.5) * 0.42,
+      y + 0.14 + Math.random() * 0.55,
+      z - 0.18 + (Math.random() - 0.5) * 0.2,
+      (Math.random() - 0.5) * 0.8,
+      0.35 + Math.random() * 0.75,
+      -1.6 - Math.random() * 1.4,
+      Math.random() > 0.35 ? colorA : colorB,
+      0.34,
+      1.0, 1.0, 1.5, 2.2
+    );
   }
 
   /** Continuous magnetic force-field motes swirling around the runner. */
@@ -120,7 +165,6 @@ export class VFX {
     const sx = x + Math.cos(a) * r;
     const sz = z + Math.sin(a) * r;
     const sy = y + (Math.random() - 0.35) * 0.8;
-    // Spiral inward toward runner torso
     this._spawn(
       sx, sy, sz,
       -Math.cos(a) * 2.4 - Math.sin(a) * 1.4,
@@ -128,7 +172,7 @@ export class VFX {
       -Math.sin(a) * 2.4 + Math.cos(a) * 1.4,
       Math.random() > 0.3 ? 0x22d3ee : 0x5eead4,
       0.28,
-      0.9, 0.9, 0.9, 0
+      0.95, 0.95, 0.95, 0
     );
   }
 
@@ -148,7 +192,7 @@ export class VFX {
       (dz / len) * spd,
       Math.random() > 0.4 ? 0x38bdf8 : 0xfde047,
       0.24,
-      0.85, 0.85, 1.4, 0
+      0.9, 0.9, 1.5, 0
     );
   }
 
@@ -165,7 +209,7 @@ export class VFX {
       (Math.random() - 0.5) * 0.7,
       Math.random() > 0.35 ? 0xffd400 : 0xfff8cc,
       0.40,
-      0.95, 1.15, 0.95, -1.5
+      1.0, 1.2, 1.0, -1.5
     );
   }
 
@@ -189,7 +233,7 @@ export class VFX {
         (Math.random() - 0.5) * 1.4 - cosY * 2.6,
         col,
         0.34,
-        1.05, 1.05, 1.5, 0.6
+        1.1, 1.1, 1.6, 0.6
       );
     }
   }
@@ -206,7 +250,7 @@ export class VFX {
       -2.2 - Math.random() * 1.6,
       Math.random() > 0.45 ? 0xa3e635 : 0x22d3ee,
       0.26,
-      0.95, 0.75, 1.6, inAir ? 1.8 : 3.2
+      1.0, 0.8, 1.7, inAir ? 1.8 : 3.2
     );
   }
 
@@ -222,7 +266,7 @@ export class VFX {
       -5.5 - Math.random() * 3.0,
       rush ? (Math.random() > 0.4 ? 0xfacc15 : 0xff5722) : (Math.random() > 0.4 ? 0xfbbf24 : 0xfff3b0),
       0.24,
-      0.75, 0.75, 2.6, 0
+      0.8, 0.8, 2.8, 0
     );
   }
 
@@ -243,7 +287,7 @@ export class VFX {
         (Math.random() - 0.5) * 1.1 - cosY * 2.2,
         Math.random() > 0.35 ? 0x22c55e : 0xfacc15,
         0.24,
-        1.0, 0.8, 1.9, 2.0
+        1.05, 0.85, 2.0, 2.0
       );
     }
   }
@@ -259,7 +303,7 @@ export class VFX {
       -2.6 - Math.random() * 1.6,
       Math.random() > 0.4 ? 0xf43f5e : 0xfacc15,
       0.24,
-      0.9, 0.7, 1.7, inAir ? 1.5 : 3.2
+      0.95, 0.75, 1.8, inAir ? 1.5 : 3.2
     );
   }
 
@@ -277,7 +321,7 @@ export class VFX {
         Math.sin(a) * spd,
         i % 3 === 0 ? 0xfacc15 : (i % 2 === 0 ? color : 0xfef08a),
         0.52,
-        1.45, 1.15, 1.45, 7.5
+        1.5, 1.2, 1.5, 7.5
       );
     }
   }
@@ -293,7 +337,7 @@ export class VFX {
         Math.sin(a) * 1.8,
         i % 2 === 0 ? color : 0xfff3b0,
         0.38,
-        1.05, 1.05, 1.05, 6.0
+        1.1, 1.1, 1.1, 6.0
       );
     }
   }
@@ -309,7 +353,7 @@ export class VFX {
         -2.2 - Math.random() * 2.0,
         i % 2 === 0 ? 0x38bdf8 : 0xfef08a,
         0.28,
-        0.95, 0.75, 1.75, 4.2
+        1.0, 0.8, 1.85, 4.2
       );
     }
   }
@@ -325,34 +369,57 @@ export class VFX {
         Math.sin(a) * 1.8,
         i % 3 === 0 ? 0xff6b35 : 0xe7d3b4,
         0.36,
-        1.15, 0.85, 1.15, 6.5
+        1.2, 0.9, 1.2, 6.5
       );
     }
   }
 
   update(dt) {
-    for (let i = 0; i < this.particles.length; i++) {
-      const p = this.particles[i];
-      if (p.life <= 0) continue;
+    const arr = this.particles;
+    let moved = this._dirty;
+    let colored = this._colorDirty;
+    for (let i = 0; i < MAX_PARTICLES; i++) {
+      const p = arr[i];
+      if (!p.active) continue;
       p.life -= dt;
       if (p.life <= 0) {
-        p.mesh.visible = false;
+        p.active = false;
+        p.life = 0;
+        _dummy.position.set(0, -100, 0);
+        _dummy.scale.set(0, 0, 0);
+        _dummy.updateMatrix();
+        this.mesh.setMatrixAt(i, _dummy.matrix);
+        moved = true;
         continue;
       }
       const t = p.life / p.maxLife;
-      p.mesh.position.x += p.vx * dt;
-      p.mesh.position.y += p.vy * dt;
-      p.mesh.position.z += p.vz * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
       p.vy -= p.grav * dt;
-      p.mesh.scale.set(p.sx * t, p.sy * t, p.sz * t);
-      p.mesh.material.opacity = t * 0.9;
+      _dummy.position.set(p.x, p.y, p.z);
+      _dummy.rotation.set(t * 2.5, t * 3.1, 0);
+      _dummy.scale.set(p.sx * t, p.sy * t, p.sz * t);
+      _dummy.updateMatrix();
+      this.mesh.setMatrixAt(i, _dummy.matrix);
+      _col.setRGB(p.r * t, p.g * t, p.b * t);
+      this.mesh.setColorAt(i, _col);
+      moved = true;
+      colored = true;
+    }
+    if (moved) {
+      this.mesh.instanceMatrix.needsUpdate = true;
+      this._dirty = false;
+    }
+    if (colored && this.mesh.instanceColor) {
+      this.mesh.instanceColor.needsUpdate = true;
+      this._colorDirty = false;
     }
   }
 
   dispose() {
-    this.group.traverse((o) => {
-      if (o.isMesh) { o.geometry?.dispose?.(); o.material?.dispose?.(); }
-    });
+    this.geo?.dispose?.();
+    this.mat?.dispose?.();
     this.group.parent?.remove(this.group);
   }
 }

@@ -41,6 +41,14 @@ export class Chaser {
     this.gap = Math.min(CONFIG.chaser.maxGap, this.gap + metres);
   }
 
+  revive(metres = 14) {
+    this.caught = false;
+    this.warned = false;
+    this.lurch = 0;
+    this.grace = Math.max(this.grace || 0, 2.0);
+    this.gap = Math.min(CONFIG.chaser.maxGap, Math.max(metres, this.gap + metres));
+  }
+
   penalise(metres) {
     this.gap = Math.max(0, this.gap - metres);
     this.lurch = 1;

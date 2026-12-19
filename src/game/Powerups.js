@@ -41,12 +41,12 @@ export const POWERUPS = {
   rickshaw: {
     id: 'rickshaw', name: 'Auto-Rickshaw', glyph: 'AUT', color: 0x22c55e,
     duration: (lv = 1) => (CONFIG.powerups.rickshawSeconds || 7.5) * (1 + (lv - 1) * 0.18),
-    blurb: 'Ride inside a Truck-Art Rickshaw — shatters to save you on impact!'
+    blurb: 'Ride inside a Truck-Art Rickshaw that shatters to save you on impact!'
   },
   cycle: {
     id: 'cycle', name: 'Lahore Cycle', glyph: 'BMX', color: 0xf43f5e,
     duration: (lv = 1) => (CONFIG.powerups.cycleSeconds || 8.5) * (1 + (lv - 1) * 0.18),
-    blurb: 'Pedal a Lahore BMX Cycle — leap higher & parkour-vault obstacles!'
+    blurb: 'Pedal a Lahore BMX Cycle to leap higher & parkour-vault obstacles!'
   },
   hyper: {
     id: 'hyper', name: 'Signature Core', glyph: 'SPC', color: 0xa855f7,

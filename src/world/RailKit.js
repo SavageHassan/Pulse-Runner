@@ -146,10 +146,10 @@ function vertexMat() {
 }
 
 const matCache = new Map();
-function pbr(hex, { roughness = 0.36, metalness = 0.25, emissive = 0, emissiveColor = null, transparent = false, opacity = 1, clearcoat = 0 } = {}) {
-  const effRough = clearcoat > 0 ? Math.min(roughness, 0.20) : roughness;
-  const effMetal = clearcoat > 0 ? Math.max(metalness, 0.38) : metalness;
-  const envInt = clearcoat > 0 ? 1.38 : 1.15;
+function pbr(hex, { roughness = 0.36, metalness = 0.25, emissive = 0, emissiveColor = null, transparent = false, opacity = 1, clearcoat = 0, envMapIntensity = null } = {}) {
+  const effRough = clearcoat > 0 ? Math.min(roughness, 0.18) : roughness;
+  const effMetal = clearcoat > 0 ? Math.max(metalness, 0.42) : metalness;
+  const envInt = envMapIntensity ?? (clearcoat > 0 ? 1.52 : 1.22);
   const k = `${hex}_${effRough}_${effMetal}_${emissive}_${emissiveColor}_${transparent}_${opacity}_${envInt}`;
   if (!matCache.has(k)) {
     const m = new THREE.MeshStandardMaterial({
@@ -704,7 +704,13 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
     : 1.82;
 
   if (dropIn) {
-    dropIn.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.userData.noOutline = true; } });
+    dropIn.traverse((m) => {
+      if (m.isMesh) {
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        m.castShadow = !m.material?.transparent && (m.geometry.boundingSphere?.radius || 0) > 0.25;
+        m.userData.noOutline = true;
+      }
+    });
     body.add(dropIn);
     return {
       clearHeight,
@@ -715,16 +721,16 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
     };
   }
 
-  const glassM = pbr(0x07111e, { roughness: 0.08, metalness: 0.45, clearcoat: 1.0 });
-  const trimBlack = pbr(0x161922, { roughness: 0.72, metalness: 0.12 });
-  const chromeM = pbr(0xe2e8f0, { roughness: 0.14, metalness: 0.92 });
-  const tailM = pbr(0xef4444, { emissive: 1.05, roughness: 0.24 });
+  const glassM = pbr(0x07111e, { roughness: 0.06, metalness: 0.55, clearcoat: 1.0, envMapIntensity: 1.65 });
+  const trimBlack = pbr(0x161922, { roughness: 0.68, metalness: 0.14 });
+  const chromeM = pbr(0xe2e8f0, { roughness: 0.12, metalness: 0.94, envMapIntensity: 1.55 });
+  const tailM = pbr(0xef4444, { emissive: 1.25, roughness: 0.20 });
   const headMat = hlM || getHeadlightMaterials().base;
   let beamMesh = null;
 
   if (type === 'wagonR') {
     const palette = [0xd8e0e8, 0x64748b, 0x1e3a8a, 0xf8fafc, 0x60a5fa];
-    const paint = pbr(palette[colorIdx % palette.length], { roughness: 0.18, metalness: 0.56, clearcoat: 1.0 });
+    const paint = pbr(palette[colorIdx % palette.length], { roughness: 0.15, metalness: 0.62, clearcoat: 1.0, envMapIntensity: 1.45 });
     const hull = carLoftGeo('wr_hull_v2', [
       { z: -1.80, yb: 0.24, yw: 0.74, yr: 0.76, wb: 0.74, ww: 0.79, wr: 0.74, crown: 0.03 },
       { z: -1.36, yb: 0.23, yw: 0.86, yr: 0.94, wb: 0.80, ww: 0.85, wr: 0.79, crown: 0.035 },

@@ -1,5 +1,5 @@
 /**
- * Crisp inline SVG arcade icon kit — zero Unicode/AI emojis anywhere in the UI.
+ * Crisp inline SVG arcade icon kit: zero Unicode emojis anywhere in the UI.
  */
 const ICONS = {
   coin: `<circle cx="12" cy="12" r="10" fill="#fbbf24" stroke="#78350f" stroke-width="1.8"/><circle cx="12" cy="12" r="6.8" fill="#fde047"/><path d="M12 7.2l1.45 2.95 3.25.47-2.35 2.29.56 3.24L12 14.6l-2.91 1.55.56-3.24-2.35-2.29 3.25-.47z" fill="#d97706"/>`,
@@ -20,11 +20,23 @@ const ICONS = {
   runner: `<circle cx="14.5" cy="4.5" r="2.2" fill="currentColor"/><path d="M9 9.5l3.8-1.5 3.2 2.5 2.5-.8M12.5 8.5l-2 4.8 3.5 2.7-1.2 4.5M10.5 13.3L6.5 16l-2-1.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`,
   skip: `<path d="M4.5 6.5l7 5.5-7 5.5V6.5zM12 6.5l7 5.5-7 5.5V6.5z" fill="currentColor"/><rect x="19.2" y="6.5" width="2" height="11" rx="0.8" fill="currentColor"/>`,
   play: `<path d="M6.5 4.8l12 7.2-12 7.2V4.8z" fill="currentColor"/>`,
+  pause: `<rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/>`,
+  close: `<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>`,
   check: `<path d="M5 12.5l4.4 4.4L19 7.3" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   trophy: `<path d="M6 4h12v5a6 6 0 0 1-12 0V4z" fill="#fbbf24" stroke="#78350f" stroke-width="1.6"/><path d="M6 6H3.5v2a2.5 2.5 0 0 0 2.5 2.5M18 6h2.5v2A2.5 2.5 0 0 1 18 10.5M12 15v4M8 19h8" fill="none" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>`,
   star: `<path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.4l-5.7 3 1.1-6.4L2.8 9.5l6.4-.9z" fill="#fde047" stroke="#92400e" stroke-width="1.5" stroke-linejoin="round"/>`,
   road: `<path d="M8 3h8l4 18H4L8 3z" fill="#334155" stroke="#94a3b8" stroke-width="1.4"/><path d="M12 5.5v3M12 11.5v3M12 17.5v2" stroke="#facc15" stroke-width="2" stroke-linecap="round"/>`,
-  shop: `<path d="M4 9l1.8-5h12.4L20 9v2a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-6 0 2.5 2.5 0 0 1-5 0V9z" fill="#fb923c" stroke="#7c2d12" stroke-width="1.5"/><path d="M5.5 13v7h13v-7" fill="#fef3c7" stroke="#78350f" stroke-width="1.5"/>`
+  target: `<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.1"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.9" fill="#fbbf24"/>`,
+  shop: `<path d="M4 9l1.8-5h12.4L20 9v2a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-6 0 2.5 2.5 0 0 1-5 0V9z" fill="#fb923c" stroke="#7c2d12" stroke-width="1.5"/><path d="M5.5 13v7h13v-7" fill="#fef3c7" stroke="#78350f" stroke-width="1.5"/>`,
+  turnLeft: `<path d="M15 20v-7a3 3 0 0 0-3-3H6m0 0l4-4M6 10l4 4" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  turnRight: `<path d="M9 20v-7a3 3 0 0 1 3-3h6m0 0l-4-4m4 4l-4 4" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  arrowUp: `<path d="M12 19V5m0 0l-5.5 5.5M12 5l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  arrowDown: `<path d="M12 5v14m0 0l-5.5-5.5M12 19l5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  arrowLeft: `<path d="M19 12H5m0 0l5.5-5.5M5 12l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  arrowRight: `<path d="M5 12h14m0 0l-5.5-5.5M19 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  swap: `<path d="M7 8l-3 3 3 3M4 11h16M17 10l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  diamond: `<polygon points="12,3 21,12 12,21 3,12" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>`,
+  hex: `<polygon points="12,2.8 20,7.4 20,16.6 12,21.2 4,16.6 4,7.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>`
 };
 
 export function svgIcon(name, size = 18, cls = 'ui-ico') {

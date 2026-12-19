@@ -19,8 +19,10 @@ import { LAHORE_CROWD } from '../world/LahoreCrowd.js';
 import { Track } from './Track.js';
 import { Generator } from './Generator.js';
 import { Runner } from './Runner.js';
+import { solveArrestLayout } from './ArrestLayout.js';
 import { GhostRecorder, GhostPlayer, ghostModeName } from './Ghost.js';
 import { Goals } from './Goals.js';
+import { computeRunXp, computeTotalXp, getMedalProgress } from './Medals.js';
 import { Chaser } from './Chaser.js';
 import { PowerupState, POWERUPS } from './Powerups.js';
 import { KIT } from '../world/WorldKit.js';
@@ -28,6 +30,7 @@ import { evaluateUnlocks, cosmeticById, characterMeta } from './Cosmetics.js';
 import { AudioManager } from '../audio/AudioManager.js';
 import { UI } from '../ui/UI.js';
 import { t } from '../ui/i18n.js';
+import { ProgressionManager } from '../progression/ProgressionManager.js';
 
 const WORD_POOL = ['LAHORE', 'BASANT', 'SHAHI', 'GUDDA', 'HAVELI', 'ANARKALI', 'CHAIWALA', 'RICKSHAW', 'SHALIMAR'];
 function hashStr(str) {
@@ -69,7 +72,7 @@ export class Game {
     for (const id of evaluateUnlocks(this.profile.stats)) {
       if (!this.profile.cosmetics.owned.includes(id)) this.profile.cosmetics.owned.push(id);
     }
-    this.ui.setHome(this.profile, this._notices());
+    this.ui.setHome(this.profile, this._notices(), this.progression.getSnapshot());
     this.ui.renderCosmetics(this.profile, (id) => this._selectCosmetic(id), (id) => this._buyCosmetic(id));
     this.ui.renderGoals(this.goals, (g) => this._claimGoal(g));
     this.power.setUpgrades(this.profile.upgrades);
@@ -89,15 +92,17 @@ export class Game {
       alpha: false, stencil: false
     });
     this.quality = quality;
-    if (this.profile.settings.quality === 'auto') {
-      try {
-        const gl = this.renderer.getContext();
-        const dbg = gl?.getExtension('WEBGL_debug_renderer_info');
-        const rStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : String(gl?.getParameter(gl.RENDERER) || '');
-        if (/swiftshader|llvmpipe|software|mesa offscreen/i.test(rStr)) {
-          this.quality = CONFIG.quality.low;
-        }
-      } catch {}
+    this.isSoftwareGl = false;
+    try {
+      const gl = this.renderer.getContext();
+      const dbg = gl?.getExtension('WEBGL_debug_renderer_info');
+      const rStr = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : String(gl?.getParameter(gl.RENDERER) || '');
+      if (/swiftshader|llvmpipe|software|mesa offscreen/i.test(rStr)) {
+        this.isSoftwareGl = true;
+      }
+    } catch {}
+    if (this.isSoftwareGl && this.profile.settings.quality === 'auto') {
+      this.quality = CONFIG.quality.low;
     }
     this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, this.quality.pixelRatioCap));
     this.renderer.shadowMap.enabled = this.quality.shadows;
@@ -154,7 +159,16 @@ export class Game {
     this.scene.add(this.camRig);
     this.camRig.add(this.camera);
     this.env = new Environment(this.scene, this.materials, this.quality, this.renderer);
-    this.post = new PostFX(this.renderer, this.scene, this.camera, this.quality);
+    this.post = this.isSoftwareGl ? null : new PostFX(this.renderer, this.scene, this.camera, this.quality);
+    try {
+      const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy?.() || 4);
+      const texList = [
+        this.materials?.textures?.concreteTex,
+        this.materials?.textures?.roadTex,
+        this.materials?.textures?.tileTex
+      ];
+      for (const tx of texList) { if (tx) tx.anisotropy = maxAniso; }
+    } catch {}
 
     // The game's own courier is the default. A rigged glTF dropped into
     // public/models/characters/player.glb overrides it, but nothing waits on
@@ -173,29 +187,42 @@ export class Game {
       const heroGltf = selGltf || baseGltf;
       if (heroGltf) this._useRigs(heroGltf, baseGltf || heroGltf);
     });
-    preloadDropInModels().then(() => {
-      const wGltf = getDropInGltf('warden');
-      if (wGltf && this.warden) {
+    loadCharacterGltfForCosmetic('inspector-chacha').then((wGltf) => {
+      if (!wGltf) return;
+      if (this.warden && (!this.warden.isRig || !Object.keys(this.warden.actions || {}).length)) {
         const pos = this.warden.root.position.clone();
+        const rot = this.warden.root.rotation.clone();
         const vis = this.warden.root.visible;
+        const st = this.warden.state || (this.state === STATE.RUN ? 'run' : 'idle');
         this.scene.remove(this.warden.root);
         this.warden.dispose?.();
         this.warden = new CharacterRig(wGltf, { warden: true, cosmeticId: 'inspector-chacha' });
         this.warden.root.position.copy(pos);
+        this.warden.root.rotation.copy(rot);
         this.warden.root.visible = vis;
+        this.warden.setState(st);
+        this.warden.update(0.016, { mode: st, speed: st === 'run' ? 8 : (st === 'walk' ? 2.0 : 0), y: 0, groundY: 0 });
         this.scene.add(this.warden.root);
       }
-      if (wGltf && this.flankOfficer) {
+      if (this.flankOfficer && (!this.flankOfficer.isRig || !Object.keys(this.flankOfficer.actions || {}).length)) {
         const fPos = this.flankOfficer.root.position.clone();
+        const fRot = this.flankOfficer.root.rotation.clone();
         const fVis = this.flankOfficer.root.visible;
+        const fSt = this.flankOfficer.state || 'idle';
         this.scene.remove(this.flankOfficer.root);
         this.flankOfficer.dispose?.();
         this.flankOfficer = new CharacterRig(wGltf, { warden: true, cosmeticId: 'inspector-chacha' });
         this.flankOfficer.root.position.copy(fPos);
+        this.flankOfficer.root.rotation.copy(fRot);
         this.flankOfficer.root.visible = fVis;
-        this.flankOfficer.root.scale.setScalar(0.95);
+        this.flankOfficer.root.scale.setScalar(0.96);
+        this.flankOfficer.setState(fSt);
+        this.flankOfficer.update(0.016, { mode: fSt, speed: fSt === 'run' ? 8 : 0, y: 0, groundY: 0 });
         this.scene.add(this.flankOfficer.root);
       }
+      try { this.renderer.compile(this.scene, this.camera); } catch {}
+    });
+    preloadDropInModels().then(() => {
       this.track?.refreshDropInVehicles?.();
     });
 
@@ -237,27 +264,21 @@ export class Game {
     try {
       const id = this.profile.cosmetics.selected;
       const swap = (old, gltf, opts) => {
+        const pos = old.root.position.clone();
+        const rot = old.root.rotation.clone();
+        const vis = old.root.visible;
         this.scene.remove(old.root);
         old.dispose?.();
         const rig = new CharacterRig(gltf, { cosmeticId: id, ...opts });
+        rig.root.position.copy(pos);
+        rig.root.rotation.copy(rot);
+        rig.root.visible = vis;
         this.scene.add(rig.root);
         return rig;
       };
       this.courier = swap(this.courier, heroGltf, {});
       this.ghostCourier = swap(this.ghostCourier, baseGltf, { ghost: true });
       this.ghostCourier.root.visible = false;
-      const wGltfEarly = getDropInGltf('warden');
-      if (wGltfEarly && this.warden && (!this.warden.isRig || !this.warden.modelUrl?.includes('chacha_soldier'))) {
-        const wPos = this.warden.root.position.clone();
-        const wVis = this.warden.root.visible;
-        this.scene.remove(this.warden.root);
-        this.warden.dispose?.();
-        this.warden = new CharacterRig(wGltfEarly, { warden: true, cosmeticId: 'inspector-chacha' });
-        this.warden.root.position.copy(wPos);
-        this.warden.root.visible = wVis;
-        this.warden.setState(this.state === STATE.RUN ? 'run' : 'idle');
-        this.scene.add(this.warden.root);
-      }
 
       this.usingRigs = true;
       this.courier.setState(this.state === STATE.RUN ? 'run' : 'pose');
@@ -287,6 +308,41 @@ export class Game {
     this.ui = new UI(this.bus);
     this.input = new InputManager(this.canvas, this.profile.settings);
     this.audio = new AudioManager(this.profile.settings);
+    this.progression = new ProgressionManager({
+      seedProfile: this.profile.stats,
+      onNotify: (toast) => {
+        if (!toast) return;
+        const kind = toast.kind === 'medal' ? 'gold' : toast.kind === 'challenge' ? 'good' : 'good';
+        this.ui.toast?.(`${toast.title}: ${toast.message}`, kind);
+        if (toast.kind === 'medal') this.bus.emit('sfx', 'medalUnlock');
+        else if (toast.kind === 'achievement') this.bus.emit('sfx', 'achievementUnlock');
+      }
+    });
+    this.ui.bindProgression?.(this.progression, {
+      onClaimDaily: (id) => {
+        const res = this.progression.claimDailyChallenge(id);
+        if (res) {
+          this.bus.emit('sfx', res.rankUps?.length ? 'rankUp' : 'xpTick');
+          this.ui.toast?.(`+${res.xpAdded} XP: ${res.challenge.title}`, 'good');
+          this.ui.setHome(this.profile, this._notices(), this.progression.getSnapshot());
+          if (res.rankUps?.length) this.ui.showRankUps?.(res.rankUps, res.rankProgress, this.progression.getSnapshot());
+        }
+        return res;
+      },
+      onEquipTrail: (id) => {
+        const ok = this.progression.equipTrail(id);
+        if (ok) this.bus.emit('sfx', 'rewardUnlock');
+        return ok;
+      },
+      onEquipFrame: (id) => {
+        const ok = this.progression.equipFrame(id);
+        if (ok) {
+          this.bus.emit('sfx', 'rewardUnlock');
+          this.ui.setHome(this.profile, this._notices(), this.progression.getSnapshot());
+        }
+        return ok;
+      }
+    });
     this.generator = new Generator(randomSeed());
     this.track = new Track(this.scene, this.materials, this.generator, this.quality);
     this.track.characterFavorPowerup = characterMeta(this.profile.cosmetics.selected)?.favorPowerup || 'jetpack';
@@ -365,7 +421,7 @@ export class Game {
       this.ui.setHud?.({ beat: nextNode.name.toUpperCase() });
       this.ui.updateMiniMap?.(this.mapNode, this.mapVisited, frame.newHeading);
       const _pr = this._runnerPronouns();
-      this.ui.showOfficerCallout?.(`CHACHA RASHEED: "ALL UNITS! ${nextNode.name.toUpperCase()} — INTERCEPT ${_pr.obj}!"`);
+      this.ui.showOfficerCallout?.(`CHACHA RASHEED: "ALL UNITS! ${nextNode.name.toUpperCase()}. INTERCEPT ${_pr.obj}!"`);
       this._triggerFlankOfficer('turn', wentLeft ? -1 : 1, `PATROL WARDEN: "ROK RAHA HOON! BLOCKING ${nextNode.short.toUpperCase()}!"`);
       this.bus.emit('sfx', 'fork');
     });
@@ -403,11 +459,12 @@ export class Game {
       this.store.wipe();
       this.profile = this.store.profile;
       this.goals = new Goals(this.profile);
+      this.progression?.reset(this.profile.stats);
       this.ghost.load(null);
       this.input.setSettings(this.profile.settings);
       this.audio.applySettings(this.profile.settings);
       this.ui.syncSettings(this.profile.settings);
-      this.ui.setHome(this.profile, this._notices());
+      this.ui.setHome(this.profile, this._notices(), this.progression?.getSnapshot());
       this.ui.renderCosmetics(this.profile, (id) => this._selectCosmetic(id), (id) => this._buyCosmetic(id));
       this.ui.renderGoals(this.goals, (g) => this._claimGoal(g));
     this.power.setUpgrades(this.profile.upgrades);
@@ -420,14 +477,19 @@ export class Game {
       this.accumScore += CONFIG.run.capsuleScore * mult;
       this.chaser.push(CONFIG.chaser.capsulePush);
       this.power.addRush(3.5);
+      this.progression?.handleEvent('COIN_COLLECTED', { count: 1 });
       this.bus.emit('sfx', 'capsule');
       this.vfx?.coinBurst(this.runner.worldX, this.runner.y + 1.0, this.runner.worldZ);
       this._haptic(8);
+    });
+    on('obstacleDodged', (evt) => {
+      this.progression?.handleEvent('OBSTACLE_DODGED', { timeSec: evt?.timeSec });
     });
     on('snatch', ({ item, z, lane, sideSign }) => {
       const pts = Math.round((item.pts || 45) * this.power.scoreMultiplier * (this.runWordHuntMultiplier || 1) * (this.profile.missionMultiplier || 1) * (this.comboMult || 1));
       this.accumScore += pts;
       this.runCoins = (this.runCoins || 0) + (item.coins || 5);
+      this.progression?.handleEvent('SPECIAL_COLLECTIBLE', { kind: 'stall_snatch' });
       this.chaseHeat = Math.min(7.0, (this.chaseHeat || 0) + 4.5);
       this.chaser.penalise(2.2);
       this.bus.emit('sfx', 'powerup');
@@ -480,6 +542,7 @@ export class Game {
     });
     on('powerupPickup', ({ kind }) => {
       this.power.grant(kind);
+      this.progression?.handleEvent('POWERUP_USED', { kind });
       const def = POWERUPS[kind];
       this.vfx?.powerBurst(this.runner.worldX, this.runner.y + 0.6, this.runner.worldZ, def?.color || 0xfacc15);
       if (kind === 'hyper') {
@@ -547,6 +610,7 @@ export class Game {
     });
     on('wordLetter', ({ letter }) => {
       this.audio.playSfx('powerup');
+      this.progression?.handleEvent('SPECIAL_COLLECTIBLE', { kind: 'word_letter' });
       const d = new Date();
       const dk = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
       const targetWord = WORD_POOL[hashStr(dk) % WORD_POOL.length];
@@ -573,6 +637,7 @@ export class Game {
     });
     on('mysteryBox', () => {
       this.audio.playSfx('powerup');
+      this.progression?.handleEvent('SPECIAL_COLLECTIBLE', { kind: 'mystery_box' });
       this.vfx?.powerBurst(this.runner.worldX, this.runner.y + 0.8, this.runner.worldZ, 0xf59e0b);
       this.runMysteryBoxes = (this.runMysteryBoxes || 0) + 1;
       const roll = Math.random();
@@ -617,7 +682,12 @@ export class Game {
       this.crashAt = performance.now();
       this.outroT = 0; this._outroImpactDust = false; if (this._arrestLight) this._arrestLight.intensity = 0;
       this.outroDur = 2.75;
-      this._outroAnnounced = false; this._outroImpactDust = false; if (this._arrestLight) this._arrestLight.intensity = 0;
+      this._arrestLayout = null;
+      this._crashCell = null;
+      this._crashStartX = this.runner.worldX;
+      this._crashStartZ = this.runner.worldZ;
+      this._crashStartY = this.runner.y;
+      this._outroAnnounced = false;
       this.hitFlash = 1;
       this.shake = this.profile.settings.reducedShake ? 0.2 : 1.1;
       this.bus.emit('sfx', 'surge');
@@ -637,6 +707,7 @@ export class Game {
       this.squash = Math.min(1, impact / 16);
     });
     on('stumble', () => {
+      this.progression?.handleEvent('STUMBLE_OR_CRASH', { kind: 'stumble' });
       this.bus.emit('sfx', 'stumble');
       this.bus.emit('sfx', 'whistle');
       this.vfx?.stumbleBurst(this.runner.worldX, this.runner.y, this.runner.worldZ);
@@ -653,7 +724,8 @@ export class Game {
       this._haptic(30);
       this.cleanRunStart = this.runner.z;
     });
-    on('crash', () => {
+    on('crash', ({ cell } = {}) => {
+      this.progression?.handleEvent('STUMBLE_OR_CRASH', { kind: 'crash' });
       this.bus.emit('sfx', 'crash');
       this.hitFlash = 0.9;
       this.hitStop = CONFIG.juice.hitStopCrash;
@@ -662,7 +734,12 @@ export class Game {
       this.crashAt = performance.now();
       this.outroT = 0; this._outroImpactDust = false; if (this._arrestLight) this._arrestLight.intensity = 0;
       this.outroDur = this.runner.crashKind === 'fall' ? 1.55 : 2.75;
-      this._outroAnnounced = false; this._outroImpactDust = false; if (this._arrestLight) this._arrestLight.intensity = 0;
+      this._arrestLayout = null;
+      this._crashCell = cell || null;
+      this._crashStartX = this.runner.worldX;
+      this._crashStartZ = this.runner.worldZ;
+      this._crashStartY = this.runner.y;
+      this._outroAnnounced = false;
     });
 
     this.ui.bindSettings(this.profile.settings, (key, value) => this._setSetting(key, value));
@@ -719,6 +796,7 @@ export class Game {
       this.env?.setQuality(q);
       this.track?.setQuality(q);
       this.post?.setQuality(q);
+      this.resize();
     }
     if (!s.showFps) this.ui?.setFps(null);
     if (!first) this.ui?.setHome(this.profile, this._notices());
@@ -811,10 +889,52 @@ export class Game {
     this.crashAt = 0;
     this.outroT = 0; this._outroImpactDust = false; if (this._arrestLight) this._arrestLight.intensity = 0;
     this.outroDur = 0;
-    this._outroAnnounced = false; this._outroImpactDust = false; if (this._arrestLight) this._arrestLight.intensity = 0;
-    this.courier.root.rotation.set(0, 0, 0);
+    this._outroOffsetFwd = 0;
+    this._arrestLayout = null;
+    this._crashCell = null;
+    this._crashStartX = 0;
+    this._crashStartZ = 0;
+    this._crashStartY = 0;
+    this._outroAnnounced = false;
+    this._outroGrabSnapped = false;
+    if (this._arrestCuffs) this._arrestCuffs.visible = false;
+    const yaw = HEADINGS[this.runner.heading & 3].yaw;
+    this.runnerVisualYaw = yaw;
+    this.courier.root.rotation.set(0, yaw, 0);
+    if (this.courier.tilt) {
+      this.courier.tilt.rotation.set(0, 0, 0);
+      this.courier.tilt.position.set(0, 0, 0);
+      this.courier.tilt.scale.set(1, 1, 1);
+    }
+    this.courier._wasProcRolling = false;
+    this.courier.setState?.('run');
     this.runner.revive();
-    this.chaser.push(14);
+    this.progression?.handleEvent('REVIVE_USED');
+    this.courier.root.position.set(this.runner.worldX, this.runner.y, this.runner.worldZ);
+    this.track.ensureAhead(this.runner.z, this.runner.speed, 3);
+    this.env.update(0.016, {
+      worldX: this.runner.worldX,
+      worldZ: this.runner.worldZ,
+      distanceZ: this.runner.z,
+      playerZ: this.runner.worldZ,
+      speed: this.runner.speed
+    });
+    if (this.chaser.revive) this.chaser.revive(14);
+    else { this.chaser.caught = false; this.chaser.warned = false; this.chaser.push(14); }
+    this.pursuerBack = 5.5;
+    if (this._dogLeash) this._dogLeash.visible = false;
+    if (this.warden) {
+      this.warden.root.visible = true;
+      this.warden.root.position.set(this.runner.worldX, 0, this.runner.worldZ - 5.5);
+      this.warden.root.rotation.set(0, yaw, 0);
+      this.warden.setState?.('run');
+    }
+    if (this.pursuer) {
+      this.pursuer.root.visible = true;
+      this.pursuer.root.position.set(this.runner.worldX - 0.85, 0, this.runner.worldZ - 5.2);
+      this.pursuer.root.rotation.set(0, yaw, 0);
+      this.pursuer.setState?.('run');
+    }
     this.ui.showGame();
     this.input.clear();
     this.input.setEnabled(true);
@@ -842,12 +962,14 @@ export class Game {
     const prev = this.courier;
     const pos = prev.root.position.clone();
     const rot = prev.root.rotation.clone();
-    const st = prev.state || (this.state === STATE.RUN ? 'run' : 'pose');
+    const vis = prev.root.visible;
+    const st = this.state === STATE.RUN ? (prev.state && prev.state !== 'pose' ? prev.state : 'run') : 'pose';
     this.scene.remove(prev.root);
     prev.dispose?.();
     const rig = new CharacterRig(gltf, { cosmeticId: id });
     rig.root.position.copy(pos);
     rig.root.rotation.copy(rot);
+    rig.root.visible = vis;
     rig.setState(st);
     this.scene.add(rig.root);
     this.courier = rig;
@@ -928,7 +1050,15 @@ export class Game {
     this.crashAt = 0;
     this.outroT = 0; this._outroImpactDust = false; if (this._arrestLight) this._arrestLight.intensity = 0;
     this.outroDur = 0;
+    this._outroOffsetFwd = 0;
+    this._arrestLayout = null;
+    this._crashCell = null;
+    this._crashStartX = 0;
+    this._crashStartZ = 0;
+    this._crashStartY = 0;
     this._outroAnnounced = false; this._outroImpactDust = false; if (this._arrestLight) this._arrestLight.intensity = 0;
+    this._outroGrabSnapped = false;
+    if (this._arrestCuffs) this._arrestCuffs.visible = false;
     this.cleanRunStart = 0;
     this.riskForks = 0;
     this.power.reset();
@@ -938,9 +1068,25 @@ export class Game {
     this.courier.root.scale.set(1, 1, 1);
     this.courier.root.rotation.set(0, 0, 0);
     this.surgeWall.visible = false;
-    if (this.warden) { this.warden.root.visible = true; this.warden.root.position.set(-0.65, 0, -1.95); this.warden.root.rotation.y = 0; }
-    if (this.pursuer) { this.pursuer.root.visible = true; this.pursuer.root.position.set(-1.35, 0, -1.65); this.pursuer.root.rotation.y = 0; }
-    if (this.flankOfficer) { this.flankOfficer.root.visible = false; this.flankOfficer.root.position.set(0, 0, -20); }
+    if (this._dogLeash) this._dogLeash.visible = false;
+    if (this.warden) {
+      this.warden.root.visible = true;
+      this.warden.root.position.set(-1.68, 0, -3.10);
+      this.warden.root.rotation.set(0, Math.atan2(1.68 - (-1.68), 0 - (-3.10)), 0);
+      this.warden.setState('walk');
+    }
+    if (this.pursuer) {
+      this.pursuer.root.visible = true;
+      this.pursuer.root.position.set(-2.36, 0, -2.86);
+      this.pursuer.root.rotation.set(0, Math.atan2(1.68 - (-2.36), 0 - (-2.86)), 0);
+      this.pursuer.setState('walk');
+    }
+    if (this.flankOfficer) {
+      this.flankOfficer.root.visible = false;
+      this.flankOfficer.root.position.set(0, 0, -20);
+      this.flankOfficer.root.rotation.set(0, 0, 0);
+      this.flankOfficer.setState('idle');
+    }
     this.flankState = null;
     this._nextFlankDistance = 340;
     if (this.openingStall) {
@@ -994,6 +1140,11 @@ export class Game {
     this.openingT = CONFIG.move.openingDuration || 5.4;
     this._openingAlerted = false;
     this._openingGrabbed = false;
+    this._progTickAcc = 0;
+    this.progression?.handleEvent('RUN_STARTED', {
+      mapNode: this.mapNode,
+      beatId: (LAHORE_NODES[this.mapNode]?.beat) || 'market',
+    });
     this.clock.getDelta(); // drop the frame-time spike from screen setup
     log.info('run started', { seed: this.seed, ghost: this.ghost.valid });
   }
@@ -1023,16 +1174,14 @@ export class Game {
     this.ui.setPowerups([]);
     this.ui.setDash(null);
     this.surgeWall.visible = false;
+    if (this._dogLeash) this._dogLeash.visible = false;
+    if (this._arrestCuffs) this._arrestCuffs.visible = false;
     if (this.warden) {
-      this.warden.root.visible = true;
-      this.warden.root.position.set(-1.35, 0, -2.8);
-      this.warden.root.rotation.y = 0.25;
+      this.warden.root.visible = false;
       this.warden.setState?.('idle');
     }
     if (this.pursuer) {
-      this.pursuer.root.visible = true;
-      this.pursuer.root.position.set(1.35, 0, -3.2);
-      this.pursuer.root.rotation.y = -0.25;
+      this.pursuer.root.visible = false;
     }
   }
 
@@ -1053,17 +1202,28 @@ export class Game {
     this.crashAt = 0;
     this.outroT = 0; this._outroImpactDust = false; if (this._arrestLight) this._arrestLight.intensity = 0;
     this.outroDur = 0;
+    this._outroOffsetFwd = 0;
+    this._arrestLayout = null;
+    this._crashCell = null;
     this._outroAnnounced = false; this._outroImpactDust = false; if (this._arrestLight) this._arrestLight.intensity = 0;
+    this._outroGrabSnapped = false;
+    if (this._arrestCuffs) this._arrestCuffs.visible = false;
     this.power.reset();
     this.courier.setPowerGear?.({});
     this.courier.root.rotation.set(0, 0, 0);
+    if (this.courier.tilt) {
+      this.courier.tilt.rotation.set(0, 0, 0);
+      this.courier.tilt.position.set(0, 0, 0);
+      this.courier.tilt.scale.set(1, 1, 1);
+    }
+    this.courier._wasProcRolling = false;
     this._hideChaseUi();
     this.courier.setState('pose');
     if (this.warden) { this.warden.root.visible = false; this.warden.root.position.set(0, 0, -14); } if (this._dogLeash) this._dogLeash.visible = false;
     if (this.pursuer) { this.pursuer.root.visible = false; this.pursuer.root.position.set(0, 0, -15); }
     if (this.flankOfficer) { this.flankOfficer.root.visible = false; this.flankOfficer.root.position.set(0, 0, -20); }
     this.flankState = null;
-    this.ui.setHome(this.profile, this._notices());
+    this.ui.setHome(this.profile, this._notices(), this.progression?.getSnapshot());
     this.ui.renderCosmetics(this.profile, (id) => this._selectCosmetic(id), (id) => this._buyCosmetic(id));
     this.ui.renderGoals(this.goals, (g) => this._claimGoal(g));
     this.power.setUpgrades(this.profile.upgrades);
@@ -1076,8 +1236,20 @@ export class Game {
     this.input.setEnabled(false);
     this.audio.stopMusic(0.8);
     this.power.reset();
+    this.ui.setPowerups?.([]);
+    this.ui.setRush?.(0, false);
+    this.ui.setDash?.(null);
+    this.ui.setSpeedLines?.(false);
     this.courier.setPowerGear?.({});
-    this.courier.root.rotation.set(0, 0, 0);
+    if (reason === 'quit' || this.runner.crashKind === 'fall') {
+      this.courier.root.rotation.set(0, 0, 0);
+      if (this.courier.tilt) {
+        this.courier.tilt.rotation.set(0, 0, 0);
+        this.courier.tilt.position.set(0, 0, 0);
+        this.courier.tilt.scale.set(1, 1, 1);
+      }
+    }
+    this.courier._wasProcRolling = false;
 
     const distance = Math.max(0, this.runner.z);
     const score = Math.floor(this.accumScore);
@@ -1151,7 +1323,21 @@ export class Game {
 
     if (isPB) this.bus.emit('sfx', 'pb');
     this.state = STATE.RESULTS;
-    const runXp = computeRunXp({
+    const runDurationSec = this.runStartedAt ? Math.max(0, (performance.now() - this.runStartedAt) / 1000) : (this.runner.time || 0);
+    const progressionSummary = this.progression ? this.progression.handleEvent('RUN_COMPLETED', {
+      distance,
+      coins: caps,
+      dodges: this.runner.stats.dodges || 0,
+      durationSec: runDurationSec,
+      maxSpeed: this.runner.speed || 0,
+      powerUps: this.power.collected || 0,
+      mapNode: this.mapNode,
+      beatId: this.playerBeat || beat.id,
+      specialMissionCompleted: completed.length > 0,
+    }) : null;
+    const progressionSnap = this.progression?.getSnapshot() || null;
+
+    const runXp = progressionSummary?.xpBreakdown?.total ?? computeRunXp({
       score: Math.floor(this.accumScore),
       distance,
       capsules: caps,
@@ -1161,23 +1347,39 @@ export class Game {
     const beforeXp = Math.max(0, afterXp - runXp);
     const beforeTier = getMedalProgress(beforeXp).tier;
     const afterProg = getMedalProgress(afterXp);
-    const rankUp = afterProg.tier.id !== beforeTier.id;
-    if (rankUp) this.bus.emit('sfx', 'pb');
+    const rankUp = (progressionSummary?.rankUps?.length > 0) || (afterProg.tier.id !== beforeTier.id);
+    if (rankUp) this.bus.emit('sfx', 'rankUp');
+    else if (progressionSummary?.newMedals?.length) this.bus.emit('sfx', 'medalUnlock');
+    else if (progressionSummary?.newAchievements?.length) this.bus.emit('sfx', 'achievementUnlock');
 
-    this.ui.showResults({
-      score: Math.floor(this.accumScore),
-      distance,
-      capsules: caps,
-      best: stats.bestScore,
-      isPB,
-      notes,
-      beatName: beat.name,
-      crashKind: reason === 'crash' ? (this.runner.crashKind || 'caught') : reason,
-      profile: this.profile,
-      runXp,
-      rankUp
-    });
-    this.ui.renderGoals(this.goals, (g) => this._claimGoal(g));
+    try {
+      this.ui.showResults({
+        score: Math.floor(this.accumScore),
+        distance,
+        capsules: caps,
+        best: stats.bestScore,
+        isPB,
+        notes,
+        beatName: beat.name,
+        crashKind: reason === 'crash' ? (this.runner.crashKind || 'caught') : reason,
+        profile: this.profile,
+        runXp,
+        rankUp,
+        progressionSummary,
+        progressionSnap
+      });
+    } catch (err) {
+      log.error('showResults failed — forcing results screen', err);
+      this.ui.show('results');
+    }
+    if (progressionSummary?.rankUps?.length && this.ui.showRankUps) {
+      setTimeout(() => {
+        if (this.state === STATE.RESULTS) {
+          this.ui.showRankUps(progressionSummary.rankUps, progressionSummary.rankProgress, this.progression.getSnapshot());
+        }
+      }, 680);
+    }
+    try { this.ui.renderGoals(this.goals, (g) => this._claimGoal(g)); } catch {}
     this.power.setUpgrades(this.profile.upgrades);
     log.info('run ended', { reason, score, distance: Math.round(distance), isPB, ghostSaved });
   }
@@ -1217,13 +1419,14 @@ export class Game {
     this.ui.setHud({ beat: (_activeNode ? _activeNode.name : beat.name).toUpperCase() });
     this.env.setBeat(beat.id);
     if (this.state === STATE.RUN) {
+      this.progression?.handleEvent('LANDMARK_REACHED', { nodeId: this.mapNode, beatId: beat.id });
       const _p = this._runnerPronouns();
       const lines = {
         market:  'RUKO! DROP THAT PRIZED SHAHI GUDDA!',
-        flooded: `ALL UNITS — SPOTTED NEAR OLD LAHORE & ANARKALI! STOP ${_p.obj}!`,
+        flooded: `ALL UNITS: SPOTTED NEAR OLD LAHORE & ANARKALI! STOP ${_p.obj}!`,
         viaduct: `CUT ${_p.obj} OFF ALONG CANAL & MALL ROAD!`,
-        seawall: `ALERT PATROL: ${_p.subj} ${_p.isVerb} ON METRO BOULEVARD — INTERCEPT ${_p.obj}!`,
-        surge:   `FOOD STREET NIGHT — DON'T LET ${_p.obj} ESCAPE!`
+        seawall: `ALERT PATROL: ${_p.subj} ${_p.isVerb} ON METRO BOULEVARD. INTERCEPT ${_p.obj}!`,
+        surge:   `FOOD STREET NIGHT: DON'T LET ${_p.obj} ESCAPE!`
       };
       if (lines[beat.id]) this.ui.showOfficerCallout?.(lines[beat.id], 'CHACHA RASHEED');
       if (beat.id === 'viaduct') {
@@ -1297,13 +1500,19 @@ export class Game {
     }
   }
 
+  _openingBeatAt(tElapsed) {
+    if (tElapsed < 0.95) return 'steal';
+    if (tElapsed < 1.65) return 'spot';
+    return 'chase';
+  }
+
   _updateRun(dt) {
     const runner = this.runner;
     const alive = runner.alive;
-    const dur = CONFIG.move.openingDuration || 5.4;
+    const dur = CONFIG.move.openingDuration || 4.4;
     const tElapsed = Math.max(0, dur - (this.openingT || 0));
     const inOpening = (this.openingT || 0) > 0;
-    const openingBeat = !inOpening ? null : (tElapsed < 1.35 ? 'steal' : (tElapsed < 3.30 ? 'spot' : 'chase'));
+    const openingBeat = !inOpening ? null : this._openingBeatAt(tElapsed);
     const inHoistPhase = openingBeat === 'steal' || openingBeat === 'spot';
     if (inOpening) {
       const prevT = this.openingT;
@@ -1311,7 +1520,7 @@ export class Game {
       if (prevT > 0 && this.openingT === 0) {
         runner.invulnT = 0;
       }
-      if (openingBeat === 'steal' && tElapsed >= 1.22) {
+      if (openingBeat === 'steal' && tElapsed >= 0.90) {
         if (this.openingStall?.userData?.heistKite) this.openingStall.userData.heistKite.visible = false;
         if (!this._openingGrabbed) {
           this._openingGrabbed = true;
@@ -1360,18 +1569,18 @@ export class Game {
     if (openingBeat === 'steal') {
       simScale = 0;
     } else if (openingBeat === 'spot') {
-      const sk = Math.min(1, Math.max(0, (tElapsed - 1.35) / 1.95));
-      simScale = 0.34 + 0.24 * sk;
+      const sk = Math.min(1, Math.max(0, (tElapsed - 0.95) / 0.70));
+      simScale = 0.22 + 0.30 * sk;
     } else if (openingBeat === 'chase') {
-      const ck = Math.min(1, Math.max(0, (tElapsed - 3.30) / 1.10));
-      simScale = 0.58 + 0.42 * ck;
+      const ck = Math.min(1, Math.max(0, (tElapsed - 1.65) / 0.85));
+      simScale = 0.52 + 0.48 * ck;
     }
     const simDt = dt * simScale;
     runner.update(simDt, this.input, this.track);
     this.input.pollGamepad();
 
-    this.track.ensureAhead(runner.z, runner.speed);
-    this.track.update(dt, runner.z, runner.speed);
+    this.track.ensureAhead(runner.z, runner.speed, 2);
+    this.track.update(dt, runner.z, runner.speed, !alive);
     this.vfx?.update(dt);
     this._syncBeat(runner.z);
 
@@ -1388,7 +1597,7 @@ export class Game {
     for (const seg of []) { // Fork turns disabled: pure smooth Lahore street running
       if (seg.openStraight) {
         const curNode = LAHORE_NODES[this.mapNode] || LAHORE_NODES.junction;
-        this.ui.arcadePop?.(`↑ STRAIGHT ON ${curNode.short.toUpperCase()}!`, 'good');
+        this.ui.arcadePop?.(`STRAIGHT ON ${curNode.short.toUpperCase()}!`, 'good');
         this.bus.emit('sfx', 'fork');
       }
     }
@@ -1406,6 +1615,19 @@ export class Game {
       this.accumScore += (runner.effSpeed || runner.speed) * dt * CONFIG.run.scorePerMetre
         * this._currentReward() * this.power.scoreMultiplier * (this.runWordHuntMultiplier || 1) * (this.profile.missionMultiplier || 1);
       this.recorder.update(dt, runner);
+      // Throttled progression tracking (never writes to storage per frame)
+      this._progTickAcc = (this._progTickAcc || 0) + dt;
+      if (this._progTickAcc >= 0.25) {
+        const pdt = this._progTickAcc;
+        this._progTickAcc = 0;
+        this.progression?.handleEvent('DISTANCE_UPDATED', {
+          distance: runner.z,
+          durationSec: runner.time,
+          dt: pdt,
+          beatId: this.playerBeat,
+        });
+        this.progression?.handleEvent('SPEED_UPDATED', { speed: runner.speed });
+      }
     }
 
     // Dash is consumed here, not in the Runner: it is not a movement input,
@@ -1415,8 +1637,9 @@ export class Game {
     // Periodic dynamic flank intercept from side alleyways / corners!
     if (alive && runner.z > (this._nextFlankDistance || 340) && !this.flankState && !inOpening) {
       this._nextFlankDistance = runner.z + 360 + Math.random() * 220;
-      this.ui.showOfficerCallout?.(`CHACHA RASHEED: "SUB-INSPECTOR, CUT ${this._runnerPronouns().obj} OFF FROM THE NEXT ALLEY!"`, 'CHACHA RASHEED');
-      this._triggerFlankOfficer('periodic', Math.random() > 0.5 ? 1 : -1, 'PATROL WARDEN: "I SEE HIM! FLANKING THE STREET NOW!"');
+      const _pr = this._runnerPronouns();
+      this.ui.showOfficerCallout?.(`CHACHA RASHEED: "SUB-INSPECTOR, CUT ${_pr.obj} OFF FROM THE NEXT ALLEY!"`, 'CHACHA RASHEED');
+      this._triggerFlankOfficer('periodic', Math.random() > 0.5 ? 1 : -1, `PATROL WARDEN: "I SEE ${_pr.obj}! FLANKING THE STREET NOW!"`);
     }
 
     // ---- the Surge -------------------------------------------------------
@@ -1460,66 +1683,93 @@ export class Game {
       const tOut = this.outroT;
       if (runner.crashKind !== 'fall') {
         const yaw = this.runnerVisualYaw ?? HEADINGS[runner.heading & 3].yaw;
-        const fx = Math.sin(yaw), fz = Math.cos(yaw);
-        const clx = Math.cos(yaw), clz = -Math.sin(yaw);
         const capDt = Math.min(dt, 0.033);
-        const groundSettleY = Math.max(0, runner.y * Math.max(0, 1 - tOut * 5.5));
+        const arrest = this._computeArrestLayout(runner, yaw);
+        this._outroOffsetFwd = arrest.offsetFwd;
+        const startX = this._crashStartX ?? runner.worldX;
+        const startZ = this._crashStartZ ?? runner.worldZ;
+        const startY = this._crashStartY ?? runner.y;
+        const k0 = Math.min(1, tOut / 0.42);
+        const ease0 = 1 - Math.pow(1 - k0, 2.2);
+        const curX = startX + (arrest.stopX - startX) * ease0;
+        const curZ = startZ + (arrest.stopZ - startZ) * ease0;
+        const groundSettleY = startY > 0.2
+          ? Math.max(0, startY * (1 - ease0 * ease0))
+          : Math.max(0, startY * Math.max(0, 1 - tOut * 6.5));
 
         if (!this._outroImpactDust) {
           this._outroImpactDust = true;
-          this.vfx?.dustPuff(runner.worldX, 0, runner.worldZ, 12);
-          this.vfx?.stumbleBurst(runner.worldX, 0.4, runner.worldZ);
+          this.vfx?.dustPuff(arrest.stopX, 0, arrest.stopZ, 12);
+          this.vfx?.stumbleBurst(startX, Math.max(0.4, startY), startZ);
         }
         if (tOut >= 0.40 && !this._outroAnnounced) {
           this._outroAnnounced = true;
           this.bus.emit('sfx', 'whistle');
-          this.vfx?.dustPuff(runner.worldX - clx * 0.55, 0, runner.worldZ - clz * 0.55, 10);
+          this.vfx?.dustPuff(arrest.wardenX, 0, arrest.wardenZ, 10);
           this.shake = this.profile.settings.reducedShake ? 0.08 : 0.36;
           this.ui.showOfficerCallout?.('CHACHA RASHEED: "PAKRA GAYA!! CHALO THANE CHALTE HAIN!!"', 'CHACHA RASHEED');
         }
 
-        // Real flashing red/blue police siren strobe illuminating the street & characters during arrest!
+        // Real flashing red/blue police siren strobe illuminating the street & characters during arrest
         if (!this._arrestLight) {
           this._arrestLight = new THREE.PointLight(0xff2a4b, 0, 8.5, 1.5);
           this.scene.add(this._arrestLight);
         }
-        const strobeOn = tOut >= 0.34;
+        const strobeOn = tOut >= 0.36;
         if (strobeOn) {
-          const isRed = Math.sin(tOut * 16.0) > 0;
+          const ramp = Math.min(1, (tOut - 0.36) / 0.30);
+          const isRed = Math.sin(tOut * 14.0) > 0;
           this._arrestLight.color.setHex(isRed ? 0xff2a4b : 0x2563eb);
-          this._arrestLight.intensity = 3.2;
-          this._arrestLight.position.set(
-            runner.worldX - clx * 0.45,
-            2.15,
-            runner.worldZ - clz * 0.45
-          );
+          this._arrestLight.intensity = 2.8 * ramp;
+          this._arrestLight.position.set(arrest.wardenX, 2.15, arrest.wardenZ);
         } else {
           this._arrestLight.intensity = 0;
         }
 
         if (tOut < 0.38) {
-          // Beat 1: Hard recoil knockback & stumble-spin impact
-          const k0 = Math.min(1, tOut / 0.38);
-          const recoil = Math.sin(k0 * Math.PI * 0.5) * 0.42;
-          this.courier.root.position.set(
-            runner.worldX - fx * recoil,
-            groundSettleY,
-            runner.worldZ - fz * recoil
-          );
-          this.courier.root.rotation.y = yaw + 0.28 * k0;
+          // Beat 1: Step/hop cleanly back off vehicle or barrier onto guaranteed clear open asphalt
+          this.courier.root.position.set(curX, groundSettleY, curZ);
+          this.courier.root.rotation.y = yaw + 0.18 * ease0;
           this.courier.root.rotation.z *= (1 - Math.min(1, capDt * 12));
-          this.courier.update(capDt, { speed: 0, mode: 'stumble', lean: -0.22 * (1 - k0), y: groundSettleY, groundY: 0 });
+          const decelSpd = (1 - ease0) * 6.0;
+          this.courier.update(capDt, { speed: decelSpd, mode: 'stumble', lean: -0.18 * (1 - ease0), y: groundSettleY, groundY: 0 });
+          this._updateArrestCuffs(false);
         } else {
-          // Beat 2 & 3: Collar-yank & busted standoff under flashing siren light
-          const grabRaw = Math.min(1, (tOut - 0.38) / 0.48);
+          // Beat 2 & 3: Runner extends right hand -> Chacha snaps left hand onto wrist -> brief tug pull + chrome cuff lock -> steady hold
+          const grabRaw = Math.min(1, (tOut - 0.38) / 0.26);
           const k = grabRaw * grabRaw * (3 - 2 * grabRaw);
-          const yankBump = Math.sin(Math.min(Math.PI, grabRaw * Math.PI)) * 0.14;
-          const settleX = runner.worldX - fx * (0.42 - 0.14 * k) + clx * (0.16 * k);
-          const settleZ = runner.worldZ - fz * (0.42 - 0.14 * k) + clz * (0.16 * k);
-          this.courier.root.position.set(settleX, 0, settleZ);
-          this.courier.root.rotation.y = yaw + 0.28 + 0.34 * k + Math.sin(tOut * 2.6) * 0.05 * k;
-          this.courier.root.rotation.z = -yankBump * 0.35;
-          this.courier.update(capDt, { speed: 0, mode: 'captured', captureBlend: k, flipBlend: 0, lean: 0, y: 0, groundY: 0 });
+          const locked = tOut >= 0.64;
+          const grabTug = locked ? Math.sin(Math.min(1, (tOut - 0.64) / 0.36) * Math.PI) : 0;
+          const settleX = arrest.stopX;
+          const settleZ = arrest.stopZ;
+          const beat2Y = Math.max(0, groundSettleY);
+          const wPos = this.warden?.root?.position;
+          const faceWardenYaw = wPos ? Math.atan2(wPos.x - settleX, wPos.z - settleZ) : (yaw - 0.95);
+          // Slight physical lean/pull inward when Chacha yanks the wrist tight
+          const pullDirX = wPos ? (wPos.x - settleX) : 0;
+          const pullDirZ = wPos ? (wPos.z - settleZ) : 0;
+          const pullLen = Math.hypot(pullDirX, pullDirZ) || 1;
+          const pullAmt = grabTug * 0.045;
+          this.courier.root.position.set(settleX + (pullDirX / pullLen) * pullAmt, beat2Y, settleZ + (pullDirZ / pullLen) * pullAmt);
+          this.courier.root.rotation.y += shortestAngleDelta(this.courier.root.rotation.y, faceWardenYaw) * Math.min(1, capDt * 10);
+          this.courier.root.rotation.z *= (1 - Math.min(1, capDt * 14));
+          this.courier.update(capDt, {
+            speed: 0,
+            mode: 'captured',
+            captureBlend: k,
+            grabTug,
+            flipBlend: 0,
+            lean: 0,
+            y: beat2Y,
+            groundY: 0
+          });
+          if (locked && !this._outroGrabSnapped) {
+            this._outroGrabSnapped = true;
+            this.shake = this.profile.settings.reducedShake ? 0.06 : 0.24;
+            this._updateArrestCuffs(true, true);
+          } else {
+            this._updateArrestCuffs(tOut >= 0.56, false);
+          }
         }
       } else {
         this.courier.root.position.set(runner.worldX, runner.y, runner.worldZ);
@@ -1531,20 +1781,23 @@ export class Game {
       let stealLean = 0;
       let hoistBlend = 0;
       if (openingBeat === 'steal') {
+        const stealRamp = Math.min(1, tElapsed / 0.22);
         stealOffsetX = 1.68;
-        stealYaw = 0.44;
+        stealYaw = 0.46 * stealRamp;
         hoistBlend = 1;
       } else if (openingBeat === 'spot') {
-        const sk = Math.min(1, Math.max(0, (tElapsed - 1.35) / 1.95));
+        const sk = Math.min(1, Math.max(0, (tElapsed - 0.95) / 0.70));
         const smoothSk = sk * sk * (3 - 2 * sk);
         stealOffsetX = 1.68 * (1 - smoothSk);
-        const pivot = Math.min(1, sk / 0.22);
-        const dirTurn = -0.24 * Math.sin(sk * Math.PI);
-        stealYaw = 0.44 * (1 - pivot) + dirTurn * pivot;
-        stealLean = -0.34 * Math.sin(sk * Math.PI);
-        if (sk < 0.52) hoistBlend = 1;
+        const latVel = -1.68 * (6 * sk * (1 - sk)) / 0.70;
+        const fwdVel = Math.max(6, (runner.effSpeed || runner.speed) * simScale);
+        const travelYaw = Math.atan2(latVel, fwdVel);
+        const pivot = Math.min(1, sk / 0.20);
+        stealYaw = 0.46 * (1 - pivot) + travelYaw * pivot;
+        stealLean = THREE.MathUtils.clamp(latVel * 0.12, -0.35, 0.35);
+        if (sk < 0.55) hoistBlend = 1;
         else {
-          const hk = (sk - 0.52) / 0.48;
+          const hk = (sk - 0.55) / 0.45;
           hoistBlend = 1 - hk * hk * (3 - 2 * hk);
         }
       }
@@ -1569,7 +1822,11 @@ export class Game {
         this.camRig.position.x -= sx; this.camRig.position.z -= sz;
         this.courier.root.position.x -= sx; this.courier.root.position.z -= sz;
         if (this.flankOfficer) { this.flankOfficer.root.position.x -= sx; this.flankOfficer.root.position.z -= sz; }
-        if (this.flankState) { this.flankState.originX -= sx; this.flankState.originZ -= sz; }
+        if (this.flankState) {
+          this.flankState.originX -= sx; this.flankState.originZ -= sz;
+          if (typeof this.flankState.prevX === 'number') this.flankState.prevX -= sx;
+          if (typeof this.flankState.prevZ === 'number') this.flankState.prevZ -= sz;
+        }
         for (const pt of this.chaseTrail) { pt.x -= sx; pt.z -= sz; }
       }
       const visualSpeed = (runner.effSpeed || runner.speed) * simScale;
@@ -1582,6 +1839,9 @@ export class Game {
         hoistBlend,
         lean: inHoistPhase ? stealLean : runner.lean,
         y: runner.y, vy: runner.vy, groundY: runner.grounded ? runner.y : 0,
+        slideT: runner.slideT || 0,
+        slideDur: CONFIG.move.slideTime,
+        rollSeq: runner.rollSeq || 0,
         openingLook: 0.56,
         snatchT: runner.snatchT || 0,
         snatchSide: runner.snatchSide || 1,
@@ -1605,6 +1865,7 @@ export class Game {
       if (f) {
         this.ghostCourier.root.visible = true;
         this.ghostCourier.root.position.set(f.x, f.y, f.z);
+        this.ghostCourier.root.rotation.y = HEADINGS[runner.heading & 3].yaw;
         this.ghostCourier.update(dt, { speed: runner.speed, mode: ghostModeName(f.state), lean: 0, y: f.y, groundY: 0 });
         this.ui.setGhostStatus(runner.z - f.z);
       } else {
@@ -1680,13 +1941,40 @@ export class Game {
     if (this.power.cycle && !this.power.jetpack && !this.power.rickshaw) {
       this.vfx.cycleTrail(px, py + 0.08, pz, runner.mode === 'air');
     }
+    // Active unlocked Rank cosmetic running trail (Hustler Gold, Road Warrior, Grandmaster, King of Lahore)
+    const activeTrail = this.progression?.rewards?.getActiveTrailConfig(this.progression.state);
+    if (activeTrail && activeTrail.trailColor) {
+      this.vfx.rankTrail(px, py, pz, activeTrail.trailColor, activeTrail.trailAccent || 0xffffff);
+    }
   }
 
   _updateIdle(dt) {
-    // Home / results / pause: keep the world alive but cheap, and let the
-    // courier idle in frame so the character is visible before the first run.
+    // Keep HOME / TUTORIAL showcase cleanly at z=0, while PAUSE / RESULTS stay
+    // right on the active street so the world never vanishes into bare green ground!
+    if (this.state === STATE.RESULTS || this.state === STATE.PAUSE) {
+      const r = this.runner;
+      const capDt = Math.min(dt, 0.033);
+      if (this.state === STATE.RESULTS && r.crashKind !== 'fall') {
+        this.courier.update(capDt, { speed: 0, mode: 'captured', captureBlend: 1, grabTug: 0, flipBlend: 0, lean: 0, y: 0, groundY: 0 });
+        if (this.warden?.root?.visible) this.warden.update(capDt, { speed: 0, mode: 'capture', grabBlend: 1, grabTug: 0, alertActive: false, y: 0, groundY: 0 });
+        if (this.pursuer?.root?.visible) this.pursuer.update(capDt, { speed: 0, mode: 'capture', y: 0, groundY: 0 });
+        this._updateArrestCuffs(!!this.warden?.root?.visible, false);
+      }
+      this.vfx?.update(dt);
+      this.env.update(dt, {
+        worldX: r.worldX,
+        worldZ: r.worldZ,
+        distanceZ: r.z,
+        playerZ: r.worldZ,
+        speed: 0,
+        reducedEffects: true
+      });
+      this.track.ensureAhead(r.z, r.speed || CONFIG.run.startSpeed, 1);
+      this.track.update(dt, r.z, 0, true);
+      return;
+    }
     this.courier.root.position.set(LANE_X[1], 0, 0);
-    this.courier.update(dt, { speed: 0, mode: this.state === STATE.RESULTS ? 'pose' : 'pose', lean: 0, y: 0, groundY: 0 });
+    this.courier.update(dt, { speed: 0, mode: 'pose', lean: 0, y: 0, groundY: 0 });
     this.vfx?.update(dt);
     this.env.update(dt, { playerZ: 0, speed: 0, reducedEffects: true });
     if (this.state === STATE.HOME || this.state === STATE.TUTORIAL) {
@@ -1694,7 +1982,6 @@ export class Game {
       this.track.update(dt, 0, 0);
     }
     this._camera(dt, true);
-    if (this.state === STATE.RESULTS || this.state === STATE.PAUSE) this.track.update(dt, this.runner.z, 0);
   }
 
   /**
@@ -1767,50 +2054,132 @@ export class Game {
    * what makes it read as "behind you" at a believable size. The HUD meter
    * always shows the true gap.
    */
+
+  /**
+   * Compute guaranteed non-clipping open-asphalt standoff positions for the
+   * runner, Chacha Rasheed, and Sheru during the arrest outro so nobody merges
+   * into low barriers, vehicles, awnings, or the sidewalk curb.
+   */
+  _computeArrestLayout(r, yaw) {
+    const key = `${r.heading}|${r.x.toFixed(2)}|${r.z.toFixed(2)}|${r.crashKind || ''}`;
+    if (this._arrestLayout && this._arrestLayout.key === key) return this._arrestLayout;
+
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const crossings = this.track?.crossings ? this.track.crossings(r.z - 14.0, r.z + 10.0) : [];
+    const activeTrams = this.track?.activeTrams || [];
+    const solved = solveArrestLayout({
+      runnerX: r.x,
+      runnerZ: r.z,
+      crashKind: r.crashKind || '',
+      crossings,
+      activeTrams,
+      crashCell: this._crashCell || null
+    });
+
+    const toWorld = (lx, lz) => localToWorld(r.segOriginX, r.segOriginZ, r.heading, lz - r.segZStart, lx);
+    const runnerWp = toWorld(solved.runnerLx, solved.runnerLz);
+    const wWp = toWorld(solved.wardenLx, solved.wardenLz);
+    const dWp = toWorld(solved.dogLx, solved.dogLz);
+    const layout = {
+      key,
+      offsetFwd: solved.offsetFwd,
+      offsetLat: solved.offsetLat,
+      stopX: runnerWp.x,
+      stopZ: runnerWp.z,
+      wardenX: wWp.x,
+      wardenZ: wWp.z,
+      dogX: dWp.x,
+      dogZ: dWp.z,
+      fx, fz
+    };
+    this._arrestLayout = layout;
+    return layout;
+  }
+
   _placePursuer(dt, surge) {
     const p = this.pursuer;
     const w = this.warden;
     if (this.state !== STATE.RUN) return;
-    if (p) p.root.visible = true;
-    if (w) w.root.visible = true;
+    const wWasVis = w ? w.root.visible : false;
+    const pWasVis = p ? p.root.visible : false;
 
     const r = this.runner;
-    // Crash outro: Chacha Rasheed sprints up beside Rumi & hoists him upside down by the ankle while Sheru barks!
+    // Crash outro: Chacha Rasheed & Sheru move onto guaranteed clear asphalt beside the runner
     if (!r.alive && r.crashKind !== 'fall') {
+      if (this._dogLeash) this._dogLeash.visible = false;
+      if (this.flankOfficer) this.flankOfficer.root.visible = false;
       const tOut = this.outroT || 0;
       const yaw = this.runnerVisualYaw ?? HEADINGS[r.heading & 3].yaw;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
-      const clx = Math.cos(yaw), clz = -Math.sin(yaw);
-      const wTargetX = r.worldX - clx * 0.58 - fx * 0.12;
-      const wTargetZ = r.worldZ - clz * 0.58 - fz * 0.12;
-      const pTargetX = r.worldX + clx * 0.92 - fx * 0.08;
-      const pTargetZ = r.worldZ + clz * 0.92 - fz * 0.08;
-      const grab = tOut < 0.36 ? 0 : Math.min(1, (tOut - 0.36) / 0.48);
+      const arrest = this._computeArrestLayout(r, yaw);
+      const startX = this._crashStartX ?? r.worldX;
+      const startZ = this._crashStartZ ?? r.worldZ;
+      const k0 = Math.min(1, Math.max(0, tOut) / 0.38);
+      const ease0 = 1 - Math.pow(1 - k0, 2.2);
+      const runnerStopX = startX + (arrest.stopX - startX) * ease0;
+      const runnerStopZ = startZ + (arrest.stopZ - startZ) * ease0;
+      const baseWX = arrest.wardenX;
+      const baseWZ = arrest.wardenZ;
+      const pTargetX = arrest.dogX;
+      const pTargetZ = arrest.dogZ;
+      const grab = tOut < 0.38 ? 0 : Math.min(1, (tOut - 0.38) / 0.26);
+      const grabEase = grab * grab * (3 - 2 * grab);
+      const locked = tOut >= 0.64;
+      const grabTug = locked ? Math.sin(Math.min(1, (tOut - 0.64) / 0.36) * Math.PI) : 0;
+
+      // Close Chacha into realistic arm's reach along the guaranteed clear open-asphalt vector
+      // between arrest.warden and arrest.stop without touching ArrestLayout base invariants.
+      const toRunnerX = arrest.stopX - baseWX;
+      const toRunnerZ = arrest.stopZ - baseWZ;
+      const baseSep = Math.hypot(toRunnerX, toRunnerZ) || 1;
+      const maxClose = Math.max(0, baseSep - 0.68);
+      const closeAmt = Math.min(maxClose, grabEase * 0.32 + grabTug * 0.05);
+      const wTargetX = baseWX + (toRunnerX / baseSep) * closeAmt;
+      const wTargetZ = baseWZ + (toRunnerZ / baseSep) * closeAmt;
+
       if (w) {
+        const distW = Math.hypot(wTargetX - w.root.position.x, wTargetZ - w.root.position.z);
+        if (!wWasVis || distW > 6.5) {
+          w.root.position.set(wTargetX - fx * 2.2, 0, wTargetZ - fz * 2.2);
+          w.root.rotation.y = yaw;
+        }
         w.root.visible = true;
-        const rateW = tOut < 0.36 ? Math.min(1, dt * 14) : Math.min(1, dt * 16);
+        const prevWX = w.root.position.x, prevWZ = w.root.position.z;
+        const rateW = tOut < 0.38 ? Math.min(1, dt * 11.0) : Math.min(1, dt * 15.0);
         w.root.position.x += (wTargetX - w.root.position.x) * rateW;
         w.root.position.z += (wTargetZ - w.root.position.z) * rateW;
         w.root.position.y = 0;
-        w.root.rotation.y += shortestAngleDelta(w.root.rotation.y, yaw + (tOut < 0.36 ? 0.22 : 0.78)) * Math.min(1, dt * 14);
+        const actualWSpd = dt > 0.0001 ? Math.hypot(w.root.position.x - prevWX, w.root.position.z - prevWZ) / dt : 0;
+        const faceRunnerYaw = Math.atan2(runnerStopX - w.root.position.x, runnerStopZ - w.root.position.z);
+        const wWantYaw = tOut < 0.28 ? yaw : faceRunnerYaw;
+        w.root.rotation.y += shortestAngleDelta(w.root.rotation.y, wWantYaw) * Math.min(1, dt * 12);
         w.update(Math.min(dt, 0.033), {
-          speed: tOut < 0.36 ? 14.5 : 0,
-          mode: tOut < 0.36 ? 'run' : 'capture',
-          grabBlend: grab,
-          alertActive: tOut >= 0.36,
+          speed: tOut < 0.38 ? Math.max(actualWSpd, 2.8) : (actualWSpd > 0.45 ? actualWSpd : 0),
+          mode: tOut < 0.38 ? 'run' : 'capture',
+          grabBlend: grabEase,
+          grabTug,
+          alertActive: tOut >= 0.38 && tOut < 1.25,
           y: 0, groundY: 0
         });
       }
       if (p) {
+        const distP = Math.hypot(pTargetX - p.root.position.x, pTargetZ - p.root.position.z);
+        if (!pWasVis || distP > 6.5) {
+          p.root.position.set(pTargetX - fx * 2.4, 0, pTargetZ - fz * 2.4);
+          p.root.rotation.y = yaw;
+        }
         p.root.visible = true;
-        const rateP = tOut < 0.42 ? Math.min(1, dt * 11) : Math.min(1, dt * 9);
+        const prevPX = p.root.position.x, prevPZ = p.root.position.z;
+        const rateP = tOut < 0.46 ? Math.min(1, dt * 9.5) : Math.min(1, dt * 13.0);
         p.root.position.x += (pTargetX - p.root.position.x) * rateP;
         p.root.position.z += (pTargetZ - p.root.position.z) * rateP;
         p.root.position.y = 0;
-        p.root.rotation.y += shortestAngleDelta(p.root.rotation.y, yaw - (tOut < 0.42 ? 0.14 : 0.65)) * Math.min(1, dt * 11);
+        const actualPSpd = dt > 0.0001 ? Math.hypot(p.root.position.x - prevPX, p.root.position.z - prevPZ) / dt : 0;
+        const faceRunnerPYaw = Math.atan2(runnerStopX - p.root.position.x, runnerStopZ - p.root.position.z);
+        p.root.rotation.y += shortestAngleDelta(p.root.rotation.y, tOut < 0.34 ? yaw : faceRunnerPYaw) * Math.min(1, dt * 10);
         p.update(dt, {
-          speed: tOut < 0.42 ? 13.5 : 0,
-          mode: tOut < 0.42 ? 'run' : 'capture',
+          speed: tOut < 0.46 ? Math.max(actualPSpd, 3.2) : 0,
+          mode: tOut < 0.46 ? 'run' : 'capture',
           y: 0, groundY: 0
         });
       }
@@ -1834,10 +2203,12 @@ export class Game {
 
     const wantDist = r.z - back;
     let pt = null;
-    if (this.chaseTrail?.length) {
+    if (this.chaseTrail?.length && wantDist >= this.chaseTrail[0].dist) {
       for (let i = this.chaseTrail.length - 1; i >= 0; i--) {
-        pt = this.chaseTrail[i];
-        if (pt.dist <= wantDist) break;
+        if (this.chaseTrail[i].dist <= wantDist) {
+          pt = this.chaseTrail[i];
+          break;
+        }
       }
     }
     const hNow = HEADINGS[r.heading & 3];
@@ -1846,48 +2217,73 @@ export class Game {
     const cyaw = pt ? pt.yaw : hNow.yaw;
     const clx = Math.cos(cyaw), clz = -Math.sin(cyaw);
 
-    const dur = CONFIG.move.openingDuration || 5.4;
+    if (w && !wWasVis) {
+      w.root.position.set(cx, 0, cz);
+      w.root.rotation.y = cyaw;
+    }
+    if (p && !pWasVis) {
+      p.root.position.set(cx - clx * 0.82 + Math.sin(cyaw) * 0.48, 0, cz - clz * 0.82 + Math.cos(cyaw) * 0.48);
+      p.root.rotation.y = cyaw;
+    }
+
+    const dur = CONFIG.move.openingDuration || 4.4;
     const tElapsed = Math.max(0, dur - (this.openingT || 0));
     const inOpening = (this.openingT || 0) > 0;
-    const openingBeat = !inOpening ? null : (tElapsed < 1.35 ? 'steal' : (tElapsed < 3.30 ? 'spot' : 'chase'));
+    const openingBeat = !inOpening ? null : this._openingBeatAt(tElapsed);
+    const runnerCurX = r.worldX + (this._openingOffsetX || 0);
+    const runnerCurZ = r.worldZ;
+
+    // Speed-clamped chase move helper prevents ice-skating/teleporting when launching out of spot alert
+    const moveClamped = (obj, tx, tz, maxSpd, gain = 7.8) => {
+      const dx = tx - obj.position.x;
+      const dz = tz - obj.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.0001) return 0;
+      const step = Math.min(dist, Math.min(dist * Math.min(1, dt * gain), maxSpd * dt));
+      obj.position.x += (dx / dist) * step;
+      obj.position.z += (dz / dist) * step;
+      obj.position.y = 0;
+      return dt > 0.0001 ? step / dt : 0;
+    };
 
     if (w) {
       if (openingBeat === 'steal') {
-        const walkK = Math.min(1, tElapsed / 1.35);
-        const ws = walkK * walkK * (3 - 2 * walkK);
-        const wx = -2.15 + ws * 1.50;
-        const wz = -3.35 + ws * 1.40;
+        // Steady brisk patrol walk (no smoothstep stall to zero and no idle flicker!)
+        const walkK = Math.min(1, tElapsed / 0.95);
+        const wx = -1.68 + walkK * 1.13;
+        const wz = -3.10 + walkK * 1.35;
+        const prevX = w.root.position.x, prevZ = w.root.position.z;
         w.root.position.set(wx, 0, wz);
-        w.root.rotation.y = 0.62 * (1 - ws) + 0.24 * ws;
-        w.update(dt, { speed: 1.55, mode: 'walk', alertActive: false, y: 0, groundY: 0 });
-      } else if (openingBeat === 'spot' && tElapsed < 2.25) {
-        // Planted firmly in world space (NOT dragged with runner.worldZ!) blowing whistle
-        w.root.position.set(-0.65, 0, -1.95);
-        w.root.rotation.y = 0.28;
-        w.update(dt, { speed: 0, mode: 'alert', alertActive: true, y: 0, groundY: 0 });
+        const rawWSpd = dt > 0.0001 ? Math.hypot(wx - prevX, wz - prevZ) / dt : 1.95;
+        const wMoveSpd = Math.max(1.65, Math.min(2.6, rawWSpd));
+        const walkDirYaw = Math.atan2(1.13, 1.35);
+        const lookRunnerYaw = Math.atan2(runnerCurX - wx, runnerCurZ - wz);
+        const aimYaw = walkDirYaw + shortestAngleDelta(walkDirYaw, lookRunnerYaw) * Math.min(1, walkK * 0.85);
+        w.root.rotation.y += shortestAngleDelta(w.root.rotation.y, aimYaw) * Math.min(1, dt * 10);
+        w.update(dt, { speed: wMoveSpd, mode: 'walk', alertActive: false, y: 0, groundY: 0 });
       } else if (openingBeat === 'spot') {
-        // Break into sprint after spotting the runner!
-        const wdx = (cx - clx * 0.42) - w.root.position.x;
-        const wdz = cz - w.root.position.z;
-        w.root.position.x += wdx * Math.min(1, dt * 6.5);
-        w.root.position.z += wdz * Math.min(1, dt * 6.5);
-        w.root.position.y = 0;
-        w.root.rotation.y += shortestAngleDelta(w.root.rotation.y, cyaw) * Math.min(1, dt * 8);
-        w.update(dt, { speed: Math.max(7.5, (r.effSpeed || r.speed) * 0.95), mode: 'run', alertActive: true, y: 0, groundY: 0 });
+        const sk = Math.min(1, Math.max(0, (tElapsed - 0.95) / 0.70));
+        const wAlertX = -0.55, wAlertZ = -1.75 + sk * 0.24;
+        w.root.position.set(wAlertX, 0, wAlertZ);
+        const lookRunnerYaw = Math.atan2(runnerCurX - wAlertX, runnerCurZ - wAlertZ);
+        w.root.rotation.y += shortestAngleDelta(w.root.rotation.y, lookRunnerYaw) * Math.min(1, dt * 12);
+        w.update(dt, { speed: 0, mode: 'alert', alertActive: true, y: 0, groundY: 0 });
       } else {
         const wOffX = inOpening ? -clx * 0.42 : 0;
-        const wdx = (cx + wOffX) - w.root.position.x;
-        const wdz = cz - w.root.position.z;
-        w.root.position.x += wdx * Math.min(1, dt * 8.5);
-        w.root.position.z += wdz * Math.min(1, dt * 8.5);
-        w.root.position.y = 0;
-        w.root.rotation.y += shortestAngleDelta(w.root.rotation.y, cyaw) * Math.min(1, dt * 8);
+        const tx = cx + wOffX, tz = cz;
+        const rSpd = r.effSpeed || r.speed || 10;
+        const maxCatchSpd = Math.max(11.0, rSpd * (pullingAhead ? 0.92 : 1.18));
+        const actualWSpd = moveClamped(w.root, tx, tz, maxCatchSpd, 7.6);
+        const wdx = tx - w.root.position.x;
+        const wdz = tz - w.root.position.z;
+        const wWantYaw = (inOpening && Math.hypot(wdx, wdz) > 0.55) ? Math.atan2(wdx, wdz) : cyaw;
+        w.root.rotation.y += shortestAngleDelta(w.root.rotation.y, wWantYaw) * Math.min(1, dt * 10);
         const wLat = wdx * clx + wdz * clz;
         w.update(dt, {
-          speed: Math.max(8, (r.effSpeed || r.speed) * (pullingAhead ? 0.85 : 1.15)),
+          speed: Math.max(actualWSpd, Math.min(rSpd * 0.92, 10.5)),
           mode: 'run',
-          alertActive: stumbling,
-          lean: Math.max(-1, Math.min(1, wLat * 0.4)),
+          alertActive: stumbling || (inOpening && tElapsed < 2.35),
+          lean: Math.max(-1, Math.min(1, wLat * 0.35)),
           y: 0, groundY: 0
         });
       }
@@ -1895,56 +2291,55 @@ export class Game {
 
     if (p) {
       if (openingBeat === 'steal') {
-        const walkK = Math.min(1, tElapsed / 1.35);
-        const ws = walkK * walkK * (3 - 2 * walkK);
-        const px = -2.92 + ws * 1.50;
-        const pz = -3.10 + ws * 1.40;
+        // Steady brisk K-9 patrol walk tightly matched to Sheru's 0.68-scale stride!
+        const walkK = Math.min(1, tElapsed / 0.95);
+        const px = -2.36 + walkK * 1.13;
+        const pz = -2.86 + walkK * 1.35;
+        const prevX = p.root.position.x, prevZ = p.root.position.z;
         p.root.position.set(px, 0, pz);
-        p.root.rotation.y = 0.56 * (1 - ws) + 0.22 * ws;
-        p.update(dt, { speed: 1.55, mode: 'walk', lean: 0, y: 0, groundY: 0 });
-      } else if (openingBeat === 'spot' && tElapsed < 2.25) {
-        // Planted firmly in world space barking on the taut curved leather leash (ZERO sliding!)
-        p.root.position.set(-1.42, 0, -1.70);
-        p.root.rotation.y = 0.24;
-        p.update(dt, { speed: 0, mode: 'alert', lean: 0, y: 0, groundY: 0 });
+        const rawPSpd = dt > 0.0001 ? Math.hypot(px - prevX, pz - prevZ) / dt : 1.95;
+        const pMoveSpd = Math.max(1.65, Math.min(2.6, rawPSpd));
+        const walkDirYaw = Math.atan2(1.13, 1.35);
+        const lookRunnerYaw = Math.atan2(runnerCurX - px, runnerCurZ - pz);
+        const aimYaw = walkDirYaw + shortestAngleDelta(walkDirYaw, lookRunnerYaw) * Math.min(1, walkK * 0.85);
+        p.root.rotation.y += shortestAngleDelta(p.root.rotation.y, aimYaw) * Math.min(1, dt * 10);
+        p.update(dt, { speed: pMoveSpd, mode: 'walk', lean: 0, y: 0, groundY: 0 });
       } else if (openingBeat === 'spot') {
-        // Unleashed! Transitions smoothly into full gallop chasing beside Warden
-        const pxTarget = cx - clx * 0.82 + Math.sin(cyaw) * 0.48;
-        const pzTarget = cz - clz * 0.82 + Math.cos(cyaw) * 0.48;
-        const pdx = pxTarget - p.root.position.x;
-        const pdz = pzTarget - p.root.position.z;
-        p.root.position.x += pdx * Math.min(1, dt * 6.2);
-        p.root.position.z += pdz * Math.min(1, dt * 6.2);
-        p.root.position.y = 0;
-        p.root.rotation.y += shortestAngleDelta(p.root.rotation.y, cyaw) * Math.min(1, dt * 8);
-        p.update(dt, { speed: Math.max(8.5, (r.effSpeed || r.speed) * 1.1), mode: 'run', lean: 0, y: 0, groundY: 0 });
+        const sk = Math.min(1, Math.max(0, (tElapsed - 0.95) / 0.70));
+        const pAlertX = -1.23, pAlertZ = -1.51 + sk * 0.28;
+        p.root.position.set(pAlertX, 0, pAlertZ);
+        const lookRunnerYaw = Math.atan2(runnerCurX - pAlertX, runnerCurZ - pAlertZ);
+        p.root.rotation.y += shortestAngleDelta(p.root.rotation.y, lookRunnerYaw) * Math.min(1, dt * 12);
+        p.update(dt, { speed: 0, mode: 'alert', lean: 0, y: 0, groundY: 0 });
       } else {
         const pxTarget = cx - clx * 0.82 + Math.sin(cyaw) * 0.48;
         const pzTarget = cz - clz * 0.82 + Math.cos(cyaw) * 0.48;
+        const rSpd = r.effSpeed || r.speed || 10;
+        const maxCatchSpd = Math.max(11.6, rSpd * (pullingAhead ? 0.96 : 1.22));
+        const actualPSpd = moveClamped(p.root, pxTarget, pzTarget, maxCatchSpd, 7.6);
         const pdx = pxTarget - p.root.position.x;
         const pdz = pzTarget - p.root.position.z;
-        p.root.position.x += pdx * Math.min(1, dt * 7.6);
-        p.root.position.z += pdz * Math.min(1, dt * 7.6);
-        p.root.position.y = 0;
-        p.root.rotation.y += shortestAngleDelta(p.root.rotation.y, cyaw) * Math.min(1, dt * 7.8);
+        const pWantYaw = (inOpening && Math.hypot(pdx, pdz) > 0.55) ? Math.atan2(pdx, pdz) : cyaw;
+        p.root.rotation.y += shortestAngleDelta(p.root.rotation.y, pWantYaw) * Math.min(1, dt * 9.5);
         const pLat = pdx * clx + pdz * clz;
         p.update(dt, {
-          speed: Math.max(9, (r.effSpeed || r.speed) * 1.22),
+          speed: Math.max(actualPSpd, Math.min(rSpd * 0.98, 11.2)),
           mode: 'run',
-          lean: Math.max(-1, Math.min(1, pLat * 0.4)),
+          lean: Math.max(-1, Math.min(1, pLat * 0.35)),
           y: 0, groundY: 0
         });
       }
     }
 
-    // Detailed 3D curved saddle-leather K-9 leash (catenary strap + brass snap-hook + wrist handle loop)
-    const showLeash = !!w && !!p && (openingBeat === 'steal' || (openingBeat === 'spot' && tElapsed < 2.25));
+    // Pooled zero-GC saddle-leather K-9 leash (active strictly during steal & spot alert, cleanly detached when chase launches)
+    const showLeash = !!w && !!p && (openingBeat === 'steal' || openingBeat === 'spot');
     if (showLeash) {
       if (!this._dogLeash) {
         const leatherMat = new THREE.MeshStandardMaterial({ color: 0x4a2410, roughness: 0.52, metalness: 0.08 });
         const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.24, metalness: 0.88 });
         const leashGroup = new THREE.Group();
-        const strapMesh = new THREE.Mesh(new THREE.BufferGeometry(), leatherMat);
+        const strapGeo = new THREE.CylinderGeometry(0.015, 0.015, 1, 6);
+        const strapMesh = new THREE.Mesh(strapGeo, leatherMat);
         const handleLoop = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.015, 8, 16), leatherMat);
         const clasp = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.075, 10), brassMat);
         const ring = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 6, 12), brassMat);
@@ -1955,15 +2350,13 @@ export class Game {
         this._tmpLeashA = new THREE.Vector3();
         this._tmpLeashB = new THREE.Vector3();
         this._tmpLeashM = new THREE.Vector3();
-        this._tmpLeashCurve = new THREE.QuadraticBezierCurve3(
-          new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()
-        );
+        this._tmpLeashDir = new THREE.Vector3();
+        this._tmpLeashUp = new THREE.Vector3(0, 1, 0);
       }
       this._dogLeash.visible = true;
       const u = this._dogLeash.userData;
       const wYaw = w.root.rotation.y;
       const pYaw = p.root.rotation.y;
-      // Anchor handle directly to Warden's actual left hand bone when available
       if (w.getCaptureGripWorldPos) {
         w.getCaptureGripWorldPos(this._tmpLeashA);
       } else {
@@ -1973,31 +2366,77 @@ export class Game {
           w.root.position.z + Math.sin(wYaw) * 0.30 + Math.cos(wYaw) * 0.16
         );
       }
-      // Sheru's dorsal K-9 harness brass D-ring
       this._tmpLeashB.set(
         p.root.position.x + Math.sin(pYaw) * 0.22,
         0.84,
         p.root.position.z + Math.cos(pYaw) * 0.22
       );
-      // Real gravity sag while walking, snaps tighter & slightly oscillating when barking!
-      const isAlert = openingBeat === 'spot';
-      const sag = isAlert ? 0.08 : 0.24;
-      const sway = Math.sin(performance.now() * (isAlert ? 0.018 : 0.008)) * (isAlert ? 0.03 : 0.045);
       this._tmpLeashM.lerpVectors(this._tmpLeashA, this._tmpLeashB, 0.5);
-      this._tmpLeashM.y -= sag;
-      this._tmpLeashM.x += sway;
-      this._tmpLeashCurve.v0.copy(this._tmpLeashA);
-      this._tmpLeashCurve.v1.copy(this._tmpLeashM);
-      this._tmpLeashCurve.v2.copy(this._tmpLeashB);
-      if (u.strapMesh.geometry) u.strapMesh.geometry.dispose();
-      u.strapMesh.geometry = new THREE.TubeGeometry(this._tmpLeashCurve, 12, 0.018, 7, false);
+      this._tmpLeashDir.subVectors(this._tmpLeashB, this._tmpLeashA);
+      const len = Math.max(0.05, this._tmpLeashDir.length());
+      this._tmpLeashDir.multiplyScalar(1 / len);
+      u.strapMesh.position.copy(this._tmpLeashM);
+      u.strapMesh.scale.set(1, len, 1);
+      u.strapMesh.quaternion.setFromUnitVectors(this._tmpLeashUp, this._tmpLeashDir);
       u.handleLoop.position.copy(this._tmpLeashA);
       u.handleLoop.rotation.y = wYaw + Math.PI / 2;
       u.ring.position.copy(this._tmpLeashB);
-      u.clasp.position.lerpVectors(this._tmpLeashB, this._tmpLeashM, 0.08);
-      u.clasp.rotation.x = Math.PI / 2;
+      u.clasp.position.lerpVectors(this._tmpLeashB, this._tmpLeashA, 0.06);
+      u.clasp.quaternion.copy(u.strapMesh.quaternion);
     } else if (this._dogLeash) {
       this._dogLeash.visible = false;
+    }
+  }
+
+  _updateArrestCuffs(show, snap = false) {
+    if (!show || !this.courier || !this.warden || !this.warden.root?.visible) {
+      if (this._arrestCuffs) this._arrestCuffs.visible = false;
+      return;
+    }
+    if (!this._arrestCuffs) {
+      const steel = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.94, roughness: 0.16, emissive: 0x334155, emissiveIntensity: 0.18 });
+      const darkSteel = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.88, roughness: 0.28 });
+      const g = new THREE.Group();
+      const ringGeo = new THREE.TorusGeometry(0.058, 0.013, 10, 18);
+      const ringA = new THREE.Mesh(ringGeo, steel);
+      ringA.position.set(-0.072, 0, 0);
+      ringA.rotation.y = Math.PI / 2;
+      const ringB = new THREE.Mesh(ringGeo, steel);
+      ringB.position.set(0.072, 0, 0);
+      ringB.rotation.y = Math.PI / 2;
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.088, 8), darkSteel);
+      chain.rotation.z = Math.PI / 2;
+      const rivetGeo = new THREE.SphereGeometry(0.014, 8, 8);
+      const rivetA = new THREE.Mesh(rivetGeo, darkSteel);
+      rivetA.position.set(-0.072, 0.056, 0);
+      const rivetB = new THREE.Mesh(rivetGeo, darkSteel);
+      rivetB.position.set(0.072, 0.056, 0);
+      g.add(ringA, ringB, chain, rivetA, rivetB);
+      g.traverse((o) => { if (o.isMesh) { o.noOutline = true; o.castShadow = false; } });
+      this.scene.add(g);
+      this._arrestCuffs = g;
+      this._tmpCuffA = new THREE.Vector3();
+      this._tmpCuffB = new THREE.Vector3();
+      this._tmpCuffMid = new THREE.Vector3();
+      this._tmpCuffDir = new THREE.Vector3();
+      this._tmpCuffAxis = new THREE.Vector3(1, 0, 0);
+    }
+
+    const a = this.courier.getHandWorldPos ? this.courier.getHandWorldPos('R', this._tmpCuffA) : this._tmpCuffA.copy(this.courier.root.position).add(new THREE.Vector3(0, 1.18, 0));
+    const b = this.warden.getHandWorldPos ? this.warden.getHandWorldPos('L', this._tmpCuffB) : this._tmpCuffB.copy(this.warden.root.position).add(new THREE.Vector3(0, 1.24, 0));
+    this._tmpCuffMid.lerpVectors(a, b, 0.5);
+    this._tmpCuffDir.subVectors(b, a);
+    const len = this._tmpCuffDir.length();
+    this._arrestCuffs.visible = true;
+    this._arrestCuffs.position.copy(this._tmpCuffMid);
+    if (len > 0.005) {
+      this._tmpCuffDir.multiplyScalar(1 / len);
+      this._arrestCuffs.quaternion.setFromUnitVectors(this._tmpCuffAxis, this._tmpCuffDir);
+    }
+    this._arrestCuffs.scale.setScalar(snap ? 1.38 : 1.18);
+    if (snap) {
+      this.vfx?.powerBurst(this._tmpCuffMid.x, this._tmpCuffMid.y, this._tmpCuffMid.z, 0xe2e8f0);
+      this.vfx?.coinBurst(this._tmpCuffMid.x, this._tmpCuffMid.y, this._tmpCuffMid.z);
     }
   }
 
@@ -2012,31 +2451,46 @@ export class Game {
 
     const side = sideSign || (Math.random() > 0.5 ? 1 : -1);
     const runner = this.runner;
-    const spawnZ = runner.z + 18.0;
+    const spawnZ = runner.z + 19.5;
     const heading = runner.heading;
     const originX = runner.segOriginX;
     const originZ = runner.segOriginZ;
     const zStart = runner.segZStart;
+    const startLatX = side * 5.6;
+    const targetLatX = side * 1.45;
 
     let responseShout = customShout;
+    const _pr = this._runnerPronouns();
     if (!responseShout) {
       const shouts = [
-        'PATROL WARDEN: "ROK RAHA HOON! CUTTING HIM OFF!"',
-        'PATROL WARDEN: "I SEE HIM! BLOCKING THE STREET!"',
+        `PATROL WARDEN: "ROK RAHA HOON! CUTTING ${_pr.obj} OFF!"`,
+        `PATROL WARDEN: "I SEE ${_pr.obj}! BLOCKING THE STREET!"`,
         'SUB-INSPECTOR: "INTERCEPTING FROM THE SIDE ALLEY!"'
       ];
       responseShout = shouts[Math.floor(Math.random() * shouts.length)];
     }
+
+    const startWp = localToWorld(originX, originZ, heading, spawnZ - zStart, startLatX);
+    const aimWp = localToWorld(originX, originZ, heading, spawnZ + 2.8 - zStart, targetLatX);
+    const initYaw = Math.atan2(aimWp.x - startWp.x, aimWp.z - startWp.z);
 
     this.flankState = {
       active: true,
       phase: 'intercept',
       side,
       interceptZ: spawnZ,
-      latX: side * 5.8,
-      targetLatX: side * 1.5,
+      curZ: spawnZ,
+      latX: startLatX,
+      targetLatX,
       progress: 0,
+      pivotTimer: 0,
+      pivotTargetYaw: HEADINGS[heading & 3].yaw,
       chaseTimer: 0,
+      chaseSpd: 4.5,
+      prevX: startWp.x,
+      prevZ: startWp.z,
+      curYaw: initYaw,
+      curSpd: 6.2,
       heading,
       originX,
       originZ,
@@ -2047,12 +2501,10 @@ export class Game {
     };
 
     this.bus.emit('sfx', 'whistle');
-    const startWp = localToWorld(originX, originZ, heading, spawnZ - zStart, side * 5.8);
     this.flankOfficer.root.position.set(startWp.x, 0, startWp.z);
-    const baseYaw = HEADINGS[heading & 3].yaw;
-    this.flankOfficer.root.rotation.y = side > 0 ? (baseYaw + Math.PI * 0.72) : (baseYaw - Math.PI * 0.72);
+    this.flankOfficer.root.rotation.y = initYaw;
     this.flankOfficer.root.visible = true;
-    this.flankOfficer.update(0.016, { speed: 8.5, mode: 'run', alertActive: true, y: 0, groundY: 0 });
+    this.flankOfficer.update(0.016, { speed: 6.2, mode: 'run', alertActive: true, y: 0, groundY: 0 });
   }
 
   _updateFlankOfficer(dt) {
@@ -2063,6 +2515,7 @@ export class Game {
 
     const fs = this.flankState;
     const r = this.runner;
+    const safeDt = Math.max(0.001, Math.min(dt, 0.05));
 
     // Delayed radio confirmation
     if (fs.responseTimer > 0) {
@@ -2073,40 +2526,105 @@ export class Game {
       }
     }
 
-    if (fs.phase === 'intercept') {
-      // Runs inward diagonally from sidewalk toward road
-      fs.progress = Math.min(1, fs.progress + dt * 1.35);
-      fs.latX = (fs.side * 5.8) + (fs.targetLatX - fs.side * 5.8) * Math.sin(fs.progress * Math.PI * 0.5);
+    const steerAndAnimate = (wx, wz, fallbackYaw, alertActive) => {
+      const dx = wx - fs.prevX;
+      const dz = wz - fs.prevZ;
+      const actualSpd = Math.hypot(dx, dz) / safeDt;
+      const smoothedSpd = fs.curSpd + (actualSpd - fs.curSpd) * Math.min(1, safeDt * 12);
+      fs.curSpd = smoothedSpd;
+      const wantYaw = actualSpd > 0.35 ? Math.atan2(dx, dz) : fallbackYaw;
+      const yawDelta = shortestAngleDelta(fs.curYaw, wantYaw);
+      fs.curYaw += yawDelta * Math.min(1, safeDt * 11);
+      const lean = THREE.MathUtils.clamp(yawDelta * 1.4, -0.55, 0.55);
 
-      const wp = localToWorld(fs.originX, fs.originZ, fs.heading, fs.interceptZ - fs.zStart, fs.latX);
-      const baseYaw = HEADINGS[fs.heading & 3].yaw;
-      const targetYaw = fs.side > 0 ? (baseYaw + Math.PI * 0.72) : (baseYaw - Math.PI * 0.72);
-
-      this.flankOfficer.root.position.set(wp.x, 0, wp.z);
-      this.flankOfficer.root.rotation.y = targetYaw;
+      this.flankOfficer.root.position.set(wx, 0, wz);
+      this.flankOfficer.root.rotation.y = fs.curYaw;
       this.flankOfficer.root.visible = true;
-      this.flankOfficer.update(dt, { speed: 9.0, mode: 'run', alertActive: true, y: 0, groundY: 0 });
+      const animMode = smoothedSpd > 3.1 ? 'run' : (smoothedSpd > 0.65 ? 'walk' : 'alert');
+      this.flankOfficer.update(safeDt, {
+        speed: smoothedSpd,
+        mode: animMode,
+        lean,
+        alertActive,
+        y: 0,
+        groundY: 0
+      });
+      fs.prevX = wx;
+      fs.prevZ = wz;
+    };
 
-      // When Rumi reaches or passes the intercept point, transition to chase!
-      if (r.z >= fs.interceptZ - 0.8) {
-        fs.phase = 'chase';
-        fs.chaseTimer = 4.5;
+    if (fs.phase === 'intercept') {
+      // True diagonal sprint: moves steadily forward along the street AND smoothly inward off the curb
+      fs.progress = Math.min(1, fs.progress + safeDt * 1.15);
+      const easeLat = 1 - Math.pow(1 - fs.progress, 2);
+      fs.latX = (fs.side * 5.6) + (fs.targetLatX - fs.side * 5.6) * easeLat;
+      const fwdCarry = 3.6 + 2.4 * fs.progress;
+      fs.curZ += fwdCarry * safeDt;
+
+      const wp = localToWorld(fs.originX, fs.originZ, fs.heading, fs.curZ - fs.zStart, fs.latX);
+      const hYaw = HEADINGS[fs.heading & 3].yaw;
+      steerAndAnimate(wp.x, wp.z, hYaw, true);
+
+      // When runner closes on the intercept line, plant & pivot into chase with a dust skid
+      if (r.z >= fs.curZ - 0.6) {
+        fs.phase = 'pivot';
+        fs.pivotTimer = 0.24;
+        fs.pivotTargetYaw = hYaw;
+        fs.chaseSpd = Math.min(fs.curSpd, (r.effSpeed || r.speed) * 0.85);
         if (!fs.passedShoutDone) {
           fs.passedShoutDone = true;
-          this.ui.showOfficerCallout?.('PATROL WARDEN: "OYE HE DIPPED PAST US! SPRINTING AFTER HIM!"', 'PATROL WARDEN');
-          this.vfx?.powerBurst(wp.x, 1.2, wp.z, 0xfacc15);
+          const _pr = this._runnerPronouns();
+          this.ui.showOfficerCallout?.(`PATROL WARDEN: "OYE ${_pr.subj} DIPPED PAST US! SPRINTING AFTER ${_pr.obj}!"`, 'PATROL WARDEN');
+          this.vfx?.dustPuff(wp.x, 0, wp.z, 9);
+          this.vfx?.powerBurst(wp.x, 1.0, wp.z, 0xfacc15);
         }
       }
+    } else if (fs.phase === 'pivot') {
+      // Crisp plant-and-turn so the officer swings smoothly onto the runner's heading before accelerating
+      fs.pivotTimer -= safeDt;
+      const pivotK = 1 - Math.max(0, fs.pivotTimer / 0.24);
+      const forwardPush = 2.8 + 4.4 * pivotK;
+      const moveX = Math.sin(fs.curYaw) * forwardPush * safeDt;
+      const moveZ = Math.cos(fs.curYaw) * forwardPush * safeDt;
+      const nx = fs.prevX + moveX;
+      const nz = fs.prevZ + moveZ;
+
+      const yawDelta = shortestAngleDelta(fs.curYaw, fs.pivotTargetYaw);
+      fs.curYaw += yawDelta * Math.min(1, safeDt * 13);
+      const actualSpd = Math.hypot(moveX, moveZ) / safeDt;
+      fs.curSpd = actualSpd;
+      fs.prevX = nx;
+      fs.prevZ = nz;
+
+      this.flankOfficer.root.position.set(nx, 0, nz);
+      this.flankOfficer.root.rotation.y = fs.curYaw;
+      this.flankOfficer.root.visible = true;
+      this.flankOfficer.update(safeDt, {
+        speed: actualSpd,
+        mode: actualSpd > 2.8 ? 'run' : 'walk',
+        lean: THREE.MathUtils.clamp(yawDelta * 1.6, -0.65, 0.65),
+        alertActive: true,
+        y: 0,
+        groundY: 0
+      });
+
+      if (fs.pivotTimer <= 0) {
+        fs.phase = 'chase';
+        fs.chaseTimer = 4.6;
+        fs.chaseSpd = Math.max(4.8, actualSpd);
+      }
     } else if (fs.phase === 'chase') {
-      fs.chaseTimer -= dt;
-      const targetBack = 3.6 + (1 - Math.min(1, fs.chaseTimer / 4.5)) * 4.6;
+      fs.chaseTimer -= safeDt;
+      const targetBack = 3.6 + (1 - Math.min(1, fs.chaseTimer / 4.6)) * 4.8;
       const wantDist = r.z - targetBack;
 
       let pt = null;
-      if (this.chaseTrail?.length) {
+      if (this.chaseTrail?.length && wantDist >= this.chaseTrail[0].dist) {
         for (let i = this.chaseTrail.length - 1; i >= 0; i--) {
-          pt = this.chaseTrail[i];
-          if (pt.dist <= wantDist) break;
+          if (this.chaseTrail[i].dist <= wantDist) {
+            pt = this.chaseTrail[i];
+            break;
+          }
         }
       }
 
@@ -2119,20 +2637,21 @@ export class Game {
       const targetX = cx + clx * (fs.side * 1.35);
       const targetZ = cz + clz * (fs.side * 1.35);
 
-      const dx = targetX - this.flankOfficer.root.position.x;
-      const dz = targetZ - this.flankOfficer.root.position.z;
-      this.flankOfficer.root.position.x += dx * Math.min(1, dt * 7.5);
-      this.flankOfficer.root.position.z += dz * Math.min(1, dt * 7.5);
-      this.flankOfficer.root.position.y = 0;
-      this.flankOfficer.root.rotation.y += shortestAngleDelta(this.flankOfficer.root.rotation.y, cyaw) * Math.min(1, dt * 8);
-      this.flankOfficer.root.visible = targetBack < 11.5;
+      const rSpd = r.effSpeed || r.speed || 10;
+      const wantChaseSpd = Math.max(9.0, rSpd * 1.12);
+      fs.chaseSpd += (wantChaseSpd - fs.chaseSpd) * Math.min(1, safeDt * 4.5);
 
-      this.flankOfficer.update(dt, {
-        speed: Math.max(8.5, (r.effSpeed || r.speed) * 1.05),
-        mode: 'run',
-        alertActive: false,
-        y: 0, groundY: 0
-      });
+      const dx = targetX - fs.prevX;
+      const dz = targetZ - fs.prevZ;
+      const dist = Math.hypot(dx, dz);
+      const maxStep = fs.chaseSpd * safeDt;
+      const step = dist > 0.001 ? Math.min(dist, Math.min(dist * Math.min(1, safeDt * 8.5), maxStep)) : 0;
+      const nx = dist > 0.001 ? fs.prevX + (dx / dist) * step : fs.prevX;
+      const nz = dist > 0.001 ? fs.prevZ + (dz / dist) * step : fs.prevZ;
+
+      const travelYaw = dist > 0.45 ? Math.atan2(dx, dz) : cyaw;
+      steerAndAnimate(nx, nz, travelYaw, false);
+      this.flankOfficer.root.visible = targetBack < 11.5;
 
       if (fs.chaseTimer <= 0 || targetBack >= 11.0) {
         fs.phase = 'retire';
@@ -2172,30 +2691,30 @@ export class Game {
     // Beat 2 (spot): Slight pan as Rumi hoists kite and Chacha blows whistle ('!' + expanding rings)
     // Beat 3 (chase): Smooth 3D crane-orbit around Rumi directly into the normal gameplay chase view
     if (!idle && (this.openingT || 0) > 0) {
-      const dur = CONFIG.move.openingDuration || 5.4;
+      const dur = CONFIG.move.openingDuration || 4.4;
       const tElapsed = Math.max(0, dur - this.openingT);
       let p = 0;
       let preAngle = 0.20;
-      if (tElapsed < 2.85) {
-        preAngle = 0.16 + Math.min(1, tElapsed / 2.85) * 0.16;
+      if (tElapsed < 1.65) {
+        preAngle = 0.16 + Math.min(1, tElapsed / 1.65) * 0.14;
       } else {
-        preAngle = 0.32;
-        p = Math.min(1, (tElapsed - 2.85) / Math.max(0.2, dur - 2.85));
+        preAngle = 0.30;
+        p = Math.min(1, (tElapsed - 1.65) / Math.max(0.2, dur - 1.65));
       }
       const e = p * p * (3 - 2 * p);
       const lookE = Math.pow(e, 1.35);
       const theta = preAngle + (Math.PI - preAngle) * e;
-      const rad = 6.30 + (c.offset.z - 6.30) * e;
-      const camY = 1.80 + (c.offset.y - 1.80) * e;
+      const rad = 6.20 + (c.offset.z - 6.20) * e;
+      const camY = 1.78 + (c.offset.y - 1.78) * e;
       const trackX = r.worldX + (this._openingOffsetX || 0) * (1 - lookE);
-      const camX = trackX + Math.sin(theta) * rad + 0.36 * (1 - e);
+      const camX = trackX + Math.sin(theta) * rad + 0.32 * (1 - e);
       const camZ = r.worldZ + Math.cos(theta) * rad;
       rig.position.set(camX, camY, camZ);
       this.camera.position.set(0, 0, 0);
       look.set(
-        trackX + 0.45 * (1 - lookE),
+        trackX + 0.42 * (1 - lookE),
         1.14 + (1.3 - 1.14) * lookE,
-        r.worldZ + (-0.55) * (1 - lookE) + c.lookAhead * lookE
+        r.worldZ + (-0.50) * (1 - lookE) + c.lookAhead * lookE
       );
       this.camera.parent.updateMatrixWorld();
       this.camera.lookAt(look);
@@ -2203,24 +2722,27 @@ export class Game {
     }
     if (!idle && !r.alive && this.crashAt && r.crashKind !== 'fall') {
       const tO = this.outroT || 0;
-      const p = Math.min(1, tO / 0.58);
-      const e = p * p * (3 - 2 * p);
-      const zoomPunch = Math.sin(Math.min(Math.PI, Math.max(0, (tO - 0.34) / 0.38) * Math.PI)) * 0.32;
+      const p = Math.min(1, tO / 0.88);
+      const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
       const yaw = this.runnerVisualYaw ?? HEADINGS[r.heading & 3].yaw;
-      const fx = Math.sin(yaw), fz = Math.cos(yaw);
-      const clx = Math.cos(yaw), clz = -Math.sin(yaw);
-      const theta = yaw + Math.PI + (-0.22 - Math.PI) * e;
-      const rad = c.offset.z + (3.25 - c.offset.z) * e - zoomPunch;
-      const camY = c.offset.y + (1.28 - c.offset.y) * e;
-      const targetX = r.worldX - fx * 0.28 * e - clx * 0.14 * e;
-      const targetZ = r.worldZ - fz * 0.28 * e - clz * 0.14 * e;
+      const arrest = this._computeArrestLayout(r, yaw);
+      const startX = this._crashStartX ?? r.worldX;
+      const startZ = this._crashStartZ ?? r.worldZ;
+      const k0 = Math.min(1, tO / 0.42);
+      const ease0 = 1 - Math.pow(1 - k0, 2.2);
+      // Smooth front-quarter orbit framing runner, Chacha, and Sheru on clear open asphalt
+      const theta = yaw + Math.PI + (0.42 - Math.PI) * e;
+      const rad = c.offset.z + (4.35 - c.offset.z) * e;
+      const camY = c.offset.y + (1.76 - c.offset.y) * e;
+      const targetX = startX + (arrest.stopX - startX) * ease0;
+      const targetZ = startZ + (arrest.stopZ - startZ) * ease0;
       rig.position.set(
         targetX + Math.sin(theta) * rad,
         camY,
         targetZ + Math.cos(theta) * rad
       );
       this.camera.position.set(0, 0, 0);
-      look.set(targetX, 1.05, targetZ);
+      look.set(targetX, 1.08, targetZ);
       this.camera.parent.updateMatrixWorld();
       this.camera.lookAt(look);
       return;
@@ -2340,7 +2862,8 @@ export class Game {
           this.renderer.shadowMap.enabled = this.quality.shadows;
           this.env.setQuality(this.quality);
           this.track.setQuality(this.quality);
-          this.post.setQuality(this.quality);
+          this.post?.setQuality(this.quality);
+          this.resize();
           log.warn(`frame pacing low (${avg.toFixed(0)} fps) — dropped to ${this.qualityName()} quality`);
           this.ui.toast('GRAPHICS LOWERED', 'warn');
         }

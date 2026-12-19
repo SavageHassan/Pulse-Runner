@@ -9,6 +9,7 @@ import { STORY_PANELS } from '../world/StoryArt.js';
 import { LAHORE_NODES, LAHORE_NODE_LIST, renderLahoreMiniMap, renderFullLahoreMap } from '../world/LahoreMap.js';
 import { getCachedPortrait, generateCosmeticPortraits, renderCharacterPortrait } from '../world/PortraitStudio.js';
 import { svgIcon } from './Icons.js';
+import { ProgressionUI } from './ProgressionUI.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,8 +24,10 @@ export class UI {
     this.screens = {
       home: $('screen-home'), tutorial: $('screen-tutorial'), pause: $('screen-pause'),
       results: $('screen-results'), settings: $('screen-settings'),
-      cosmetics: $('screen-cosmetics'), goals: $('screen-goals'), story: $('screen-story'), map: $('screen-map'), cutscene: $('screen-cutscene'), shop: $('screen-shop'), daily: $('screen-daily')
+      cosmetics: $('screen-cosmetics'), goals: $('screen-goals'), story: $('screen-story'), map: $('screen-map'), cutscene: $('screen-cutscene'), shop: $('screen-shop'), daily: $('screen-daily'),
+      progression: $('screen-progression')
     };
+    this.progressionUI = new ProgressionUI(bus);
     this.hud = $('hud');
     this.el = {
       distance: $('hud-distance'), score: $('hud-score'), best: $('hud-best'), mult: $('hud-mult'),
@@ -97,6 +100,13 @@ export class UI {
     click('btn-home', () => this.bus.emit('ui:home'));
     click('btn-res-shop', () => { this.shopReturn = 'results'; this.bus.emit('ui:openShop'); this.show('shop'); });
     click('btn-res-runners', () => { this.cosReturn = 'results'; this.show('cosmetics'); });
+    click('btn-progression', () => { this.progReturn = 'home'; this.progressionUI.render(); this.show('progression'); });
+    click('btn-res-prog', () => { this.progReturn = 'results'; this.progressionUI.render(); this.show('progression'); });
+    click('btn-prog-back', () => {
+      const ret = this.progReturn || 'home';
+      this.progReturn = 'home';
+      this.show(ret);
+    });
     click('btn-goals', () => this.show('goals'));
     click('btn-goals-back', () => this.show('home'));
     click('btn-cosmetics', () => { this.cosReturn = 'home'; this.show('cosmetics'); });
@@ -170,7 +180,7 @@ export class UI {
     if (!el) return;
     if (dist == null || dist === false || dist > 44 || dist < 0) { el.hidden = true; return; }
     el.hidden = false;
-    el.innerHTML = `<span class="fork-sign">↰ ${leftName || 'LEFT'}</span> <span class="fork-mid">${isThreeWay ? '↑ STRAIGHT' : 'TURN ' + dist + 'm'}</span> <span class="fork-sign">${rightName || 'RIGHT'} ↱</span>`;
+    el.innerHTML = `<span class="fork-sign">${svgIcon('turnLeft', 14)} ${leftName || 'LEFT'}</span> <span class="fork-mid">${isThreeWay ? `${svgIcon('arrowUp', 13)} STRAIGHT` : 'TURN ' + dist + 'm'}</span> <span class="fork-sign">${rightName || 'RIGHT'} ${svgIcon('turnRight', 14)}</span>`;
   }
 
   /**
@@ -242,9 +252,9 @@ export class UI {
         });
       }
       const n = LAHORE_NODES[cur] || LAHORE_NODES.junction;
-      if ($('map-progress')) $('map-progress').textContent = `Explored ${discovered?.size || 1} / ${LAHORE_NODE_LIST.length} Lahore Roads & Chowks • Tap any Chowk to start there!`;
+      if ($('map-progress')) $('map-progress').textContent = `Explored ${discovered?.size || 1} / ${LAHORE_NODE_LIST.length} Lahore Roads & Chowks | Tap any Chowk to start there`;
       if ($('map-sel-name')) $('map-sel-name').textContent = n.name;
-      if ($('map-sel-branches')) $('map-sel-branches').textContent = `↰ ${LAHORE_NODES[n.left]?.short || ''}   |   ${LAHORE_NODES[n.right]?.short || ''} ↱`;
+      if ($('map-sel-branches')) $('map-sel-branches').textContent = `Left: ${LAHORE_NODES[n.left]?.short || ''}  |  Right: ${LAHORE_NODES[n.right]?.short || ''}`;
     };
     const closeBtn = document.querySelector('#screen-map [data-back]');
     if (closeBtn) closeBtn.onclick = () => this.show('home');
@@ -301,8 +311,15 @@ export class UI {
     this.el.fps.textContent = text;
   }
 
+  bindProgression(manager, callbacks = {}) {
+    this.progressionUI.bind(manager, callbacks);
+  }
+  showRankUps(rankUps, rankProgress, snap) {
+    this.progressionUI.showRankUps(rankUps, rankProgress, snap);
+  }
+
   // --------------------------------------------------------------- home ----
-  setHome(profile, notices = []) {
+  setHome(profile, notices = [], progressionSnap = null) {
     this.el.homeBest.textContent = Math.floor(profile.stats.bestScore).toLocaleString();
     if (this.el.homeCoins) this.el.homeCoins.textContent = Math.floor(profile.coins || 0).toLocaleString();
     const revEl = $('home-revives');
@@ -318,6 +335,8 @@ export class UI {
     this.el.homeFar.textContent = `${Math.floor(profile.stats.farthest)}m`;
     this.el.homeRuns.textContent = profile.stats.runs;
     this.el.homeNotice.textContent = notices.join(' ');
+    if (progressionSnap) this.progressionUI.updateHomeBadge(progressionSnap);
+    else if (this.progressionUI.manager) this.progressionUI.updateHomeBadge(this.progressionUI.manager.getSnapshot());
   }
 
   // ------------------------------------------------------------ results ----
@@ -368,7 +387,7 @@ export class UI {
       if (barEl) barEl.style.width = `${canBuy ? 100 : pct}%`;
       if (subEl) subEl.textContent = canBuy
         ? `Ready! Unlock ${c.name} for ${meta.price.toLocaleString()} coins.`
-        : `${Math.floor(prog.have).toLocaleString()} / ${prog.need.toLocaleString()} — ${c.unlock.label}`;
+        : `${Math.floor(prog.have).toLocaleString()} / ${prog.need.toLocaleString()} (${c.unlock.label})`;
       card.onclick = () => {
         this.bus.emit('sfx', 'ui');
         this.cosReturn = 'results';
@@ -403,9 +422,10 @@ export class UI {
     card.hidden = true;
   }
 
-  showResults({ score, distance, capsules, best, isPB, notes, beatName, crashKind, profile, runXp = 0, rankUp = false }) {
+  showResults({ score, distance, capsules, best, isPB, notes, beatName, crashKind, profile, runXp = 0, rankUp = false, progressionSummary = null, progressionSnap = null }) {
     this._lastProfile = profile;
     this._lastResults = { score, distance, capsules, best, isPB };
+    try { this.progressionUI.renderPostRunSummary(progressionSummary, progressionSnap); } catch {}
     if (this._resAnimId) {
       cancelAnimationFrame(this._resAnimId);
       this._resAnimId = 0;
@@ -433,6 +453,7 @@ export class UI {
     }
     const medalCard = $('res-medal-card');
     if (medalCard) {
+      medalCard.hidden = !!progressionSummary;
       medalCard.style.setProperty('--tier-color', medalProg.tier.color);
       medalCard.style.setProperty('--tier-glow', medalProg.tier.glow);
       medalCard.classList.toggle('is-rank-up', !!rankUp);
@@ -452,7 +473,7 @@ export class UI {
       const subEl = $('res-medal-sub');
       if (subEl) {
         subEl.textContent = medalProg.isMax
-          ? `${medalProg.xp.toLocaleString()} XP — MAX TIER REACHED!`
+          ? `${medalProg.xp.toLocaleString()} XP | MAX TIER REACHED`
           : `${medalProg.intoXp.toLocaleString()} / ${medalProg.spanXp.toLocaleString()} XP to ${medalProg.next.name}`;
       }
       const badgeRow = $('res-badge-row');
@@ -463,7 +484,7 @@ export class UI {
             `<i class="${lv <= b.level ? 'on' : ''}" style="${lv <= b.level ? `background:${b.tierColor}` : ''}"></i>`
           ).join('');
           return `<div class="res-badge-chip${b.level > 0 ? ' has-lv' : ''}" title="${b.label}: ${b.tierName}${b.nextGoal ? ` (next: ${b.nextGoal}${b.unit})` : ' (MAX)'}">
-            <span class="rb-ico">${b.icon}</span>
+            <span class="rb-ico">${svgIcon(b.icon, 16)}</span>
             <span class="rb-lbl">${b.label}</span>
             <span class="rb-dots">${dots}</span>
           </div>`;
@@ -471,33 +492,35 @@ export class UI {
       }
     }
 
+    const runnerFull = cosmeticById(profile?.cosmetics?.selected || 'harbor-standard')?.name || 'Rumi';
+    const rName = runnerFull.split(/\s*[-–—:|]\s*/)[0].trim();
     const dispatches = {
       tram: [
-        `Traffic locked down in ${beatName || 'Lahore'} — Sheru is still barking at the bumper!`,
-        `Chacha Rasheed cut off the ${beatName || 'city'} lane before Rumi could vault clear.`
+        `Traffic locked down in ${beatName || 'Lahore'}. Sheru is still barking at the bumper!`,
+        `Chacha Rasheed cut off the ${beatName || 'city'} lane before ${rName} could vault clear.`
       ],
       blocker: [
-        `A parked street cart in ${beatName || 'Old Lahore'} slowed Rumi down just long enough.`,
+        `A parked street cart in ${beatName || 'Old Lahore'} slowed ${rName} down just long enough.`,
         `Chacha caught up beside the ${beatName || 'bazaar'} stalls while Sheru guarded the lane.`
       ],
       barrier: [
-        `Busted at the ${beatName || 'Lahore'} barricade — watch those red-white roadblocks!`,
-        `The roadblock tripped Rumi's stride while Chacha sprinted in for the grab.`
+        `Busted at the ${beatName || 'Lahore'} barricade. Watch those red-white roadblocks!`,
+        `The roadblock tripped ${rName}'s stride while Chacha sprinted in for the grab.`
       ],
       overhead: [
-        `Clipped an awning in ${beatName || 'the bazaar'} — swipe down early for tight arches!`,
-        `Low market sign snagged Rumi mid-dash through ${beatName || 'Lahore'}.`
+        `Clipped an awning in ${beatName || 'the bazaar'}. Swipe down early for tight arches!`,
+        `Low market sign snagged ${rName} mid-dash through ${beatName || 'Lahore'}.`
       ],
       fall: [
-        `Roadwork pit in ${beatName || 'Lahore'} ended the streak — leap the open trenches!`,
-        `Chacha Rasheed reached the excavation trench seconds after Rumi tumbled.`
+        `Roadwork pit in ${beatName || 'Lahore'} ended the streak. Leap the open trenches!`,
+        `Chacha Rasheed reached the excavation trench seconds after ${rName} tumbled.`
       ],
       quit: [
-        `Run paused by Rumi in ${beatName || 'Lahore'} — ready for the next chase?`
+        `Run paused by ${rName} in ${beatName || 'Lahore'}. Ready for the next chase?`
       ]
     };
     const pool = dispatches[crashKind] || [
-      `Chacha Rasheed & Sheru closed the gap in ${beatName || 'Lahore'}!`
+      `Chacha Rasheed & Sheru closed the gap on ${rName} in ${beatName || 'Lahore'}!`
     ];
     const pick = pool[(finalScore + finalDist) % pool.length];
     const dispEl = $('res-dispatch');
@@ -515,8 +538,10 @@ export class UI {
       ul.appendChild(li);
     }
 
-    this._refreshReviveBtn(profile);
-    this._refreshResultsTeaser(profile);
+    try {
+      this._refreshReviveBtn(profile);
+      this._refreshResultsTeaser(profile);
+    } catch {}
 
     // Re-trigger staggered CSS card entrance on every run
     const body = this.screens.results?.querySelector('.res-body');
@@ -782,7 +807,7 @@ export class UI {
     revBtn.type = 'button';
     revBtn.style.minHeight = '40px';
     revBtn.style.fontSize = '13px';
-    revBtn.innerHTML = `Buy 1 Revive — ${svgIcon('coin', 14)} 150`;
+    revBtn.innerHTML = `Buy 1 Revive: ${svgIcon('coin', 14)} 150`;
     revBtn.disabled = (profile.coins || 0) < 150;
     revBtn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onBuyRevive(); });
     revCard.appendChild(revBtn);
@@ -802,7 +827,7 @@ export class UI {
       btn.type = 'button';
       btn.style.minHeight = '40px';
       btn.style.fontSize = '13px';
-      btn.innerHTML = lv >= 5 ? `MAX LEVEL ${svgIcon('check', 14)}` : `Upgrade Lv ${lv + 1} — ${svgIcon('coin', 14)} ${cost}`;
+      btn.innerHTML = lv >= 5 ? `MAX LEVEL ${svgIcon('check', 14)}` : `Upgrade Lv ${lv + 1}: ${svgIcon('coin', 14)} ${cost}`;
       btn.disabled = lv >= 5 || (profile.coins || 0) < cost;
       btn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onUpgrade(id, cost); });
       card.appendChild(btn);
@@ -860,7 +885,7 @@ export class UI {
       if (!items.length) {
         const li = document.createElement('li');
         li.className = 'goal';
-        li.textContent = '—';
+        li.textContent = 'No active goals';
         listEl.appendChild(li);
         return;
       }

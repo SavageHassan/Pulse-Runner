@@ -66,48 +66,60 @@ export const TEMPLATES = [
   // ------------------------------------------- oncoming Pakistani cars (band 0+) --
   T('m-car-center', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
     '...', '...', '.*.', '...', '.T.', '...', '*.*', '...'
-  ], { weight: 2.8, teaches: ['tram'], tags: ['moving'], reward: 1.15 }),
+  ], { weight: 1.55, teaches: ['tram'], tags: ['moving'], reward: 1.15 }),
 
   T('m-car-left', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
     '...', '...', '.*.', '..#', 'T..', '...', '.*.', '...'
-  ], { weight: 2.5, tags: ['moving'], reward: 1.15 }),
+  ], { weight: 1.45, tags: ['moving'], reward: 1.15 }),
 
   T('m-car-right', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
     '...', '...', '*..', '#..', '..T', '...', '.*.', '...'
-  ], { weight: 2.5, tags: ['moving'], reward: 1.15 }),
+  ], { weight: 1.45, tags: ['moving'], reward: 1.15 }),
+
+  T('m-car-stagger-a', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
+    '...', '...', 'T..', '.*.', '...', '..T', '...', '.*.'
+  ], { weight: 1.5, tags: ['moving'], reward: 1.18 }),
+
+  T('m-car-stagger-b', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
+    '...', '.*.', '.T.', '...', '._.', '...', 'T..', '...'
+  ], { weight: 1.35, tags: ['moving'], reward: 1.18 }),
+
+  T('m-car-solo-bar', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
+    '...', '.*.', '...', '..T', '...', '.=.', '*..', '...'
+  ], { weight: 1.45, tags: ['moving'], reward: 1.15 }),
 
   T('m-car-pair', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
     '...', '...', '.*.', 'T.T', '...', '.*.', '...', '...'
-  ], { weight: 2.2, tags: ['moving'], reward: 1.2 }),
+  ], { weight: 0.9, tags: ['moving'], reward: 1.2 }),
 
   T('m-car-double-left', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
     '...', '...', '..*', 'TT.', '...', '.*.', '.TT', '...'
-  ], { weight: 2.3, tags: ['moving'], reward: 1.25 }),
+  ], { weight: 0.85, tags: ['moving'], reward: 1.25 }),
 
   T('m-car-double-right', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
     '...', '...', '*..', '.TT', '...', '.*.', 'T..', '...'
-  ], { weight: 2.3, tags: ['moving'], reward: 1.25 }),
+  ], { weight: 0.85, tags: ['moving'], reward: 1.25 }),
 
   T('ss-convoy-slalom', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
     '...', '...', 'T.T', '.*.', 'TT.', '...', '.TT', '...'
-  ], { weight: 2.5, tags: ['moving'], reward: 1.3 }),
+  ], { weight: 0.8, tags: ['moving'], reward: 1.3 }),
 
   // ------------------------------------------- band 1: two ideas at a time --
   T('m-weave', ['market', 'flooded'], [1, 2], [
     '...', '.*.', '#.#', '...', '.#.', '*.*', '#..', '...'
-  ], { teaches: ['blocker'], reward: 1.1 }),
+  ], { teaches: ['blocker'], weight: 1.25, reward: 1.1 }),
 
   T('m-low-then-block', ['market', 'flooded'], [1, 2], [
     '...', '...', '._.', '.*.', '#..', '...', '..#', '...'
-  ]),
+  ], { weight: 1.2 }),
 
   T('m-over-then-block', ['market', 'viaduct'], [1, 2], [
     '...', '...', '.=.', '...', '..#', '.*.', '#..', '...'
-  ]),
+  ], { weight: 1.2 }),
 
   T('f-car-weave', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [1, 2, 3, 4], [
     '...', '...', '.T.', '...', 'T..', '.*.', '..T', '...'
-  ], { weight: 2.4, tags: ['moving'], reward: 1.25 }),
+  ], { weight: 1.35, tags: ['moving'], reward: 1.25 }),
 
   T('f-stall-run', ['flooded'], [1, 2], [
     '...', '.*.', '=..', '...', '..=', '.*.', '.=.', '...'
@@ -179,43 +191,47 @@ export const TEMPLATES = [
   // ------------------------------------------- Subway Surfers intense patterns --
   T('ss-slalom-early', ['market', 'flooded'], [0, 1, 2], [
     '...', '.*.', '#.#', '...', '=_=', '...', '.#.', '...'
-  ], { weight: 2.0, reward: 1.25 }),
+  ], { weight: 1.25, reward: 1.25 }),
 
   T('ss-traffic-squeeze', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
     '...', '.*.', 'T.#', '...', '.T.', '.*.', '#.T', '...'
-  ], { weight: 2.3, tags: ['moving'], reward: 1.3 }),
+  ], { weight: 1.15, tags: ['moving'], reward: 1.3 }),
+
+  T('ss-traffic-waves', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [0, 1, 2, 3, 4], [
+    '...', '...', '.*.', 'T..', '...', '._.', '..T', '...'
+  ], { weight: 1.4, tags: ['moving'], reward: 1.22 }),
 
   T('ss-jump-slide-split', ['market', 'flooded', 'viaduct'], [1, 2, 3], [
     '...', '...', '_#_', '.*.', '#==', '...', '..#', '...'
-  ], { weight: 2.0, reward: 1.3 }),
+  ], { weight: 1.2, reward: 1.3 }),
 
   T('ss-double-convoy', ['market', 'flooded', 'viaduct', 'seawall', 'surge'], [1, 2, 3, 4], [
     '...', '...', 'TT.', '.*.', '.TT', '...', 'T.T', '...'
-  ], { weight: 2.4, tags: ['moving'], reward: 1.35 }),
+  ], { weight: 0.78, tags: ['moving'], reward: 1.35 }),
 
   T('ss-bazaar-gauntlet', ['market', 'flooded', 'seawall'], [1, 2, 3, 4], [
     '...', '.*.', '#=.', '...', '.=#', '.*.', '_#_', '...'
-  ], { weight: 2.1, reward: 1.35 }),
+  ], { weight: 1.2, reward: 1.35 }),
 
   T('ss-hurdle-weave', ['market', 'flooded', 'viaduct', 'seawall'], [2, 3, 4], [
     '...', '...', '___', '...', '#.#', '.*.', '===', '...'
-  ], { weight: 2.0, reward: 1.35 }),
+  ], { weight: 1.15, reward: 1.35 }),
 
   T('ss-canal-crush', ['viaduct', 'seawall', 'surge'], [2, 3, 4], [
     '...', '.*.', 'T_T', '...', '#=.', '...', '.T#', '...'
-  ], { weight: 2.2, tags: ['moving'], reward: 1.4 }),
+  ], { weight: 1.0, tags: ['moving'], reward: 1.4 }),
 
   T('ss-metro-rush', ['seawall', 'surge', 'viaduct'], [2, 3, 4], [
     '...', '...', '.TT', '.*.', '#_.', '...', 'T.=', '...'
-  ], { weight: 2.3, tags: ['moving'], reward: 1.4 }),
+  ], { weight: 1.0, tags: ['moving'], reward: 1.4 }),
 
   T('ss-triple-check', ['flooded', 'viaduct', 'seawall', 'surge'], [3, 4], [
     '...', '.*.', '~#_', '...', '=T#', '...', '.=.', '...'
-  ], { weight: 2.1, tags: ['moving'], reward: 1.45 }),
+  ], { weight: 1.1, tags: ['moving'], reward: 1.45 }),
 
   T('ss-night-chaos', ['seawall', 'surge'], [3, 4], [
     '...', '...', 'TT.', '...', '_=#', '.*.', '.T~', '...'
-  ], { weight: 2.3, tags: ['moving'], reward: 1.5 })
+  ], { weight: 0.85, tags: ['moving'], reward: 1.5 })
 ];
 
 /**

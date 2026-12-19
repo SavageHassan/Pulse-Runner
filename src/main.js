@@ -55,19 +55,46 @@ function start() {
   globalThis.__runback = game;   // development handle only
 
   let raf = 0;
+  let timer = 0;
+  let stopped = false;
   let errorCount = 0;
+  const gl = game.renderer?.getContext?.();
+
+  const afterDraw = (cb) => {
+    const isWebGL2 = gl && typeof gl.fenceSync === 'function';
+    if (!isWebGL2) {
+      timer = setTimeout(() => { raf = requestAnimationFrame(cb); }, 50);
+      return;
+    }
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    const poll = () => {
+      if (stopped) { try { gl.deleteSync(sync); } catch {} return; }
+      const st = gl.clientWaitSync(sync, 0, 0);
+      if (st === gl.TIMEOUT_EXPIRED) { timer = setTimeout(poll, 16); return; }
+      gl.deleteSync(sync);
+      timer = setTimeout(() => { raf = requestAnimationFrame(cb); }, 60);
+    };
+    timer = setTimeout(poll, 16);
+  };
+
   const loop = () => {
-    raf = requestAnimationFrame(loop);
+    if (stopped) return;
+    if (!game.isSoftwareGl) raf = requestAnimationFrame(loop);
     try {
       game.tick();
     } catch (err) {
       errorCount++;
       log.once('tick', 3, 'frame error', err);
       if (errorCount > 120) {
+        stopped = true;
         cancelAnimationFrame(raf);
+        clearTimeout(timer);
         fail('RUNBACK hit repeated errors while running and stopped to avoid a broken run.', err);
+        return;
       }
     }
+    if (game.isSoftwareGl) afterDraw(loop);
   };
   raf = requestAnimationFrame(loop);
 

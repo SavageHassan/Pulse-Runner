@@ -43,6 +43,7 @@ export class Runner {
     this.sliding = false;
     this.slideT = 0;
     this.slideCd = 0;
+    this.rollSeq = 0;
     this.lastGroundedAt = 0;
     this.time = 0;
     this.mode = 'run';
@@ -84,6 +85,9 @@ export class Runner {
     this.vy = 0;
     this.grounded = true;
     this.sliding = false;
+    this.diving = false;
+    this.slideT = 0;
+    this.slideCd = 0;
     this.mode = 'run';
   }
 
@@ -122,7 +126,7 @@ export class Runner {
     if (act) {
       const wearSneakers = !!this.power?.sneakers;
       const rideCycle = !!this.power?.cycle;
-      const jumpMult = wearSneakers ? 1.62 : (rideCycle ? 1.32 : 1);
+      const jumpMult = wearSneakers ? 1.38 : (rideCycle ? 1.18 : 1);
       if (canJump && !this.sliding) {
         this.vy = m.jumpVelocity * jumpMult;
         this.grounded = false;
@@ -133,7 +137,7 @@ export class Runner {
         // cancel a slide into a jump: responsive, and never a free pass because
         // the slide clearance is dropped the same frame
         this.sliding = false; this.slideT = 0;
-        this.vy = m.jumpVelocity * (wearSneakers ? 1.45 : (rideCycle ? 1.22 : 0.92));
+        this.vy = m.jumpVelocity * (wearSneakers ? 1.30 : (rideCycle ? 1.12 : 0.94));
         this.grounded = false;
         this.stats.jumps++;
         this.bus.emit('sfx', 'jump');
@@ -144,7 +148,7 @@ export class Runner {
     }
     act = input.take((a) => a === ACTIONS.SLIDE);
     if (act) {
-      if ((this.slideCd <= 0 && !this.sliding) || (this.sliding && this.slideT < 0.16 && this.grounded)) {
+      if ((this.slideCd <= 0 && !this.sliding) || (this.sliding && this.slideT < 0.22 && this.grounded)) {
         this.sliding = true;
         this.slideT = m.slideTime;
         this.stats.slides++;
@@ -154,6 +158,8 @@ export class Runner {
           this.vy = -m.airDiveSpeed;
           this.diving = true;
           this.bus.emit('dive');
+        } else {
+          this.rollSeq = (this.rollSeq || 0) + 1;
         }
       } else if (!this.grounded && !this.diving) {
         this.vy = -m.airDiveSpeed;
@@ -203,6 +209,8 @@ export class Runner {
     // Jetpack aerial flight mode: soar high above all overhead bridges, arches & traffic!
     if (this.power?.jetpack) {
       this.sliding = false;
+      this.diving = false;
+      this.slideT = 0;
       this.grounded = false;
       this.vy = 0;
       this._wasJetpack = true;
@@ -221,7 +229,7 @@ export class Runner {
     if (!this.grounded) {
       const wearSneakers = !!this.power?.sneakers;
       const rideCycle = !!this.power?.cycle;
-      const baseG = wearSneakers ? m.gravity * 0.84 : (rideCycle ? m.gravity * 0.90 : m.gravity);
+      const baseG = wearSneakers ? m.gravity * 0.94 : (rideCycle ? m.gravity * 0.96 : m.gravity);
       const g = (this.vy > 0 && !input.heldJump && !wearSneakers && !rideCycle) ? m.jumpCutGravity : baseG;
       this.vy += g * dt;
       this.y += this.vy * dt;
@@ -234,6 +242,7 @@ export class Runner {
           this.sliding = true;
           this.slideT = m.slideTime;
           this.slideCd = 0;
+          this.rollSeq = (this.rollSeq || 0) + 1;
         }
         this.bus.emit('sfx', 'land');
         // Impact strength drives the landing squash, so a dive lands harder
@@ -325,12 +334,18 @@ export class Runner {
     if (this.power?.jetpack || this.y > 3.6) return;
     const crossings = track.crossings(z0, z1);
     for (const c of crossings) {
+      const isObstacle = c.kind === 'blocker' || c.kind === 'tram' || c.kind === 'low' || c.kind === 'gap' || c.kind === 'over';
       const sameLane = this._inLane(c.lane);
       if (!sameLane) {
         // near miss: passing a solid hazard in a neighbouring lane, close but clean
         if ((c.kind === 'blocker' || c.kind === 'tram')) {
           const d = Math.abs(this.x - LANE_X[c.lane]);
           if (d < COLLIDE_X + 0.55 && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
+        }
+        if (isObstacle && !c._dodged && this.alive) {
+          c._dodged = true;
+          this.stats.dodges = (this.stats.dodges || 0) + 1;
+          this.bus.emit('obstacleDodged', { z: c.z, lane: c.lane, kind: c.kind, timeSec: this.time });
         }
         continue;
       }
@@ -400,10 +415,16 @@ export class Runner {
           if (this.slideT < 0.12 && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
         } else this._hit('overhead', c);
       }
+      if (isObstacle && !c._dodged && !c._hit && this.alive) {
+        c._dodged = true;
+        this.stats.dodges = (this.stats.dodges || 0) + 1;
+        this.bus.emit('obstacleDodged', { z: c.z, lane: c.lane, kind: c.kind, timeSec: this.time });
+      }
     }
   }
 
   _hit(kind, cell) {
+    if (cell) cell._hit = true;
     if (this.invulnT > 0) return;
 
     // Courier Dash smashes through anything solid. A deck gap is still a gap.

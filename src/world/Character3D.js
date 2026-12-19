@@ -667,91 +667,143 @@ export class Character3D {
     if (this.bodyProps) this.bodyProps.clear();
     if (this.hipProps) this.hipProps.clear();
     const M = this.mats;
+
     if (style === 'zara') {
+      // Elegant Desi Shalwar Kameez with Embroidered Patti & Flowing Dupatta Scarf
       this.charProps.add(meshOf([
-        at(rbox(0.28, 0.05, 0.28, 0.02), 0, 0.09, 0),
-        at(sphere(0.085, 10), 0, 0.09, -0.17),
-        at(capsule(0.055, 0.24), 0, -0.04, -0.22, 0.32)
+        at(rbox(0.29, 0.06, 0.29, 0.025), 0, 0.10, 0),
+        at(sphere(0.09, 12, 10), 0, 0.11, -0.16),
+        at(capsule(0.05, 0.26), -0.12, -0.04, -0.18, 0.28, 0, -0.22),
+        at(capsule(0.05, 0.26), 0.12, -0.04, -0.18, 0.28, 0, 0.22)
       ], M.accent));
+      // Traditional Jhumka earrings & embroidered kameez patti
+      this.charProps.add(meshOf([
+        at(new THREE.CylinderGeometry(0.012, 0.022, 0.04, 8), -0.14, 0.02, 0.08),
+        at(new THREE.CylinderGeometry(0.012, 0.022, 0.04, 8), 0.14, 0.02, 0.08),
+        at(rbox(0.18, 0.035, 0.04, 0.01), 0, 0.02, 0.138)
+      ], M.capsule, { cast: false }));
+      if (this.bodyProps) this.bodyProps.add(meshOf([
+        at(rbox(0.38, 0.58, 0.04, 0.015), 0, -0.18, -0.20, 0.12)
+      ], M.hoodieDark));
     } else if (style === 'mehak') {
+      // Basant Queen Mehak: Royal Marigold Formal Wear & Festive Tikka Headpiece
       this.charProps.add(meshOf([
-        at(rbox(0.28, 0.04, 0.28, 0.018), 0, 0.09, 0),
-        at(capsule(0.032, 0.22), -0.135, -0.06, -0.10, 0.16, 0, -0.15),
-        at(capsule(0.032, 0.22), 0.135, -0.06, -0.10, 0.16, 0, 0.15)
-      ], M.hair));
-      this.charProps.add(meshOf([at(sphere(0.026, 8), 0, 0.07, 0.138)], M.capsule, { cast: false }));
-      if (this.hipProps) this.hipProps.add(meshOf([at(new THREE.CylinderGeometry(0.18, 0.28, 0.28, 14), 0, 0.02, 0)], M.hoodie));
-    } else if (style === 'areeba') {
-      this.charProps.add(meshOf([
-        at(rbox(0.29, 0.04, 0.22, 0.015), 0, 0.13, 0),
-        at(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 10), -0.155, 0.02, 0, 0, 0, Math.PI / 2),
-        at(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 10), 0.155, 0.02, 0, 0, 0, Math.PI / 2),
-        at(new THREE.ConeGeometry(0.032, 0.07, 4), -0.10, 0.18, 0, 0, 0, 0.3),
-        at(new THREE.ConeGeometry(0.032, 0.07, 4), 0.10, 0.18, 0, 0, 0, -0.3)
-      ], M.accent));
-      this.charProps.add(meshOf([at(rbox(0.20, 0.045, 0.05, 0.02), 0, 0.018, 0.132)], M.capsule, { cast: false }));
-    } else if (style === 'noor') {
-      this.charProps.add(meshOf([
-        at(new THREE.CylinderGeometry(0.12, 0.11, 0.05, 14), 0, 0.145, 0),
-        at(new THREE.ConeGeometry(0.035, 0.09, 5), 0, 0.20, 0.09),
-        at(new THREE.ConeGeometry(0.028, 0.075, 5), -0.095, 0.18, 0.04),
-        at(new THREE.ConeGeometry(0.028, 0.075, 5), 0.095, 0.18, 0.04)
-      ], M.accent));
-      if (this.bodyProps) this.bodyProps.add(meshOf([at(rbox(0.42, 0.66, 0.03, 0.01), 0, -0.22, -0.25, 0.18)], M.hoodieDark));
-    } else if (style === 'robot') {
-      this.charProps.add(meshOf([
-        at(sphere(0.155, 14, 12), 0, 0.02, 0),
-        at(new THREE.CylinderGeometry(0.008, 0.012, 0.12, 6), -0.10, 0.21, 0),
-        at(new THREE.CylinderGeometry(0.008, 0.012, 0.12, 6), 0.10, 0.21, 0)
-      ], M.hoodie));
-      this.charProps.add(meshOf([at(rbox(0.18, 0.048, 0.05, 0.015), 0, 0.02, 0.145)], M.capsule, { cast: false }));
-      if (this.bodyProps) this.bodyProps.add(meshOf([at(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12), 0, 0.02, 0.142, Math.PI / 2)], M.capsule, { cast: false }));
-    } else if (style === 'dino') {
-      this.charProps.add(meshOf([
-        at(rbox(0.26, 0.22, 0.26, 0.04), 0, 0.03, 0),
-        at(rbox(0.19, 0.12, 0.22, 0.03), 0, 0.03, 0.18),
-        at(rbox(0.16, 0.055, 0.19, 0.02), 0, -0.07, 0.16, 0.15)
-      ], M.hoodie));
-      this.charProps.add(meshOf([
-        at(new THREE.ConeGeometry(0.03, 0.075, 5), 0, 0.17, -0.02, -0.35),
-        at(new THREE.ConeGeometry(0.03, 0.075, 5), 0, 0.12, -0.12, -0.65)
+        at(rbox(0.30, 0.05, 0.30, 0.02), 0, 0.11, 0),
+        at(sphere(0.035, 10, 8), 0, 0.14, 0.125), // Maang Tikka
+        at(capsule(0.035, 0.24), -0.14, -0.05, -0.12, 0.18, 0, -0.18),
+        at(capsule(0.035, 0.24), 0.14, -0.05, -0.12, 0.18, 0, 0.18)
       ], M.accent));
       if (this.hipProps) this.hipProps.add(meshOf([
-        at(new THREE.CylinderGeometry(0.04, 0.12, 0.62, 10), 0, -0.04, -0.40, Math.PI / 2 + 0.18)
+        at(new THREE.CylinderGeometry(0.20, 0.32, 0.32, 16), 0, 0.02, 0)
       ], M.hoodie));
+    } else if (style === 'areeba') {
+      // Liberty Neon Skater Areeba: Full-sleeve neon skater kurti, bobby hairclips, earrings, and neck DJ headphones
+      this.charProps.add(meshOf([
+        at(new THREE.CylinderGeometry(0.145, 0.155, 0.04, 16), 0, 0.08, 0),
+        at(new THREE.TorusGeometry(0.02, 0.004, 6, 12), -0.15, -0.02, 0.01, 0, Math.PI / 2),
+        at(new THREE.TorusGeometry(0.02, 0.004, 6, 12), 0.15, -0.02, 0.01, 0, Math.PI / 2),
+        at(capsule(0.008, 0.035), 0.08, 0.12, 0.06, 0.2, 0, -0.45)
+      ], M.accent));
+      if (this.bodyProps) this.bodyProps.add(meshOf([
+        at(new THREE.TorusGeometry(0.115, 0.018, 8, 16, Math.PI * 1.15), 0, 0.20, 0.01, Math.PI * 0.45, 0, -0.12),
+        at(new THREE.CylinderGeometry(0.042, 0.042, 0.03, 12), -0.12, 0.14, 0.08, 0, 0, Math.PI / 2),
+        at(new THREE.CylinderGeometry(0.042, 0.042, 0.03, 12), 0.12, 0.14, 0.08, 0, 0, Math.PI / 2)
+      ], M.accent));
+      if (this.hipProps) this.hipProps.add(meshOf([
+        at(new THREE.CylinderGeometry(0.19, 0.23, 0.22, 16), 0, 0.01, 0)
+      ], M.hoodie));
+    } else if (style === 'noor') {
+      // Noor-e-Lahore: Crimson-gold headband, braided shoulder plait, full emerald Mughal kurti & shoulder capelet
+      this.charProps.add(meshOf([
+        at(new THREE.TorusGeometry(0.148, 0.018, 8, 18), 0, 0.085, 0.005, Math.PI * 0.46),
+        at(capsule(0.026, 0.18), -0.13, -0.07, 0.04, 0.18, 0, 0.12)
+      ], M.accent));
+      if (this.bodyProps) this.bodyProps.add(meshOf([
+        at(new THREE.LatheGeometry([
+          new THREE.Vector2(0.14, 0.19),
+          new THREE.Vector2(0.24, 0.11),
+          new THREE.Vector2(0.29, -0.06)
+        ], 18), 0, 0.06, -0.02)
+      ], M.accent));
+      if (this.hipProps) this.hipProps.add(meshOf([
+        at(new THREE.CylinderGeometry(0.20, 0.29, 0.30, 16), 0, 0.02, 0)
+      ], M.hoodie));
+    } else if (style === 'hira_punk') {
+      // Walled City Rebel Hira: Blond highlight hair lock, neck bandana, full layered terracotta kurti & dark shalwar
+      this.charProps.add(meshOf([
+        at(capsule(0.015, 0.12), -0.075, 0.09, 0.12, 0.32, 0, 0.35)
+      ], M.accent));
+      if (this.bodyProps) this.bodyProps.add(meshOf([
+        at(new THREE.TorusGeometry(0.12, 0.024, 8, 16), 0, 0.19, 0.02, Math.PI * 0.42)
+      ], M.accent));
+      if (this.hipProps) this.hipProps.add(meshOf([
+        at(new THREE.CylinderGeometry(0.19, 0.24, 0.24, 16), 0, 0.01, 0)
+      ], M.hoodieDark));
+    } else if (style === 'robot') {
+      // Cyber Bot X-7: High-Tech Android Head & Plating
+      this.charProps.add(meshOf([
+        at(sphere(0.16, 16, 14), 0, 0.03, 0),
+        at(new THREE.CylinderGeometry(0.01, 0.015, 0.14, 8), -0.11, 0.22, 0),
+        at(new THREE.CylinderGeometry(0.01, 0.015, 0.14, 8), 0.11, 0.22, 0)
+      ], M.hoodie));
+      this.charProps.add(meshOf([at(rbox(0.20, 0.05, 0.06, 0.02), 0, 0.02, 0.148)], M.capsule, { cast: false }));
+    } else if (style === 'dino') {
+      // T-Rex Mascot: Detailed Prehistoric Head & Snout
+      this.charProps.add(meshOf([
+        at(rbox(0.28, 0.24, 0.28, 0.05), 0, 0.04, 0),
+        at(rbox(0.20, 0.14, 0.24, 0.03), 0, 0.04, 0.19),
+        at(rbox(0.18, 0.06, 0.20, 0.02), 0, -0.06, 0.17, 0.15)
+      ], M.hoodie));
+      this.charProps.add(meshOf([
+        at(new THREE.ConeGeometry(0.035, 0.08, 5), 0, 0.18, -0.02, -0.35),
+        at(new THREE.ConeGeometry(0.035, 0.08, 5), 0, 0.13, -0.14, -0.65)
+      ], M.accent));
     } else if (style === 'cricket') {
+      // Lahore Cricket Star: Qaddar Athletic Cap & Jersey
       this.charProps.add(meshOf([
-        at(sphere(0.145, 14, 10), 0, 0.07, 0, 0, 0, 0, [1.02, 0.85, 1.05]),
-        at(rbox(0.20, 0.025, 0.13, 0.01), 0, 0.06, 0.14)
+        at(sphere(0.15, 16, 12), 0, 0.08, 0, 0, 0, 0, [1.02, 0.88, 1.06]),
+        at(rbox(0.22, 0.03, 0.14, 0.012), 0, 0.07, 0.14)
       ], M.accent));
-      if (this.bodyProps) this.bodyProps.add(meshOf([at(rbox(0.10, 0.56, 0.035, 0.01), 0.02, 0.0, -0.28, 0, 0, -0.45)], M.shoe));
     } else if (style === 'dervish') {
+      // Sufi Dervish: Tall camel-brown wool kulah/sikke cap, white beard, tasbih bead garland, & full flowing jubbah robes
       this.charProps.add(meshOf([
-        at(new THREE.CylinderGeometry(0.075, 0.13, 0.26, 16), 0, 0.22, 0)
+        at(new THREE.LatheGeometry([
+          new THREE.Vector2(0.001, 0.28),
+          new THREE.Vector2(0.095, 0.265),
+          new THREE.Vector2(0.135, 0.11),
+          new THREE.Vector2(0.142, 0.09)
+        ], 20), 0, 0.02, -0.005),
+        at(sphere(0.125, 14, 10), 0, -0.08, 0.06, 0.2, 0, 0, [0.85, 0.72, 0.65])
       ], M.accent));
-      if (this.bodyProps) this.bodyProps.add(meshOf([at(rbox(0.42, 0.66, 0.03, 0.01), 0, -0.22, -0.25, 0.18)], M.accent));
+      if (this.bodyProps) this.bodyProps.add(meshOf([
+        at(new THREE.TorusGeometry(0.12, 0.018, 8, 18), 0, 0.14, 0.05, Math.PI * 0.35)
+      ], M.accent));
+      if (this.hipProps) this.hipProps.add(meshOf([
+        at(new THREE.CylinderGeometry(0.21, 0.29, 0.34, 18), 0, 0.02, 0)
+      ], M.hoodie));
     } else if (style === 'ustad') {
+      // Ustad Ji: Veteran Fedoras/Karakuli Hat & Waistcoat
       this.charProps.add(meshOf([
-        at(new THREE.TorusGeometry(0.12, 0.045, 8, 16), 0, 0.11, 0, Math.PI / 2),
-        at(new THREE.ConeGeometry(0.035, 0.12, 6), 0.02, 0.21, 0.08)
+        at(new THREE.TorusGeometry(0.13, 0.05, 10, 18), 0, 0.12, 0, Math.PI / 2),
+        at(new THREE.ConeGeometry(0.04, 0.14, 6), 0.02, 0.22, 0.08)
       ], M.accent));
     } else if (style === 'warden_runner') {
       this.charProps.add(meshOf([
-        at(new THREE.CylinderGeometry(0.16, 0.13, 0.09, 14), 0, 0.15, 0),
-        at(rbox(0.22, 0.022, 0.13, 0.01), 0, 0.105, 0.14)
+        at(new THREE.CylinderGeometry(0.17, 0.14, 0.10, 14), 0, 0.16, 0),
+        at(rbox(0.24, 0.025, 0.14, 0.012), 0, 0.11, 0.14)
       ], M.shoe));
     } else if (style === 'bilal') {
       this.charProps.add(meshOf([
-        at(rbox(0.27, 0.07, 0.27, 0.03), 0, 0.13, 0.01),
-        at(rbox(0.22, 0.025, 0.13, 0.01), 0, 0.105, 0.15)
+        at(rbox(0.28, 0.08, 0.28, 0.035), 0, 0.14, 0.01),
+        at(rbox(0.23, 0.03, 0.14, 0.012), 0, 0.11, 0.16)
       ], M.accent));
       this.charProps.add(meshOf([
-        at(rbox(0.21, 0.055, 0.05, 0.02), 0, 0.018, 0.132)
+        at(rbox(0.22, 0.06, 0.06, 0.02), 0, 0.02, 0.135)
       ], M.eyeDark, { cast: false }));
     } else {
       this.charProps.add(meshOf([
-        at(rbox(0.27, 0.07, 0.27, 0.03), 0, 0.135, -0.01),
-        at(rbox(0.20, 0.025, 0.13, 0.01), 0, 0.11, -0.15)
+        at(rbox(0.28, 0.08, 0.28, 0.035), 0, 0.14, -0.01),
+        at(rbox(0.21, 0.03, 0.14, 0.012), 0, 0.12, -0.16)
       ], M.accent));
     }
   }
@@ -890,6 +942,17 @@ export class Character3D {
     return this.root.getWorldPosition(out).add(new THREE.Vector3(0, 1.65, 0));
   }
 
+  getHandWorldPos(side = 'R', out = new THREE.Vector3()) {
+    this.root.updateMatrixWorld(true);
+    const arm = side === 'L' ? this.armL : this.armR;
+    if (arm?.handAnchor) return arm.handAnchor.getWorldPosition(out);
+    const yaw = this.root.rotation.y || 0;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const lx = Math.cos(yaw) * (side === 'L' ? 0.16 : -0.16);
+    const lz = -Math.sin(yaw) * (side === 'L' ? 0.16 : -0.16);
+    return this.root.getWorldPosition(out).add(new THREE.Vector3(fx * 0.40 + lx, 1.24, fz * 0.40 + lz));
+  }
+
   getCapturedAnkleWorldPos(out = new THREE.Vector3()) {
     this.root.updateMatrixWorld(true);
     if (this.legR?.ankleAnchor) return this.legR.ankleAnchor.getWorldPosition(out);
@@ -959,10 +1022,10 @@ export class Character3D {
     this.lean += ((s.lean || 0) - this.lean) * Math.min(1, dt * 12);
     if (mode === 'captured') {
       const capK = s.captureBlend ?? 1;
-      const flipK = s.flipBlend ?? capK;
-      this.root.rotation.z = Math.PI * flipK + Math.sin(performance.now() * 0.0068) * 0.06 * flipK;
-      this.torso.rotation.y = 0;
-      this.head.rotation.y = 0;
+      this.root.rotation.z = Math.sin(performance.now() * 0.004) * 0.03 * capK;
+      this.torso.rotation.y = -0.18 * capK;
+      this.head.rotation.y = -0.28 * capK;
+      this.head.rotation.x = 0.14 * capK;
     } else {
       this.root.rotation.z = -this.lean * 0.26;
       this.torso.rotation.y = this.lean * 0.2;
@@ -1100,14 +1163,22 @@ export class Character3D {
       }
       case 'slide': {
         reset();
-        const k = Math.min(1, this.stateT * 10);
-        this.hips.position.y = 0.88 - 0.46 * k;
-        this.hips.rotation.x = -0.85 * k;
-        this.torso.rotation.x = 0.55 * k;
-        set(L, 1.5 * k); L.knee.rotation.x = -0.55 * k;
-        set(R, 0.65 * k); R.knee.rotation.x = -1.45 * k;
-        AL.hip.rotation.x = -1.5 * k; AR.hip.rotation.x = 0.5 * k;
-        this.head.rotation.x = 0.3 * k;
+        const dur = Math.max(0.25, s.slideDur || 0.55);
+        const p = (typeof s.slideT === 'number' && s.slideDur > 0)
+          ? Math.max(0, Math.min(1, 1 - s.slideT / s.slideDur))
+          : Math.max(0, Math.min(1, this.stateT / dur));
+        const eased = 1 - Math.pow(1 - p, 1.35);
+        const theta = eased * Math.PI * 2;
+        const ballK = Math.sin(p * Math.PI);
+        // Compact tucked forward somersault keeping ball cleanly between road (y>=0) and overhead barrier (y<=1.08)
+        this.hips.position.y = 0.52 + 0.06 * ballK;
+        this.hips.rotation.x = theta;
+        this.torso.rotation.x = 0.72 * ballK;
+        this.head.rotation.x = 0.55 * ballK;
+        set(L, 1.65 * ballK); L.knee.rotation.x = -2.05 * ballK;
+        set(R, 1.60 * ballK); R.knee.rotation.x = -2.00 * ballK;
+        AL.hip.rotation.x = -1.45 * ballK; AL.knee.rotation.x = -1.15 * ballK;
+        AR.hip.rotation.x = -1.45 * ballK; AR.knee.rotation.x = -1.15 * ballK;
         break;
       }
       case 'stumble': {
@@ -1154,28 +1225,33 @@ export class Character3D {
         this.head.rotation.x = 0.16 * capK;
         set(L, 0.06 * capK);
         set(R, -0.06 * capK);
-        // Upright busted surrender arms raised chest-high
-        AL.hip.rotation.x = (-1.18 + sigh * 0.06) * capK;
-        AR.hip.rotation.x = (-1.12 - sigh * 0.06) * capK;
-        AL.hip.rotation.z = -0.24 * capK;
-        AR.hip.rotation.z = 0.24 * capK;
-        AL.knee.rotation.x = -0.90 * capK;
-        AR.knee.rotation.x = -0.88 * capK;
+        const tug = s.grabTug ?? 0;
+        // Right arm extends forward toward the officer's grabbing hand; left arm stays defensive near waist
+        AR.hip.rotation.x = (-1.38 + tug * 0.16 + sigh * 0.03) * capK;
+        AR.hip.rotation.z = -0.10 * capK;
+        AR.knee.rotation.x = (-0.22 + tug * 0.10) * capK;
+        AL.hip.rotation.x = -0.32 * capK;
+        AL.hip.rotation.z = 0.22 * capK;
+        AL.knee.rotation.x = -0.52 * capK;
+        this.torso.rotation.y = (-0.22 - tug * 0.10) * capK;
         break;
       }
       case 'capture': {
         reset();
         const grab = s.grabBlend ?? 1;
-        const wag = Math.sin(this.stateT * 10.5) * 0.24;
-        this.torso.rotation.x = 0.14 * (1 - grab) + 0.06 * grab;
-        this.head.rotation.y = 0.26 * grab;
-        // Left arm grips runner's shoulder firmly
-        AL.hip.rotation.x = -1.28 * grab - 0.45 * (1 - grab);
-        AL.hip.rotation.z = 0.28 * grab;
-        AL.knee.rotation.x = -0.34 * grab;
-        // Right arm raises wooden lathi baton & shakes it!
-        AR.hip.rotation.x = -1.92 + wag;
-        AR.hip.rotation.z = 0.36;
+        const tug = s.grabTug ?? 0;
+        const holdPulse = Math.sin(this.stateT * 2.6) * 0.025;
+        this.torso.rotation.x = 0.12 * (1 - grab) + 0.05 * grab;
+        this.torso.rotation.y = (0.16 - tug * 0.12) * grab;
+        this.head.rotation.y = 0.12 * grab;
+        // Left arm reaches straight out and locks firmly onto runner's wrist
+        AL.hip.rotation.x = (-1.36 + tug * 0.24 + holdPulse) * grab - 0.35 * (1 - grab);
+        AL.hip.rotation.z = (0.10 + tug * 0.05) * grab;
+        AL.knee.rotation.x = (-0.24 - tug * 0.28) * grab;
+        // Right arm holds wooden lathi baton firmly across hip (steady authority)
+        AR.hip.rotation.x = -0.62 * grab;
+        AR.hip.rotation.z = -0.24 * grab;
+        AR.knee.rotation.x = -0.65 * grab;
         break;
       }
       case 'glance': {

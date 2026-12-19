@@ -36,8 +36,13 @@ function ensureSmoothNormals(geometry) {
   if (!pos || !nor) return false;
 
   const sums = new Map();
-  const keyAt = (i) =>
-    `${pos.getX(i).toFixed(3)}|${pos.getY(i).toFixed(3)}|${pos.getZ(i).toFixed(3)}`;
+  // Fast integer-quantised numeric hash avoids allocating millions of strings
+  const keyAt = (i) => {
+    const qx = Math.round(pos.getX(i) * 500) & 0x1fffff;
+    const qy = Math.round(pos.getY(i) * 500) & 0x1fffff;
+    const qz = Math.round(pos.getZ(i) * 500) & 0x1fffff;
+    return (qx * 73856093) ^ (qy * 19349663) ^ (qz * 83492791);
+  };
 
   for (let i = 0; i < pos.count; i++) {
     const k = keyAt(i);
@@ -121,6 +126,8 @@ export function addOutline(root, { ratio = 0.035, color = DEFAULT_COLOR } = {}) 
   for (const mesh of targets) {
     if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
     const radius = mesh.geometry.boundingSphere?.radius || 1;
+    // Skip tiny fasteners/trim details so outlines stay bold and draw calls stay lean
+    if (!mesh.isSkinnedMesh && radius < 0.08) continue;
     // Quantised so similarly sized meshes keep sharing one material.
     const thickness = Math.max(0.0005, Number((radius * ratio).toPrecision(2)));
     const mat = outlineMaterial(color, thickness);

@@ -70,11 +70,11 @@ export const MEDAL_TIERS = [
 ];
 
 export const BADGE_DEFS = [
-  { id: 'distance', label: 'Distance', icon: '🛣️', stat: 'bestDistance', levels: [300, 900, 2000, 4500], unit: 'm' },
-  { id: 'coins',    label: 'Coins',    icon: '🪙', stat: 'totalCapsules', levels: [50, 200, 600, 1500], unit: '' },
-  { id: 'score',    label: 'Score',    icon: '⭐', stat: 'bestScore', levels: [1000, 4000, 12000, 30000], unit: '' },
-  { id: 'runs',     label: 'Runs',     icon: '🏃', stat: 'runs', levels: [3, 10, 25, 60], unit: '' },
-  { id: 'missions', label: 'Missions', icon: '🎯', stat: 'goalsDone', levels: [2, 8, 20, 50], unit: '' }
+  { id: 'distance', label: 'Distance', icon: 'road',   stat: 'bestDistance',  levels: [300, 900, 2000, 4500], unit: 'm' },
+  { id: 'coins',    label: 'Coins',    icon: 'coin',   stat: 'totalCapsules', levels: [50, 200, 600, 1500],   unit: '' },
+  { id: 'score',    label: 'Score',    icon: 'star',   stat: 'bestScore',     levels: [1000, 4000, 12000, 30000], unit: '' },
+  { id: 'runs',     label: 'Runs',     icon: 'runner', stat: 'runs',          levels: [3, 10, 25, 60],        unit: '' },
+  { id: 'missions', label: 'Missions', icon: 'target', stat: 'goalsDone',     levels: [2, 8, 20, 50],         unit: '' }
 ];
 
 const BADGE_TIER_NAMES = ['Locked', 'Bronze', 'Silver', 'Gold', 'Diamond'];

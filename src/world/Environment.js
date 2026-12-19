@@ -35,6 +35,7 @@ export class Environment {
     this.bands = [];
     this._skyline();
     this.spray = null;
+    if (this.q.spray) this._weather();
     this._envProbe();
   }
 
@@ -52,13 +53,16 @@ export class Environment {
   }
 
   refreshEnv() {
-    if (!this.pmrem) return;
+    if (!this.pmrem || !this.envScene) return;
     const next = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
     this.envTarget?.dispose();
     this.envTarget = next;
     this.scene.environment = next.texture;
-    this.scene.environmentIntensity = 0.85;
+    this.scene.environmentIntensity = 0.96;
     this._envAt = performance.now();
+    // Free studio helper scene after baking PMREM to reduce GPU/CPU memory
+    this.envScene.dispose?.();
+    this.envScene = null;
   }
 
   _sky() {
@@ -141,18 +145,28 @@ export class Environment {
           sky = mix(sky, vec3(1.0, 0.99, 0.94), disc * (1.0 - storm * 0.7));
 
           // High-contrast sunlit cumulus cloud bands drifting lazily
-          if (h > 0.05) {
-            vec2 uv = d.xz / (d.y + 0.28);
-            uv = uv * 1.1 + vec2(uTime * 0.010, uTime * 0.004);
+          if (h > 0.04) {
+            vec2 uv = d.xz / (d.y + 0.26);
+            uv = uv * 1.15 + vec2(uTime * 0.011, uTime * 0.004);
             float n = fbm(uv);
-            float cMask = smoothstep(0.48, 0.68, n) * smoothstep(0.05, 0.20, h);
-            vec3 cLit = mix(cloudCol * 0.92, sunCol * 0.35 + cloudCol * 0.75, pow(sunDot, 3.0) * 0.65 + 0.35);
-            sky = mix(sky, cLit, cMask * 0.78);
+            float cMask = smoothstep(0.46, 0.67, n) * smoothstep(0.04, 0.19, h);
+            float rim = smoothstep(0.44, 0.56, n) * pow(sunDot, 2.5);
+            vec3 cLit = mix(cloudCol * 0.90, sunCol * 0.42 + cloudCol * 0.78, pow(sunDot, 3.0) * 0.65 + 0.35 + rim * 0.35);
+            sky = mix(sky, cLit, cMask * 0.80);
           }
 
-          sky = mix(sky, sky * vec3(0.65, 0.60, 0.78), storm * 0.40);
+          // Subtle twinkling twilight & night stars during dusk / Gulberg Night Strip
+          if (storm > 0.12 && h > 0.08) {
+            vec2 sp = floor((d.xz / (d.y + 0.35)) * 68.0);
+            float sh = hash21(sp);
+            float twinkle = 0.65 + 0.35 * sin(uTime * 2.2 + sh * 40.0);
+            float star = step(0.992, sh) * smoothstep(0.08, 0.35, h) * smoothstep(0.12, 0.34, storm);
+            sky += vec3(0.92, 0.95, 1.0) * star * twinkle * 0.9;
+          }
 
-          float horizonFade = 1.0 - smoothstep(-0.03, 0.12, h);
+          sky = mix(sky, sky * vec3(0.68, 0.62, 0.80), storm * 0.38);
+
+          float horizonFade = 1.0 - smoothstep(-0.04, 0.13, h);
           sky = mix(sky, fogCol, horizonFade);
 
           gl_FragColor = vec4(sky, 1.0);
@@ -170,15 +184,15 @@ export class Environment {
     this.hemi = new THREE.HemisphereLight(0xe4f5ff, 0xa8b8a4, 1.32);
     this.scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight(0xfff7e6, 1.75);
+    this.sun = new THREE.DirectionalLight(0xfff5e0, 1.85);
     this.sun.position.set(-20, 34, -10);
     if (this.q.shadows) {
       this.sun.castShadow = true;
       this.sun.shadow.mapSize.set(this.q.shadowMap, this.q.shadowMap);
-      const d = 26;
-      Object.assign(this.sun.shadow.camera, { left: -d, right: d, top: d, bottom: -d, near: 1, far: 90 });
-      this.sun.shadow.bias = -0.0012;
-      this.sun.shadow.normalBias = 0.02;
+      const d = 24;
+      Object.assign(this.sun.shadow.camera, { left: -d, right: d, top: d, bottom: -d, near: 1, far: 86 });
+      this.sun.shadow.bias = -0.0005;
+      this.sun.shadow.normalBias = 0.022;
     }
     this.scene.add(this.sun);
     this.sunTarget = new THREE.Object3D();
@@ -199,14 +213,38 @@ export class Environment {
 
   _ground() {
     const geo = new THREE.PlaneGeometry(2400, 2400);
+    let groundTex = null;
+    if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e8efe2';
+      ctx.fillRect(0, 0, 256, 256);
+      // Soft mowed parkland turf bands + organic grain so outer vista never looks like flat plastic
+      for (let x = 0; x < 256; x += 64) {
+        ctx.fillStyle = x % 128 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(24,52,22,0.07)';
+        ctx.fillRect(x, 0, 32, 256);
+      }
+      for (let i = 0; i < 900; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.07)' : 'rgba(20,46,20,0.09)';
+        ctx.fillRect((i * 59) % 256, (i * 113) % 256, 2, 2);
+      }
+      groundTex = new THREE.CanvasTexture(c);
+      groundTex.wrapS = groundTex.wrapT = THREE.RepeatWrapping;
+      groundTex.repeat.set(90, 90);
+      groundTex.colorSpace = THREE.SRGBColorSpace;
+      groundTex.anisotropy = 4;
+    }
     this.groundMat = new THREE.MeshStandardMaterial({
-      color: 0x7da86b,
+      color: 0x7aa668,
+      map: groundTex,
       roughness: 0.94,
       metalness: 0.0
     });
+    this.groundTex = groundTex;
     this.ground = new THREE.Mesh(geo, this.groundMat);
     this.ground.rotation.x = -Math.PI / 2;
-    this.ground.position.y = -0.55;
+    this.ground.position.y = -0.38;
     this.ground.receiveShadow = false;
     this.group.add(this.ground);
   }
@@ -323,22 +361,38 @@ export class Environment {
   }
 
   _weather() {
-    // Warm golden dust motes / festive city sparkles
-    const n = 90;
+    // Warm golden dust motes / festive city sparkles with soft radial glow sprite
+    const n = 56;
     const pos = new Float32Array(n * 3);
     this.sprayVel = new Float32Array(n);
     for (let i = 0; i < n; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 48;
-      pos[i * 3 + 1] = 2 + Math.random() * 14;
-      pos[i * 3 + 2] = Math.random() * 80 - 10;
+      pos[i * 3] = (Math.random() - 0.5) * 44;
+      pos[i * 3 + 1] = 1.6 + Math.random() * 11;
+      pos[i * 3 + 2] = Math.random() * 72 - 8;
       this.sprayVel[i] = 0.6 + Math.random() * 1.4;
+    }
+    let moteTex = null;
+    if (typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      g.addColorStop(0, 'rgba(255,250,225,1)');
+      g.addColorStop(0.45, 'rgba(255,228,150,0.65)');
+      g.addColorStop(1, 'rgba(255,210,120,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+      moteTex = new THREE.CanvasTexture(c);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     this.sprayMat = new THREE.PointsMaterial({
-      color: 0xffe4a0, size: 0.22, transparent: true, opacity: 0.25, depthWrite: false
+      color: 0xffe8a8, map: moteTex, size: 0.42, transparent: true, opacity: 0.42,
+      blending: THREE.AdditiveBlending, depthWrite: false
     });
+    this.sprayTex = moteTex;
     this.spray = new THREE.Points(geo, this.sprayMat);
+    this.spray.frustumCulled = false;
     this.sprayCount = n;
     this.scene.add(this.spray);
   }
@@ -414,8 +468,12 @@ export class Environment {
     const dist = distanceZ ?? playerZ;
 
     this.group.position.set(wx, 0, wz);
-    this.sunTarget.position.set(wx, 0, wz + 10);
-    this.sun.position.set(wx - 16, 32, wz - 8);
+    // Texel-snap directional sun shadow frustum to eliminate shimmering/crawling shadows while running!
+    const texelWorld = this.q?.shadowMap ? (48 / this.q.shadowMap) : 0.05;
+    const snapX = Math.round(wx / texelWorld) * texelWorld;
+    const snapZ = Math.round(wz / texelWorld) * texelWorld;
+    this.sunTarget.position.set(snapX, 0, snapZ + 10);
+    this.sun.position.set(snapX - 16, 32, snapZ - 8);
     this.fill.position.set(wx + 14, 9, wz + 14);
     this.rim.position.set(wx + 7, 4.5, wz + 26);
     this.rimTarget.position.set(wx, 1.2, wz);
@@ -442,14 +500,15 @@ export class Environment {
       k.obj.rotation.y = Math.cos(a * 0.6) * 0.35;
     }
 
-    // Seamlessly wrap flanking Cartoon Town neighborhoods & city silhouettes forever around camera
+    // Seamlessly wrap flanking Cartoon Town neighborhoods & city silhouettes past fogFar (no popping!)
+    const maxVisZ = (this.q?.fogFar || 205) + 15;
     for (const b of this.bands) {
       if (!b.items) continue;
       const offset = dist * b.rate;
       for (const item of b.items) {
         const z = ((((item.baseZ - offset) % b.span) + b.span) % b.span) - 80;
         item.obj.position.z = z;
-        item.obj.visible = z > -55 && z < 175;
+        item.obj.visible = z > -55 && z < maxVisZ;
       }
     }
 
@@ -484,13 +543,20 @@ export class Environment {
     this.scene.fog.near = Math.round(q.fogFar * 0.44);
     this.scene.fog.far = q.fogFar;
     this.sun.castShadow = !!q.shadows;
-    if (q.shadows) this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
+    if (q.shadows && (this.sun.shadow.mapSize.x !== q.shadowMap || this.sun.shadow.mapSize.y !== q.shadowMap)) {
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+      this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
+    }
+    if (this.spray) this.spray.visible = !!q.spray;
   }
 
   dispose() {
     this.envTarget?.dispose();
     this.pmrem?.dispose();
     this.scene.environment = null;
+    this.groundTex?.dispose();
+    this.sprayTex?.dispose();
     this.scene.remove(this.rim, this.rimTarget);
     this.scene.remove(this.group, this.sun, this.hemi, this.fill, this.sunTarget);
     this.group.traverse((o) => { if (o.isMesh || o.isPoints) { o.geometry?.dispose?.(); } });

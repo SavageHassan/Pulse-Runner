@@ -1,25 +1,24 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BAKED_GLBS } from './BakedGlbs.js';
 import { log } from '../core/Log.js';
 
 const SLOTS = {
-  warden:         { url: './models/characters/chacha_soldier.glb', baked: null,                   targetHeight: 1.78 },
-  rickshaw:       { url: './models/props/rickshaw.glb',         baked: null,                      targetHeight: 2.05 },
-  thela:          { url: './models/props/thela.glb',            baked: null,                      targetHeight: 2.35 },
-  train:          { url: './models/props/train.glb',            baked: null,                      targetHeight: 2.95 },
-  haveli:         { url: './models/props/haveli.glb',           baked: null,                      targetHeight: 8.80 },
-  brickBuilding:  { url: './models/props/brick-building.glb',   baked: BAKED_GLBS.brickBuilding,  targetHeight: 8.6 },
-  cafeBuilding:   { url: './models/props/cafe-building.glb',    baked: BAKED_GLBS.cafeBuilding,   targetHeight: 7.8 },
-  cornerBuilding: { url: './models/props/corner-building.glb',  baked: BAKED_GLBS.cornerBuilding, targetHeight: 9.2 },
-  cart:           { url: './models/props/cart.glb',             baked: BAKED_GLBS.cart,           targetHeight: 1.65 },
-  wagonr:         { url: './models/props/wagonr.glb',           baked: null,                      targetHeight: 1.66 },
-  gypsy:          { url: './models/props/gypsy.glb',            baked: null,                      targetHeight: 1.72 },
-  kizashi:        { url: './models/props/kizashi.glb',          baked: null,                      targetHeight: 1.42 },
-  mehran:         { url: './models/props/mehran.glb',           baked: null,                      targetHeight: 1.38 },
-  honda:          { url: './models/props/honda.glb',            baked: null,                      targetHeight: 1.44 },
-  truck:          { url: './models/props/truck.glb',            baked: null,                      targetHeight: 3.05 },
-  monsterTruck:   { url: './models/props/monster-truck.glb',    baked: null,                      targetHeight: 2.90 }
+  warden:         { url: './models/characters/ustad_rpm.glb',    bakedKey: null,                   targetHeight: 1.78 },
+  rickshaw:       { url: './models/props/rickshaw.glb',         bakedKey: null,                      targetHeight: 2.05 },
+  thela:          { url: './models/props/thela.glb',            bakedKey: null,                      targetHeight: 2.35 },
+  train:          { url: './models/props/train.glb',            bakedKey: null,                      targetHeight: 2.95 },
+  haveli:         { url: './models/props/haveli.glb',           bakedKey: null,                      targetHeight: 8.80 },
+  brickBuilding:  { url: './models/props/brick-building.glb',   bakedKey: 'brickBuilding',  targetHeight: 8.6 },
+  cafeBuilding:   { url: './models/props/cafe-building.glb',    bakedKey: 'cafeBuilding',   targetHeight: 7.8 },
+  cornerBuilding: { url: './models/props/corner-building.glb',  bakedKey: 'cornerBuilding', targetHeight: 9.2 },
+  cart:           { url: './models/props/cart.glb',             bakedKey: 'cart',           targetHeight: 1.65 },
+  wagonr:         { url: './models/props/wagonr.glb',           bakedKey: null,                      targetHeight: 1.66 },
+  gypsy:          { url: './models/props/gypsy.glb',            bakedKey: null,                      targetHeight: 1.72 },
+  kizashi:        { url: './models/props/kizashi.glb',          bakedKey: null,                      targetHeight: 1.42 },
+  mehran:         { url: './models/props/mehran.glb',           bakedKey: null,                      targetHeight: 1.38 },
+  honda:          { url: './models/props/honda.glb',            bakedKey: null,                      targetHeight: 1.44 },
+  truck:          { url: './models/props/truck.glb',            bakedKey: null,                      targetHeight: 3.05 },
+  monsterTruck:   { url: './models/props/monster-truck.glb',    bakedKey: null,                      targetHeight: 2.90 }
 };
 
 const loaded = new Map();
@@ -50,10 +49,24 @@ function normalizeProp(scene, targetHeight) {
   return root;
 }
 
+/**
+ * The baked prop models, loaded once on demand.
+ *
+ * Dynamic so their base64 is a separate chunk rather than part of the main
+ * bundle. Resolved lazily and cached; load order is unchanged.
+ */
+let bakedGlbsPromise = null;
+function bakedGlbs() {
+  if (!bakedGlbsPromise) {
+    bakedGlbsPromise = import('./BakedGlbs.js').then((m) => m.BAKED_GLBS).catch(() => ({}));
+  }
+  return bakedGlbsPromise;
+}
+
 export async function preloadDropInModels() {
   await Promise.all(Object.entries(SLOTS).map(async ([key, cfg]) => {
     let gltf = null;
-    if (cfg.baked) gltf = await loadOne(cfg.baked);
+    if (cfg.bakedKey) gltf = await loadOne((await bakedGlbs())[cfg.bakedKey]);
     if (!gltf && cfg.url) {
       try {
         const res = await fetch(cfg.url, { method: 'HEAD' });

@@ -6,8 +6,6 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { getLahoreAssets } from './LahoreTextures.js';
 import { upgradeCharacterMaterials } from './CharacterRealism.js';
-import { BAKED_PLAYER_GLB_B64 } from './BakedPlayerGlb.js';
-import { BAKED_WOMAN_GLB_B64 } from './BakedCrowdGlb.js';
 
 let _crowdAssets = null;
 let _crowdPromise = null;
@@ -105,9 +103,15 @@ export function preloadCrowdModels() {
         clipsF: { walk: fWalk, idle: fIdle, wave: fWave }
       };
     } else {
+      // Dynamic imports keep ~2.9 MB of base64 out of the main bundle; this is
+      // already an async path, so nothing about the sequencing changes.
+      const [playerB64, womanB64] = await Promise.all([
+        import('./BakedPlayerGlb.js').then((m) => m.BAKED_PLAYER_GLB_B64).catch(() => null),
+        import('./BakedCrowdGlb.js').then((m) => m.BAKED_WOMAN_GLB_B64).catch(() => null)
+      ]);
       const [playerGltf, womanGltf] = await Promise.all([
-        parseGlbB64(loader, BAKED_PLAYER_GLB_B64),
-        parseGlbB64(loader, BAKED_WOMAN_GLB_B64)
+        parseGlbB64(loader, playerB64),
+        parseGlbB64(loader, womanB64)
       ]);
       const anims = playerGltf.animations || [];
       const pick = (rx) => anims.find((c) => rx.test(c.name)) || null;

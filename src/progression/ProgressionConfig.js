@@ -1,0 +1,542 @@
+// Central configuration for the Pulse Runner Progression System.
+// All thresholds, XP values, medal tiers, achievements, daily challenges,
+// speed milestones, and rewards live here so balancing never requires UI edits.
+
+export const PROGRESSION_VERSION = 1;
+
+export const XP_RULES = {
+  distanceBlockMeters: 100,
+  xpPerDistanceBlock: 10,
+  coinBlockCount: 50,
+  xpPerCoinBlock: 15,
+  xpPerDailyChallenge: 100,
+  xpPerMedalTier: 50,
+  xpPersonalBest: 75,
+  xpSpecialMission: 150,
+};
+
+// Matches real speeds from src/core/Config.js (startSpeed: 15.5, maxSpeed: 34)
+export const SPEED_MILESTONES = {
+  bronze: 22,
+  silver: 28,
+  gold: 33.5,
+  maxIntended: 34,
+};
+
+export const QUICK_REFLEXES_WINDOW_SEC = 20;
+export const LAHORE_SUCCESSFUL_RUN_MIN_M = 400;
+export const NO_LOOKING_BACK_MIN_M = 500;
+export const BADSHAHI_LONG_RUN_MIN_M = 500;
+export const ANARKALI_COIN_TARGET = 50;
+export const FOOD_STREET_SURVIVE_SEC = 20;
+
+export const SPECIAL_COLLECTIBLE_TYPES = ['mystery_box', 'word_letter', 'stall_snatch'];
+
+export const RANKS = [
+  {
+    id: 'rookie',
+    order: 1,
+    title: 'Rookie',
+    minXp: 0,
+    accent: '#c9824f',
+    palette: ['#e2a773', '#b87333', '#52341c'],
+    description: 'Every legend starts somewhere. Begin your journey through the streets of Lahore.',
+    rewardIds: ['outfit_default'],
+    rewardSummary: 'Default character appearance',
+  },
+  {
+    id: 'street_runner',
+    order: 2,
+    title: 'Street Runner',
+    minXp: 1000,
+    accent: '#cbd5e1',
+    palette: ['#f1f5f9', '#94a3b8', '#334155'],
+    description: 'You are finding your rhythm and learning to survive the streets.',
+    rewardIds: ['outfit_street_runner'],
+    rewardSummary: 'Street Runner cosmetic unlocked',
+  },
+  {
+    id: 'hustler',
+    order: 3,
+    title: 'Hustler',
+    minXp: 2500,
+    accent: '#f5b935',
+    palette: ['#ffe680', '#d99616', '#5a3806'],
+    description: 'You are becoming faster, sharper and more determined.',
+    rewardIds: ['trail_hustler_gold'],
+    rewardSummary: 'Gold-themed running trail',
+  },
+  {
+    id: 'road_warrior',
+    order: 4,
+    title: 'Road Warrior',
+    minXp: 5000,
+    accent: '#d8e4f2',
+    palette: ['#f8fafc', '#9eb2c9', '#3b495c'],
+    description: 'The streets are no longer unfamiliar. You know how to survive.',
+    rewardIds: ['trail_warrior_sparks'],
+    rewardSummary: 'Road Warrior speed spark trail',
+  },
+  {
+    id: 'elite_runner',
+    order: 5,
+    title: 'Elite Runner',
+    minXp: 9000,
+    accent: '#5cc8ff',
+    palette: ['#d6f3ff', '#38a6e8', '#14446b'],
+    description: 'Your skills separate you from ordinary runners.',
+    rewardIds: ['outfit_elite_runner'],
+    rewardSummary: 'Elite Runner badge & cosmetic unlock',
+  },
+  {
+    id: 'lahore_legend',
+    order: 6,
+    title: 'Lahore Legend',
+    minXp: 15000,
+    accent: '#b77dff',
+    palette: ['#f2c94c', '#8b5cf6', '#331559'],
+    description: 'You are becoming a legend across the streets of Lahore.',
+    rewardIds: ['outfit_lahore_legend'],
+    rewardSummary: 'Lahore Legend prestige cosmetic',
+  },
+  {
+    id: 'grandmaster',
+    order: 7,
+    title: 'Grandmaster',
+    minXp: 25000,
+    accent: '#ff4d63',
+    palette: ['#ff8a95', '#be123c', '#262933'],
+    description: 'Only the most dedicated runners reach this level.',
+    rewardIds: ['trail_grandmaster', 'frame_grandmaster'],
+    rewardSummary: 'Crimson-Gold trail & Grandmaster frame',
+  },
+  {
+    id: 'king_of_lahore',
+    order: 8,
+    title: 'King of Lahore',
+    minXp: 40000,
+    accent: '#ffd147',
+    palette: ['#fff0a8', '#d4a017', '#111318'],
+    description: 'The ultimate title. You have conquered the streets and become the King of Lahore.',
+    rewardIds: [
+      'outfit_king_of_lahore',
+      'trail_king_royal',
+      'frame_king_of_lahore',
+      'rankfx_king_of_lahore',
+    ],
+    rewardSummary: 'Royal outfit, Golden trail, King frame & rank-up effect',
+  },
+];
+
+export const MEDAL_CATEGORIES = [
+  { id: 'all', label: 'All' },
+  { id: 'distance', label: 'Distance' },
+  { id: 'survival', label: 'Survival' },
+  { id: 'collection', label: 'Collection' },
+  { id: 'skill', label: 'Skill' },
+];
+
+export const MEDAL_TIER_KEYS = ['bronze', 'silver', 'gold'];
+
+// 15 medals × 3 tiers (Bronze, Silver, Gold)
+export const MEDALS = [
+  // A. Distance
+  {
+    id: 'first_steps',
+    title: 'First Steps',
+    category: 'distance',
+    description: 'Build your habit on the streets of Lahore by completing runs.',
+    unit: 'runs',
+    stat: 'totalRuns',
+    mode: 'lifetime',
+    tiers: [
+      { tier: 'bronze', target: 1, label: 'Complete 1 run' },
+      { tier: 'silver', target: 10, label: 'Complete 10 runs' },
+      { tier: 'gold', target: 50, label: 'Complete 50 runs' },
+    ],
+  },
+  {
+    id: '1k_club',
+    title: '1K Club',
+    category: 'distance',
+    description: 'Cover serious ground in a single uninterrupted dash.',
+    unit: 'm',
+    stat: 'bestDistance',
+    mode: 'best_run',
+    tiers: [
+      { tier: 'bronze', target: 1000, label: '1,000 m in one run' },
+      { tier: 'silver', target: 3000, label: '3,000 m in one run' },
+      { tier: 'gold', target: 5000, label: '5,000 m in one run' },
+    ],
+  },
+  {
+    id: 'distance_master',
+    title: 'Distance Master',
+    category: 'distance',
+    description: 'Push beyond the city gates in a single epic run.',
+    unit: 'm',
+    stat: 'bestDistance',
+    mode: 'best_run',
+    tiers: [
+      { tier: 'bronze', target: 5000, label: '5,000 m in one run' },
+      { tier: 'silver', target: 7500, label: '7,500 m in one run' },
+      { tier: 'gold', target: 10000, label: '10,000 m in one run' },
+    ],
+  },
+  {
+    id: 'marathon_runner',
+    title: 'Marathon Runner',
+    category: 'distance',
+    description: 'Accumulate lifetime kilometres across all your runs.',
+    unit: 'm',
+    stat: 'totalDistance',
+    mode: 'lifetime',
+    tiers: [
+      { tier: 'bronze', target: 10000, label: '10,000 m total' },
+      { tier: 'silver', target: 50000, label: '50,000 m total' },
+      { tier: 'gold', target: 100000, label: '100,000 m total' },
+    ],
+  },
+  // B. Survival
+  {
+    id: 'untouchable',
+    title: 'Untouchable',
+    category: 'survival',
+    description: 'Weave cleanly past traffic, carts, and barriers in a single run.',
+    unit: 'dodges',
+    stat: 'bestDodgesInRun',
+    mode: 'best_run',
+    tiers: [
+      { tier: 'bronze', target: 25, label: 'Dodge 25 obstacles in one run' },
+      { tier: 'silver', target: 50, label: 'Dodge 50 obstacles in one run' },
+      { tier: 'gold', target: 100, label: 'Dodge 100 obstacles in one run' },
+    ],
+  },
+  {
+    id: 'survivor',
+    title: 'Survivor',
+    category: 'survival',
+    description: 'Stay ahead of Chacha and Sheru without getting caught.',
+    unit: 's',
+    stat: 'longestRunSec',
+    mode: 'best_run',
+    tiers: [
+      { tier: 'bronze', target: 120, label: 'Survive 2 minutes in one run' },
+      { tier: 'silver', target: 300, label: 'Survive 5 minutes in one run' },
+      { tier: 'gold', target: 600, label: 'Survive 10 minutes in one run' },
+    ],
+  },
+  {
+    id: 'perfect_run',
+    title: 'Perfect Run',
+    category: 'survival',
+    description: 'Sprint cleanly without stumbling, crashing, or using a revive.',
+    unit: 'm',
+    stat: 'bestCleanDistance',
+    mode: 'best_run',
+    tiers: [
+      { tier: 'bronze', target: 500, label: '500 m without crash or stumble' },
+      { tier: 'silver', target: 1500, label: '1,500 m without crash or stumble' },
+      { tier: 'gold', target: 3000, label: '3,000 m without crash or stumble' },
+    ],
+  },
+  {
+    id: 'last_man_running',
+    title: 'Last Man Running',
+    category: 'survival',
+    description: 'Prove your endurance by finishing multiple long runs.',
+    unit: 'runs',
+    stat: 'lastManProgress',
+    mode: 'custom',
+    tiers: [
+      { tier: 'bronze', target: 3, label: '3 runs over 1 min', stat: 'runsOver1Min' },
+      { tier: 'silver', target: 5, label: '5 runs over 2 min', stat: 'runsOver2Min' },
+      { tier: 'gold', target: 10, label: '10 runs over 2 min', stat: 'runsOver2Min' },
+    ],
+  },
+  // C. Collection
+  {
+    id: 'coin_collector',
+    title: 'Coin Collector',
+    category: 'collection',
+    description: 'Scoop up coins scattered along every lane of Lahore.',
+    unit: 'coins',
+    stat: 'totalCoinsCollected',
+    mode: 'lifetime',
+    tiers: [
+      { tier: 'bronze', target: 100, label: '100 coins total' },
+      { tier: 'silver', target: 500, label: '500 coins total' },
+      { tier: 'gold', target: 1000, label: '1,000 coins total' },
+    ],
+  },
+  {
+    id: 'treasure_hunter',
+    title: 'Treasure Hunter',
+    category: 'collection',
+    description: 'Claim Truck-Art Mystery Boxes, Word Hunt letters, and Bazaar Stall Snatches.',
+    unit: 'specials',
+    stat: 'totalSpecialCollectibles',
+    mode: 'lifetime',
+    tiers: [
+      { tier: 'bronze', target: 5, label: '5 special collectibles' },
+      { tier: 'silver', target: 20, label: '20 special collectibles' },
+      { tier: 'gold', target: 50, label: '50 special collectibles' },
+    ],
+  },
+  {
+    id: 'gold_rush',
+    title: 'Gold Rush',
+    category: 'collection',
+    description: 'Bank a massive haul of coins inside a single run.',
+    unit: 'coins',
+    stat: 'bestCoinsInRun',
+    mode: 'best_run',
+    tiers: [
+      { tier: 'bronze', target: 100, label: '100 coins in one run' },
+      { tier: 'silver', target: 250, label: '250 coins in one run' },
+      { tier: 'gold', target: 500, label: '500 coins in one run' },
+    ],
+  },
+  // D. Skill
+  {
+    id: 'speed_demon',
+    title: 'Speed Demon',
+    category: 'skill',
+    description: 'Hit real street-sprint velocity milestones measured by the game engine.',
+    unit: 'm/s',
+    stat: 'topSpeedReached',
+    mode: 'best_run',
+    tiers: [
+      { tier: 'bronze', target: SPEED_MILESTONES.bronze, label: `Reach ${SPEED_MILESTONES.bronze} m/s` },
+      { tier: 'silver', target: SPEED_MILESTONES.silver, label: `Reach ${SPEED_MILESTONES.silver} m/s` },
+      { tier: 'gold', target: SPEED_MILESTONES.gold, label: `Reach ${SPEED_MILESTONES.gold} m/s` },
+    ],
+  },
+  {
+    id: 'quick_reflexes',
+    title: 'Quick Reflexes',
+    category: 'skill',
+    description: `Dodge dense obstacle clusters inside a ${QUICK_REFLEXES_WINDOW_SEC}-second burst window.`,
+    unit: 'dodges',
+    stat: 'bestWindowDodges',
+    mode: 'best_run',
+    tiers: [
+      { tier: 'bronze', target: 10, label: `Dodge 10 in ${QUICK_REFLEXES_WINDOW_SEC}s` },
+      { tier: 'silver', target: 20, label: `Dodge 20 in ${QUICK_REFLEXES_WINDOW_SEC}s` },
+      { tier: 'gold', target: 30, label: `Dodge 30 in ${QUICK_REFLEXES_WINDOW_SEC}s` },
+    ],
+  },
+  {
+    id: 'power_player',
+    title: 'Power Player',
+    category: 'skill',
+    description: 'Activate magnets, shields, boots, jetpacks, and boosts across your runs.',
+    unit: 'uses',
+    stat: 'totalPowerUpsUsed',
+    mode: 'lifetime',
+    tiers: [
+      { tier: 'bronze', target: 5, label: 'Use 5 power-ups' },
+      { tier: 'silver', target: 25, label: 'Use 25 power-ups' },
+      { tier: 'gold', target: 100, label: 'Use 100 power-ups' },
+    ],
+  },
+  {
+    id: 'comeback_king',
+    title: 'Comeback King',
+    category: 'skill',
+    description: 'Smash your previous personal best distance in one triumphant run.',
+    unit: '%',
+    stat: 'bestComebackPct',
+    mode: 'custom',
+    tiers: [
+      { tier: 'bronze', target: 0.1, label: 'Beat previous best (>0%)' },
+      { tier: 'silver', target: 25, label: 'Beat previous best by +25%' },
+      { tier: 'gold', target: 50, label: 'Beat previous best by +50%' },
+    ],
+  },
+];
+
+export const ACHIEVEMENT_CATEGORIES = [
+  { id: 'all', label: 'All' },
+  { id: 'beginner', label: 'Beginner' },
+  { id: 'distance', label: 'Distance' },
+  { id: 'skill', label: 'Skill' },
+  { id: 'collection', label: 'Collection' },
+  { id: 'consistency', label: 'Consistency' },
+  { id: 'lahore', label: 'Lahore' },
+  { id: 'special', label: 'Special' },
+];
+
+// 26 core achievements + 7 Lahore-themed achievements = 33 total
+export const ACHIEVEMENTS = [
+  // Beginner (5)
+  { id: 'first_run', category: 'beginner', title: 'First Run', description: 'Complete your first run through Lahore.', target: 1, unit: 'run', xpReward: 50, metric: 'totalRuns' },
+  { id: 'first_500', category: 'beginner', title: 'First 500', description: 'Reach 500 metres in a single run.', target: 500, unit: 'm', xpReward: 50, metric: 'bestDistance' },
+  { id: 'coin_beginner', category: 'beginner', title: 'Coin Beginner', description: 'Collect your first 50 coins.', target: 50, unit: 'coins', xpReward: 40, metric: 'totalCoinsCollected' },
+  { id: 'powered_up', category: 'beginner', title: 'Powered Up', description: 'Use your very first power-up.', target: 1, unit: 'use', xpReward: 40, metric: 'totalPowerUpsUsed' },
+  { id: 'getting_started', category: 'beginner', title: 'Getting Started', description: 'Complete five runs.', target: 5, unit: 'runs', xpReward: 75, metric: 'totalRuns' },
+
+  // Distance (5)
+  { id: 'the_long_road', category: 'distance', title: 'The Long Road', description: 'Reach 2,000 metres in one run.', target: 2000, unit: 'm', xpReward: 100, metric: 'bestDistance' },
+  { id: 'going_further', category: 'distance', title: 'Going Further', description: 'Reach 5,000 metres in one run.', target: 5000, unit: 'm', xpReward: 150, metric: 'bestDistance' },
+  { id: 'beyond_limits', category: 'distance', title: 'Beyond Limits', description: 'Reach 10,000 metres in one run.', target: 10000, unit: 'm', xpReward: 250, metric: 'bestDistance' },
+  { id: 'distance_addict', category: 'distance', title: 'Distance Addict', description: 'Travel 25,000 metres in total.', target: 25000, unit: 'm', xpReward: 150, metric: 'totalDistance' },
+  { id: 'city_marathon', category: 'distance', title: 'City Marathon', description: 'Travel 100,000 metres in total.', target: 100000, unit: 'm', xpReward: 300, metric: 'totalDistance' },
+
+  // Skill (5)
+  { id: 'narrow_escape', category: 'skill', title: 'Narrow Escape', description: 'Dodge 10 consecutive obstacles without a stumble.', target: 10, unit: 'dodges', xpReward: 75, metric: 'bestConsecutiveDodges' },
+  { id: 'obstacle_master', category: 'skill', title: 'Obstacle Master', description: 'Dodge 100 obstacles in total.', target: 100, unit: 'dodges', xpReward: 100, metric: 'totalObstaclesDodged' },
+  { id: 'lightning_reflexes', category: 'skill', title: 'Lightning Reflexes', description: 'Dodge 25 obstacles in a single run.', target: 25, unit: 'dodges', xpReward: 100, metric: 'bestDodgesInRun' },
+  { id: 'no_looking_back', category: 'skill', title: 'No Looking Back', description: `Complete a ${NO_LOOKING_BACK_MIN_M}m+ run without using a revive.`, target: 1, unit: 'run', xpReward: 100, metric: 'noReviveQualifyingRuns' },
+  { id: 'power_user', category: 'skill', title: 'Power User', description: 'Activate 5 power-ups in a single run.', target: 5, unit: 'uses', xpReward: 120, metric: 'bestPowerUpsInRun' },
+
+  // Collection (3)
+  { id: 'coin_hunter', category: 'collection', title: 'Coin Hunter', description: 'Collect 1,000 coins in total.', target: 1000, unit: 'coins', xpReward: 120, metric: 'totalCoinsCollected' },
+  { id: 'coin_millionaire', category: 'collection', title: 'Coin Millionaire', description: 'Collect 10,000 coins in total.', target: 10000, unit: 'coins', xpReward: 300, metric: 'totalCoinsCollected' },
+  { id: 'treasure_seeker', category: 'collection', title: 'Treasure Seeker', description: 'Collect every special type (Mystery Box, Word Letter, Stall Snatch).', target: SPECIAL_COLLECTIBLE_TYPES.length, unit: 'types', xpReward: 150, metric: 'specialTypesCount' },
+
+  // Consistency (4)
+  { id: 'dedicated_runner', category: 'consistency', title: 'Dedicated Runner', description: 'Play on 3 different calendar days.', target: 3, unit: 'days', xpReward: 100, metric: 'daysPlayedCount' },
+  { id: 'weekly_warrior', category: 'consistency', title: 'Weekly Warrior', description: 'Complete 20 runs.', target: 20, unit: 'runs', xpReward: 150, metric: 'totalRuns' },
+  { id: 'the_grinder', category: 'consistency', title: 'The Grinder', description: 'Complete 100 runs.', target: 100, unit: 'runs', xpReward: 300, metric: 'totalRuns' },
+  { id: 'loyal_runner', category: 'consistency', title: 'Loyal Runner', description: 'Play on 7 different calendar days.', target: 7, unit: 'days', xpReward: 200, metric: 'daysPlayedCount' },
+
+  // Lahore-Themed (7 — tied to real existing BEATS & LAHORE_NODES triggers)
+  {
+    id: 'lahore_explorer',
+    category: 'lahore',
+    title: 'Lahore Explorer',
+    description: 'Reach the Walled City / Old Lahore section (Anarkali beat or Bhati/Delhi Gate).',
+    target: 1,
+    unit: 'visit',
+    xpReward: 100,
+    metric: 'visitedWalledCity',
+    lahoreKey: 'walled_city',
+  },
+  {
+    id: 'minar_master',
+    category: 'lahore',
+    title: 'Minar Master',
+    description: 'Reach the Minar-e-Pakistan section (start a run from Minar-e-Pakistan on the City Map).',
+    target: 1,
+    unit: 'visit',
+    xpReward: 120,
+    metric: 'visitedMinar',
+    lahoreKey: 'minar',
+  },
+  {
+    id: 'badshahi_legend',
+    category: 'lahore',
+    title: 'Badshahi Legend',
+    description: `Complete a ${BADSHAHI_LONG_RUN_MIN_M}m+ run starting at Badshahi Mosque or reaching Food Street Night.`,
+    target: BADSHAHI_LONG_RUN_MIN_M,
+    unit: 'm',
+    xpReward: 150,
+    metric: 'badshahiBestDistance',
+    lahoreKey: 'badshahi',
+  },
+  {
+    id: 'anarkali_hustler',
+    category: 'lahore',
+    title: 'Anarkali Hustler',
+    description: `Collect ${ANARKALI_COIN_TARGET} coins in the Old Lahore & Anarkali section.`,
+    target: ANARKALI_COIN_TARGET,
+    unit: 'coins',
+    xpReward: 120,
+    metric: 'anarkaliCoins',
+    lahoreKey: 'anarkali',
+  },
+  {
+    id: 'food_street_runner',
+    category: 'lahore',
+    title: 'Food Street Runner',
+    description: `Survive ${FOOD_STREET_SURVIVE_SEC} seconds in the Food Street section.`,
+    target: FOOD_STREET_SURVIVE_SEC,
+    unit: 's',
+    xpReward: 150,
+    metric: 'foodStreetBestSec',
+    lahoreKey: 'food_street',
+  },
+  {
+    id: 'lahore_da_sher',
+    category: 'lahore',
+    title: 'Lahore Da Sher',
+    description: `Complete 10 successful runs (${LAHORE_SUCCESSFUL_RUN_MIN_M}m+ each).`,
+    target: 10,
+    unit: 'runs',
+    xpReward: 200,
+    metric: 'successfulRuns',
+    lahoreKey: 'sher',
+  },
+  {
+    id: 'city_conqueror',
+    category: 'lahore',
+    title: 'City Conqueror',
+    description: 'Complete every other Lahore-themed challenge.',
+    target: 6,
+    unit: 'challenges',
+    xpReward: 300,
+    metric: 'lahoreChallengesCompleted',
+    lahoreKey: 'conqueror',
+  },
+
+  // Special (4)
+  { id: 'personal_best', category: 'special', title: 'Personal Best', description: 'Beat your previous highest distance record.', target: 1, unit: 'record', xpReward: 75, metric: 'timesBeatRecord' },
+  { id: 'comeback', category: 'special', title: 'Comeback', description: 'Beat your distance record after at least 5 unsuccessful runs.', target: 1, unit: 'comeback', xpReward: 150, metric: 'comebackAchieved' },
+  { id: 'golden_collection', category: 'special', title: 'Golden Collection', description: 'Unlock 10 Gold-tier medals.', target: 10, unit: 'gold', xpReward: 250, metric: 'goldMedalsCount' },
+  { id: 'perfectionist', category: 'special', title: 'Perfectionist', description: 'Complete all other available achievements.', target: 32, unit: 'achievements', xpReward: 500, metric: 'otherAchievementsCount' },
+];
+
+// Daily challenge pool — deterministically rotates 3 per local calendar date
+export const DAILY_CHALLENGE_POOL = {
+  distance: [
+    { id: 'daily_dist_1500', title: 'Evening Jog', description: 'Travel 1,500 metres today.', type: 'distance', target: 1500, xpReward: 100, unit: 'm' },
+    { id: 'daily_dist_2000', title: 'Canal Cruise', description: 'Travel 2,000 metres today.', type: 'distance', target: 2000, xpReward: 100, unit: 'm' },
+    { id: 'daily_dist_3000', title: 'Mall Road Marathon', description: 'Travel 3,000 metres today.', type: 'distance', target: 3000, xpReward: 150, unit: 'm' },
+  ],
+  coins: [
+    { id: 'daily_coins_100', title: 'Pocket Change', description: 'Collect 100 coins today.', type: 'coins', target: 100, xpReward: 100, unit: 'coins' },
+    { id: 'daily_coins_150', title: 'Bazaar Haul', description: 'Collect 150 coins today.', type: 'coins', target: 150, xpReward: 100, unit: 'coins' },
+    { id: 'daily_coins_250', title: 'Golden Pockets', description: 'Collect 250 coins today.', type: 'coins', target: 250, xpReward: 150, unit: 'coins' },
+  ],
+  obstacles: [
+    { id: 'daily_dodge_30', title: 'Quick Feet', description: 'Dodge 30 obstacles today.', type: 'obstacles', target: 30, xpReward: 100, unit: 'dodges' },
+    { id: 'daily_dodge_40', title: 'Traffic Weaver', description: 'Dodge 40 obstacles today.', type: 'obstacles', target: 40, xpReward: 150, unit: 'dodges' },
+    { id: 'daily_dodge_60', title: 'Untouchable Day', description: 'Dodge 60 obstacles today.', type: 'obstacles', target: 60, xpReward: 150, unit: 'dodges' },
+  ],
+};
+
+// Tangible cosmetic rewards connected to runner cosmetics, trails, profile frames, and rank-up effects
+export const REWARDS = [
+  { id: 'outfit_default', type: 'outfit', rankId: 'rookie', title: 'Classic Lahore Runner', description: 'Default character appearance ready for the streets.' },
+  { id: 'outfit_street_runner', type: 'outfit', rankId: 'street_runner', title: 'Street Runner Access', description: 'Unlocks the Street Runner prestige mark and badge trim.' },
+  { id: 'trail_hustler_gold', type: 'trail', rankId: 'hustler', title: 'Hustler Gold Trail', description: 'Leaves a shimmering gold dust trail as you sprint.', trailColor: 0xf5b935, trailAccent: 0xffe680 },
+  { id: 'trail_warrior_sparks', type: 'trail', rankId: 'road_warrior', title: 'Road Warrior Sparks', description: 'Platinum velocity sparks burst behind your stride.', trailColor: 0xd8e4f2, trailAccent: 0x67e8f9 },
+  { id: 'outfit_elite_runner', type: 'outfit', rankId: 'elite_runner', title: 'Elite Runner Access', description: 'Unlocks the Elite ice-blue progression emblem accent.' },
+  { id: 'outfit_lahore_legend', type: 'outfit', rankId: 'lahore_legend', title: 'Lahore Legend Regalia', description: 'Unlocks the Royal Purple & Gold Lahore Legend prestige style.' },
+  { id: 'trail_grandmaster', type: 'trail', rankId: 'grandmaster', title: 'Grandmaster Crimson Trail', description: 'Fiery crimson-and-gold embers follow every lane switch.', trailColor: 0xff3b5c, trailAccent: 0xffd166 },
+  { id: 'frame_grandmaster', type: 'frame', rankId: 'grandmaster', title: 'Grandmaster Profile Frame', description: 'Crimson gunmetal heraldic frame around your rank emblem.' },
+  { id: 'outfit_king_of_lahore', type: 'outfit', rankId: 'king_of_lahore', title: 'King of Lahore Crown', description: 'Ultimate royal title showcased across Home, Progression, and Results.' },
+  { id: 'trail_king_royal', type: 'trail', rankId: 'king_of_lahore', title: 'Royal Gold Trail', description: 'Opulent gold-and-ivory starlight trail reserved for the King.', trailColor: 0xffd147, trailAccent: 0xfff8dc },
+  { id: 'frame_king_of_lahore', type: 'frame', rankId: 'king_of_lahore', title: 'King of Lahore Frame', description: 'Black-and-gold ornate frame with Badshahi crest aura.' },
+  { id: 'rankfx_king_of_lahore', type: 'rankfx', rankId: 'king_of_lahore', title: 'Royal Rank-Up Burst', description: 'Expanded golden shimmer burst on your profile and progression screen.' },
+];
+
+export const TRAIL_OPTIONS = [
+  { id: 'default', title: 'Default', description: 'Clean natural run trail', rankId: 'rookie', color: null },
+  { id: 'trail_hustler_gold', title: 'Gold Dust', description: 'Hustler reward', rankId: 'hustler', color: '#f5b935' },
+  { id: 'trail_warrior_sparks', title: 'Platinum Sparks', description: 'Road Warrior reward', rankId: 'road_warrior', color: '#9be7ff' },
+  { id: 'trail_grandmaster', title: 'Crimson Embers', description: 'Grandmaster reward', rankId: 'grandmaster', color: '#ff4d63' },
+  { id: 'trail_king_royal', title: 'Royal Gold', description: 'King of Lahore reward', rankId: 'king_of_lahore', color: '#ffd147' },
+];
+
+export const FRAME_OPTIONS = [
+  { id: 'default', title: 'Standard', description: 'Default emblem rim', rankId: 'rookie' },
+  { id: 'frame_grandmaster', title: 'Grandmaster', description: 'Crimson & gunmetal frame', rankId: 'grandmaster' },
+  { id: 'frame_king_of_lahore', title: 'King of Lahore', description: 'Black & gold royal frame', rankId: 'king_of_lahore' },
+];
+
+export const RANKS_BY_ID = Object.fromEntries(RANKS.map((r) => [r.id, r]));
+export const MEDALS_BY_ID = Object.fromEntries(MEDALS.map((m) => [m.id, m]));
+export const ACHIEVEMENTS_BY_ID = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));
+export const REWARDS_BY_ID = Object.fromEntries(REWARDS.map((r) => [r.id, r]));

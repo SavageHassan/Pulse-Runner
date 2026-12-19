@@ -18,7 +18,7 @@ function makeCanvas(w, h, draw, { repeat = [1, 1], srgb = true } = {}) {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeat[0], repeat[1]);
-  tex.anisotropy = 4;
+  tex.anisotropy = 8;
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -207,64 +207,91 @@ function buildAwningTex(colA, colB) {
   });
 }
 
-/** 5. Clean Proto-Series Urban Avenue asphalt texture with crisp white dashed lane markings */
+/** 5. Rich weathered Lahore Urban Avenue asphalt texture with tire tracks & crisp reflective lane markings */
 function buildLahoreRoadTex(crosswalk = false) {
   return makeCanvas(256, 512, (ctx, w, h) => {
-    // Crisp matte slate urban asphalt (high contrast with coins, cars & pedestrians)
-    ctx.fillStyle = '#333a47';
+    // Rich dark slate asphalt (crisp contrast with gold coins, cars & shadows)
+    ctx.fillStyle = '#2d3440';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle tonal depth down center of lane
+    // Subtle tonal depth + worn twin tire tracks running down each lane
     const sheen = ctx.createLinearGradient(0, 0, w, 0);
-    sheen.addColorStop(0, 'rgba(18,22,30,0.22)');
-    sheen.addColorStop(0.5, 'rgba(255,255,255,0.03)');
-    sheen.addColorStop(1, 'rgba(18,22,30,0.22)');
+    sheen.addColorStop(0, 'rgba(12,16,24,0.28)');
+    sheen.addColorStop(0.24, 'rgba(18,22,30,0.16)');
+    sheen.addColorStop(0.5, 'rgba(255,255,255,0.045)');
+    sheen.addColorStop(0.76, 'rgba(18,22,30,0.16)');
+    sheen.addColorStop(1, 'rgba(12,16,24,0.28)');
     ctx.fillStyle = sheen;
     ctx.fillRect(0, 0, w, h);
 
-    // Fine asphalt grain
-    for (let i = 0; i < 1200; i++) {
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(10,14,20,0.12)';
+    // Tire wear strips
+    ctx.fillStyle = 'rgba(14,18,24,0.22)';
+    ctx.fillRect(w * 0.19, 0, w * 0.14, h);
+    ctx.fillRect(w * 0.67, 0, w * 0.14, h);
+
+    // Fine aggregate mineral grain
+    for (let i = 0; i < 1800; i++) {
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(8,12,18,0.16)';
       ctx.fillRect((i * 73) % w, (i * 137) % h, 2, 2);
     }
 
+    // Subtle hairline weathered tar seam
+    ctx.strokeStyle = 'rgba(15, 19, 26, 0.28)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5, 0);
+    ctx.lineTo(w * 0.5 + 3, h * 0.45);
+    ctx.lineTo(w * 0.5 - 2, h);
+    ctx.stroke();
+
     if (crosswalk) {
-      // Crisp white Proto-Series zebra pedestrian crossing bars
-      ctx.fillStyle = 'rgba(248, 250, 252, 0.92)';
+      // Crisp white zebra pedestrian crossing bars with subtle edge wear
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
       for (let x = 22; x < w - 26; x += 48) {
         ctx.fillRect(x, h * 0.22, 26, h * 0.56);
       }
+      ctx.fillStyle = 'rgba(45, 52, 64, 0.10)';
+      ctx.fillRect(w * 0.19, h * 0.22, w * 0.14, h * 0.56);
+      ctx.fillRect(w * 0.67, h * 0.22, w * 0.14, h * 0.56);
     }
 
-    // Crisp white dashed lane markings along lane borders
+    // Crisp reflective dashed lane markings along lane borders
     ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(4, h * 0.12, 9, h * 0.32);
-    ctx.fillRect(4, h * 0.62, 9, h * 0.28);
-    ctx.fillRect(w - 13, h * 0.12, 9, h * 0.32);
-    ctx.fillRect(w - 13, h * 0.62, 9, h * 0.28);
+    ctx.fillRect(4, h * 0.10, 9, h * 0.34);
+    ctx.fillRect(4, h * 0.60, 9, h * 0.30);
+    ctx.fillRect(w - 13, h * 0.10, 9, h * 0.34);
+    ctx.fillRect(w - 13, h * 0.60, 9, h * 0.30);
+    // Subtle amber cat-eye reflector stud hint between dashes
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.72)';
+    ctx.fillRect(5, h * 0.51, 6, 8);
+    ctx.fillRect(w - 11, h * 0.51, 6, 8);
   });
 }
 
-/** 6. Clean City Set - Proto Series light architectural concrete slab sidewalk texture */
+/** 6. Detailed architectural interlocking concrete paver sidewalk texture */
 function buildBrickSidewalkTex() {
   return makeCanvas(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#d4dce6';
+    ctx.fillStyle = '#bcc6d4';
     ctx.fillRect(0, 0, w, h);
     const sz = 64;
     for (let row = 0; row < h / sz; row++) {
-      for (let col = 0; col < w / sz; col++) {
-        const shade = (row + col) % 2 === 0 ? '#dbe2eb' : '#cdd6e1';
+      const off = (row % 2) * (sz / 2);
+      for (let col = -1; col < w / sz + 1; col++) {
+        const px = col * sz + off;
+        const py = row * sz;
+        const shade = (row + col) % 2 === 0 ? '#dce3ec' : '#cfd8e3';
         ctx.fillStyle = shade;
-        ctx.fillRect(col * sz + 2, row * sz + 2, sz - 4, sz - 4);
+        ctx.fillRect(px + 2, py + 2, sz - 4, sz - 4);
+        // Subtle sunlit top/left bevel highlight & bottom/right joint AO
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.fillRect(px + 2, py + 2, sz - 4, 2);
+        ctx.fillStyle = 'rgba(71,85,105,0.16)';
+        ctx.fillRect(px + 2, py + sz - 4, sz - 4, 2);
       }
     }
-    ctx.strokeStyle = 'rgba(100, 116, 139, 0.22)';
-    ctx.lineWidth = 2;
-    for (let y = 0; y <= h; y += sz) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
-    for (let x = 0; x <= w; x += sz) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    for (let i = 0; i < 420; i++) {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(51,65,85,0.06)';
+      ctx.fillRect((i * 47) % w, (i * 97) % h, 2, 2);
     }
   }, { repeat: [2, 16] });
 }
@@ -398,7 +425,7 @@ export function getLahoreAssets() {
   const loadDataTex = (uri) => {
     const t = loader.load(uri);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
     return t;
   };
   const haveliArtTex = ART_ASSETS.haveli ? loadDataTex(ART_ASSETS.haveli) : null;
@@ -468,21 +495,21 @@ export function getLahoreAssets() {
 
   const road = new THREE.MeshStandardMaterial({
     map: buildLahoreRoadTex(false),
-    roughness: 0.82, metalness: 0.04, envMapIntensity: 0.45
+    roughness: 0.78, metalness: 0.06, envMapIntensity: 0.58
   });
 
   const roadCrosswalk = new THREE.MeshStandardMaterial({
     map: buildLahoreRoadTex(true),
-    roughness: 0.82, metalness: 0.04, envMapIntensity: 0.45
+    roughness: 0.78, metalness: 0.06, envMapIntensity: 0.58
   });
 
   const sidewalk = new THREE.MeshStandardMaterial({
     map: buildBrickSidewalkTex(),
-    roughness: 0.88, metalness: 0.02, envMapIntensity: 0.35
+    roughness: 0.85, metalness: 0.03, envMapIntensity: 0.42
   });
 
   const goldCoin = new THREE.MeshStandardMaterial({
-    color: 0xffd43b, emissive: 0xffa800, emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.75
+    color: 0xffd43b, emissive: 0xffa800, emissiveIntensity: 0.58, roughness: 0.18, metalness: 0.86, envMapIntensity: 1.45
   });
 
   // ---- Character cloth weave bump map (safe with any glTF UV layout) ----

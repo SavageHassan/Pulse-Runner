@@ -62,14 +62,38 @@ export class Generator {
 
     if (isFork) this.stats.forks++;
     const pool = this.candidates(beat, band, risk);
-    // Try up to 8 weighted draws with seeded horizontal lane mirroring for high variety.
-    for (let attempt = 0; attempt < 8 && !chosen; attempt++) {
+    // Try up to 10 weighted draws with seeded 3-lane permutation and occasional
+    // traffic thinning so cars arrive in random solo/staggered waves as well as convoys.
+    for (let attempt = 0; attempt < 10 && !chosen; attempt++) {
       if (pool.length === 0) break;
       const pick = this.rng.weighted(pool);
-      const mirror = this.rng.chance(0.5);
-      const cand = mirror
-        ? { ...pick, rows: pick.rows.map((row) => row[2] + row[1] + row[0]) }
-        : pick;
+      const perm = [0, 1, 2];
+      for (let i = perm.length - 1; i > 0; i--) {
+        const j = Math.floor(this.rng.next() * (i + 1));
+        const tmp = perm[i]; perm[i] = perm[j]; perm[j] = tmp;
+      }
+      let rows = pick.rows.map((row) => row[perm[0]] + row[perm[1]] + row[perm[2]]);
+
+      // On standard routes, randomly thin multi-car walls ~52% of the time so
+      // players encounter solo cars, staggered pairs, and full convoys unpredictably.
+      if (!risk && this.rng.chance(0.52)) {
+        const tramCells = [];
+        for (let r = 0; r < rows.length; r++) {
+          for (let l = 0; l < 3; l++) if (rows[r][l] === 'T') tramCells.push([r, l]);
+        }
+        if (tramCells.length >= 2) {
+          const dropCount = Math.min(tramCells.length - 1, 1 + (this.rng.chance(0.35) ? 1 : 0));
+          for (let k = 0; k < dropCount; k++) {
+            const idx = Math.floor(this.rng.next() * tramCells.length);
+            const [r, l] = tramCells.splice(idx, 1)[0];
+            const chars = rows[r].split('');
+            chars[l] = this.rng.chance(0.45) ? '*' : '.';
+            rows[r] = chars.join('');
+          }
+        }
+      }
+
+      const cand = { ...pick, rows };
       const vt = validateTemplate(cand, [speed, Math.min(CONFIG.run.maxSpeed, speed + 3)]);
       if (!vt.ok) { this.stats.rejectedTemplate++; reason = vt.reason; remove(pool, pick); continue; }
       if (this.prevRows) {
@@ -85,7 +109,7 @@ export class Generator {
     for (const t of chosen.teaches || []) this.taught.add(t);
 
     this.recentIds.push(chosen.id);
-    if (this.recentIds.length > 4) this.recentIds.shift();
+    if (this.recentIds.length > 6) this.recentIds.shift();
     this.prevRows = chosen.rows;
     this.prevId = chosen.id;
     this.index++;

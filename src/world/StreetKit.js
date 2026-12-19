@@ -41,7 +41,7 @@ export function buildStreetTile(M, { variant = 0 } = {}) {
   }
   const mat = (variant % 24 >= 0 && variant % 24 < 3 && assets.roadCrosswalk) ? assets.roadCrosswalk : assets.road;
   const mesh = new THREE.Mesh(roadGeo, mat);
-  mesh.receiveShadow = false;
+  mesh.receiveShadow = true;
   mesh.castShadow = false;
   mesh.userData.noOutline = true;
   return mesh;
