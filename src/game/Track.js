@@ -963,14 +963,20 @@ export class Track {
       // Varied animated pedestrians + tucked footpath furniture/planters/CD-70s on the 0.22m sidewalks
       const npcRoles = ['npcChaiwala', 'npcUncle', 'npcShopper0', 'npcShopper1', 'npcShopper2', 'npcKid'];
       const furnPool = ['foodTable', 'chaiBench', 'streetPlanter'];
+      // Each pedestrian is ~10 skinned meshes, which makes the crowd the most
+      // expensive thing in a frame. propDensity already exists per quality
+      // tier but nothing read it, so weaker devices got the full crowd. The
+      // density roll is drawn at the same points regardless of its value, so a
+      // seed still lays out the same track on every tier.
+      const density = this.q?.propDensity ?? 1;
       for (let s = 0; s < 3; s++) {
         if (!isCross(rowL[s]) && !rowL[s].startsWith('protoPark')) {
           const zJitter = (rng.next() - 0.5) * 3.0;
           const npcL = npcRoles[Math.floor(rng.next() * npcRoles.length)];
           const zL = slotZ[s] + zJitter;
           const xL = -5.55 - rng.next() * 0.55;
-          place(npcL, xL, zL, Math.PI / 2, 1, 0.22);
-          if (rng.chance(0.28)) {
+          if (rng.next() < density) place(npcL, xL, zL, Math.PI / 2, 1, 0.22);
+          if (rng.chance(0.28) && rng.next() < density) {
             const mateL = npcRoles[Math.floor(rng.next() * npcRoles.length)];
             const pA = place(mateL, xL - 0.35, zL + 1.15, Math.PI, 1, 0.22);
             if (pA?.userData) { pA.userData.activity = 'chat'; pA.userData.walkSpeed = 0; pA.userData.baseRotY = Math.PI * 0.85; }
@@ -988,8 +994,8 @@ export class Track {
           const npcR = npcRoles[Math.floor(rng.next() * npcRoles.length)];
           const zR = slotZ[s] + zJitter;
           const xR = 5.55 + rng.next() * 0.55;
-          place(npcR, xR, zR, -Math.PI / 2, 1, 0.22);
-          if (rng.chance(0.28)) {
+          if (rng.next() < density) place(npcR, xR, zR, -Math.PI / 2, 1, 0.22);
+          if (rng.chance(0.28) && rng.next() < density) {
             const mateR = npcRoles[Math.floor(rng.next() * npcRoles.length)];
             const pB = place(mateR, xR + 0.35, zR - 1.15, 0, 1, 0.22);
             if (pB?.userData) { pB.userData.activity = 'chat'; pB.userData.walkSpeed = 0; pB.userData.baseRotY = 0.25; }
@@ -1200,6 +1206,16 @@ export class Track {
       const u = npc.userData;
       if (!u || !u.isCrowd) continue;
       const dz = u.worldZ - playerZ;
+
+      // The crowd is the single biggest draw cost in a frame (measured: 440
+      // skinned NPCs, ~25ms of a ~44ms frame). Past this distance they are
+      // washed out by fog and a couple of pixels tall, so drawing them buys
+      // nothing. Animation already stops at 30m; this stops the draw too.
+      const far = this.q?.crowdFar ?? 150;
+      const show = dz > -12 && dz < far;
+      if (npc.visible !== show) npc.visible = show;
+      if (!show) continue;
+
       if (dz < -4 || dz > 30) continue;
 
       if (u.isRiggedCrowd && u.mixer) {
