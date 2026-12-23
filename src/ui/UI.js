@@ -1,8 +1,8 @@
 import { renderMedalSvg } from './ProgressionArt.js';
 import { t, applyStaticStrings } from './i18n.js';
-import { COSMETICS, cosmeticById, characterMeta, unlockProgress } from '../game/Cosmetics.js';
+import { COSMETICS, UNLOCK_HOW, cosmeticById, characterMeta, unlockProgress } from '../game/Cosmetics.js';
 import { POWERUPS, POWERUP_IDS, upgradeCost } from '../game/Powerups.js';
-import { multiplierOf } from '../game/Missions.js';
+import { MAX_MULTIPLIER, MISSIONS, PER_LEVEL, multiplierOf } from '../game/Missions.js';
 import { leaveBoard, loadBoard, newPlayerId, submitScore } from '../core/Scores.js';
 import { dailyStreak, dayKey } from '../game/Goals.js';
 import { ART_ASSETS } from '../world/ArtAssets.js';
@@ -398,6 +398,15 @@ export class UI {
     while (this.el.toasts.children.length > 4) this.el.toasts.firstChild.remove();
   }
 
+  /** A mission is done, and here is the next one. */
+  missionCard({ text, next }) {
+    const d = document.createElement('div');
+    d.className = 'mission-card';
+    d.innerHTML = `<b>${svgIcon('check', 15)} ${text}</b><span><em>NEW</em> ${next}</span>`;
+    this.el.toasts.appendChild(d);
+    setTimeout(() => d.remove(), 3600);
+  }
+
   setFps(text) {
     if (!text) { this.el.fps.hidden = true; return; }
     this.el.fps.hidden = false;
@@ -466,7 +475,7 @@ export class UI {
       const { c, prog } = bestRunner;
       const pct = Math.max(8, Math.min(100, Math.round((prog.have / prog.need) * 100)));
       card.hidden = false;
-      if (titleEl) titleEl.innerHTML = `${svgIcon('runner', 15)} Next Runner: ${c.name}`;
+      if (titleEl) titleEl.innerHTML = `${svgIcon('runner', 15)} How to unlock ${c.name.split(' - ')[0]}`;
       if (ctaEl) ctaEl.textContent = 'RUNNERS';
       if (barEl) barEl.style.width = `${pct}%`;
       if (subEl) subEl.textContent = `${c.unlock.label}: ${Math.floor(prog.have).toLocaleString()} / ${prog.need.toLocaleString()}`;
@@ -729,8 +738,8 @@ export class UI {
       const locked = !profile.cosmetics.owned.includes(c.id);
       tile.classList.toggle('sel', profile.cosmetics.selected === c.id);
       tile.classList.toggle('lock', locked);
-      tile.setAttribute('aria-label', `${c.name}${locked ? `, locked. ${c.unlock.label}` : ''}`);
-      tile.innerHTML = `<img src="./images/runners/${c.id}.webp" alt="" width="560" height="840" decoding="async"><i>${svgIcon(locked ? 'lock' : 'check', 15)}</i><b>${c.name.split(' - ')[0]}</b>`;
+      tile.setAttribute('aria-label', `${c.name}${locked ? `, locked. To unlock: ${c.unlock.label}` : ''}`);
+      tile.innerHTML = `<img src="./images/runners/${c.id}.webp" alt="" width="560" height="840" decoding="async"><i>${svgIcon(locked ? 'lock' : 'check', 15)}</i><b>${c.name.split(' - ')[0]}</b>${locked ? `<small>${c.unlock.label}</small>` : ''}`;
       tile.addEventListener('click', () => { this._viewRunner(c.id); });
       return tile;
     }));
@@ -745,18 +754,20 @@ export class UI {
   /** Bring one runner to the front of the menu. They are not chosen until the button is pressed. */
   _viewRunner(id) {
     const c = cosmeticById(id), meta = characterMeta(id), worn = id === this._wornRunner, hero = $('rm-hero');
+    const locked = !this._profile.cosmetics.owned.includes(id);
     if (this._viewed !== id) { hero.classList.remove('in'); void hero.offsetWidth; hero.classList.add('in'); }
     this._viewed = id;
     hero.src = `./images/runners/${id}.webp`;
     hero.alt = c.blurb;
     $('rm-name').textContent = c.name.split(' - ')[0];
     $('rm-role').textContent = meta.role;
-    $('rm-power').innerHTML = `${svgIcon('hyper', 16)}<span><b>${meta.specialName}</b>${meta.specialBlurb}</span>`;
+    $('rm-power').innerHTML = locked ? `${svgIcon('lock', 16)}<span><b>To unlock: ${c.unlock.label}</b>${UNLOCK_HOW[c.unlock.stat]}</span>`
+      : `${svgIcon('hyper', 16)}<span><b>${meta.specialName}</b>${meta.specialBlurb}</span>`;
     const pick = $('rm-pick');
-    const locked = !this._profile.cosmetics.owned.includes(id), p = unlockProgress(c, this._profile.stats);
+    const p = unlockProgress(c, this._profile.stats);
     pick.classList.toggle('lock', locked);
     pick.style.setProperty('--p', `${(p.have / p.need) * 100}%`);
-    pick.innerHTML = locked ? `${svgIcon('lock', 20)}<span>${c.unlock.label}<small>${Math.floor(p.have).toLocaleString()} / ${p.need.toLocaleString()}</small></span>`
+    pick.innerHTML = locked ? `${svgIcon('lock', 20)}<span>Locked<small>${Math.floor(p.have).toLocaleString()} / ${p.need.toLocaleString()}</small></span>`
       : worn ? `${svgIcon('check', 20)} ${t('cos.selected')}` : t('cos.select');
     pick.disabled = worn || locked;
     for (const tile of $('cosmetic-grid').children) {
@@ -881,15 +892,15 @@ export class UI {
   }
 
   // ---------------------------------------------------------- missions -----
-  /** The current set, wherever it is shown: missions screen, pause and results. */
-  renderMissions(view, mult) {
-    const html = view.length
-      ? `<b class="ms-head"><span>Finish all three</span><em>×${mult} ${svgIcon('arrowRight', 14)} ×${mult + 1} score</em></b>` + view.map((m) => `
-        <div class="ms-row${m.done ? ' done' : ''}">
-          <span>${m.text}</span><small>${m.done ? svgIcon('check', 16) : `${Math.floor(m.have).toLocaleString()}/${m.target.toLocaleString()}`}</small>
+  /** The three open missions, wherever they are shown: missions screen, pause and results. */
+  renderMissions(view, profile) {
+    const done = profile.stats.missions, mult = multiplierOf(profile), left = PER_LEVEL - (done % PER_LEVEL);
+    const html = `<b class="ms-head"><span>${done < MISSIONS ? `${done} of ${MISSIONS} done` : `All ${MISSIONS} done. Bonus missions`}</span>`
+      + `<em>${mult < MAX_MULTIPLIER ? `${left} more for ×${mult + 1} score` : `×${mult} score`}</em></b>` + view.map((m) => `
+        <div class="ms-row">
+          <span>${m.text}</span><small>${Math.floor(m.have).toLocaleString()}/${m.target.toLocaleString()}</small>
           <i style="--p:${Math.floor((m.have / m.target) * 100)}%"></i>
-        </div>`).join('')
-      : `<b class="ms-head"><span>Every mission set finished</span><em>×${mult} score</em></b>`;
+        </div>`).join('');
     for (const el of document.querySelectorAll('[data-missions]')) el.innerHTML = html;
   }
 

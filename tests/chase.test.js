@@ -222,3 +222,10 @@ test('Auto-Rickshaw and Lahore Cycle act as Hoverboard crash-savers', () => {
   assert.equal(saves.length, 2);
 });
 
+
+test('a road box never offers a power-up that would add nothing', () => {
+  const p = new PowerupState();
+  assert.ok(p.adds('patang') && p.adds('magnet'));
+  p.grant('patang'); p.grant('magnet');
+  assert.ok(!p.adds('patang') && !p.adds('magnet') && p.adds('double'));
+});

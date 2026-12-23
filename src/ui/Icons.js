@@ -4,7 +4,7 @@ const ICONS = {
   runner: `<circle cx="14.5" cy="4.5" r="2.2" fill="currentColor"/><path d="M9 9.5l3.8-1.5 3.2 2.5 2.5-.8M12.5 8.5l-2 4.8 3.5 2.7-1.2 4.5M10.5 13.3L6.5 16l-2-1.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>`,
   restart: `<path d="M19 12a7 7 0 1 1-2.2-5.1M19.5 3.5v4.2h-4.2" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   help: `<path d="M8.4 8.6a3.7 3.7 0 1 1 5.6 3.2c-1.3.8-2 1.4-2 2.9" fill="none" stroke="currentColor" stroke-width="2.9" stroke-linecap="round"/><circle cx="12" cy="19" r="1.8" fill="currentColor"/>`,
-  gear: `<path d="M12 2.6l1.5 2.9 3.2-.7.7 3.2 2.9 1.5-1.6 2.5 1.6 2.5-2.9 1.5-.7 3.2-3.2-.7L12 21.4l-1.5-2.9-3.2.7-.7-3.2-2.9-1.5L5.300 12 3.700 9.500l2.900-1.500.7-3.200 3.200.7z" fill="currentColor" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.300" fill="#7a1540"/>`,
+  gear: `<path d="M12 2.6l1.5 2.9 3.2-.7.7 3.2 2.9 1.5-1.6 2.5 1.6 2.5-2.9 1.5-.7 3.2-3.2-.7L12 21.4l-1.5-2.9-3.2.7-.7-3.2-2.9-1.5L5.300 12 3.700 9.500l2.900-1.500.7-3.200 3.200.7z" fill="currentColor" stroke="currentColor" stroke-width="1.400" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.300" fill="#136770"/>`,
   play: `<path d="M6.5 4.8l12 7.2-12 7.2V4.8z" fill="currentColor"/>`,
   pause: `<rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/>`,
   close: `<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>`,

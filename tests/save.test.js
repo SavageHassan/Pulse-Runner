@@ -89,9 +89,12 @@ test('every runner but the first is opened by a mission the game really counts',
 
 test('missions, multiplier and counters survive a reload', () => {
   const p = defaultProfile();
-  p.stats.sets = 4; p.stats.traps = 2; p.missions = [10, 0, 3]; p.player = { id: 'ab'.repeat(16), name: 'Ali' };
+  p.stats.missions = 4; p.stats.traps = 2; p.missions = [{ n: 2, have: 10 }, { n: 1, have: 0 }, { n: 1, have: 3 }]; p.player = { id: 'ab'.repeat(16), name: 'Ali' };
   const back = sanitizeProfile(JSON.parse(JSON.stringify(p)));
-  assert.deepEqual([back.stats.sets, back.stats.traps, back.missions, back.player], [4, 2, [10, 0, 3], p.player]);
+  assert.deepEqual([back.stats.missions, back.stats.traps, back.missions, back.player], [4, 2, p.missions, p.player]);
+  // A save from when missions came in sets keeps its multiplier
+  const old = sanitizeProfile({ stats: { sets: 4 }, missions: [10, 0, 3] });
+  assert.deepEqual([old.stats.missions, old.missions[0]], [20, { n: 6, have: 0 }]);
 });
 
 test('a missed day starts the daily streak again', () => {
@@ -104,4 +107,10 @@ test('a missed day starts the daily streak again', () => {
 test('no cosmetic carries a gameplay stat', () => {
   const allowed = new Set(['id', 'name', 'blurb', 'jacket', 'accent', 'trousers', 'shoes', 'pack', 'capsule', 'unlock']);
   for (const c of COSMETICS) for (const k of Object.keys(c)) assert.ok(allowed.has(k), `${c.id} has unexpected field ${k}`);
+});
+
+test('a new device starts from zero', () => {
+  const p = sanitizeProfile(null);
+  assert.ok(Object.values(p.stats).every((v) => v === 0));
+  assert.deepEqual([p.coins, p.missions.map((m) => m.n + m.have), p.cosmetics.owned], [0, [0, 0, 0], ['harbor-standard']]);
 });

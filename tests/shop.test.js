@@ -47,11 +47,10 @@ test('box odds add up, and coins from boxes cost more than they give', () => {
   }
 });
 
-test('skipping the last open mission finishes the set', () => {
+test('a skip finishes a mission, and the fifth raises the multiplier', () => {
   const p = rich();
-  assert.ok(!buySkip(p).set && !buySkip(p).set && buySkip(p).set);
-  assert.equal(p.stats.sets, 1);
-  assert.deepEqual(p.missions, [0, 0, 0]);
+  assert.deepEqual([1, 2, 3, 4, 5].map(() => buySkip(p).raised), [false, false, false, false, true]);
+  assert.equal(p.stats.missions, 5);
 });
 
 test('shop items survive saving, and a damaged save is repaired', () => {

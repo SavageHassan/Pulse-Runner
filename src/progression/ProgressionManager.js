@@ -4,6 +4,7 @@
 import {
   RANKS,
   RANK_PURSE,
+  RUN_COUNTS,
   LAHORE_SUCCESSFUL_RUN_MIN_M,
   NO_LOOKING_BACK_MIN_M,
   BADSHAHI_LONG_RUN_MIN_M,
@@ -363,6 +364,13 @@ export class ProgressionManager {
     if (powerUps > this.state.bestPowerUpsInRun) this.state.bestPowerUpsInRun = powerUps;
     if (durationSec > this.state.longestRunSec) this.state.longestRunSec = Math.round(durationSec * 10) / 10;
     if (maxSpeed > this.state.topSpeedReached) this.state.topSpeedReached = Math.round(maxSpeed * 10) / 10;
+
+    for (const k of RUN_COUNTS) {
+      const n = Math.max(0, Math.floor(Number(payload.counts?.[k]) || 0));
+      this.state[`total_${k}`] += n;
+      this.state[`best_${k}`] = Math.max(this.state[`best_${k}`], n);
+    }
+    this.state.totalMissions = Math.max(this.state.totalMissions, Number(payload.missions) || 0);
 
     if (durationSec > 60) this.state.runsOver1Min += 1;
     if (durationSec > 120) this.state.runsOver2Min += 1;

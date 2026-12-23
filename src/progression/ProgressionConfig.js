@@ -2,7 +2,7 @@
 // All thresholds, XP values, medal tiers, achievements, daily challenges,
 // speed milestones, and rewards live here so balancing never requires UI edits.
 
-export const PROGRESSION_VERSION = 3;
+export const PROGRESSION_VERSION = 4;
 
 export const XP_RULES = {
   distanceBlockMeters: 100,
@@ -48,7 +48,7 @@ export const RANKS = [
     id: 'street_runner',
     order: 2,
     title: 'Street Runner',
-    minXp: 5000,
+    minXp: 8000,
     accent: '#cbd5e1',
     palette: ['#f1f5f9', '#94a3b8', '#334155'],
     description: 'You are finding your rhythm and learning to survive the streets.',
@@ -59,7 +59,7 @@ export const RANKS = [
     id: 'hustler',
     order: 3,
     title: 'Hustler',
-    minXp: 15000,
+    minXp: 26000,
     accent: '#f5b935',
     palette: ['#ffe680', '#d99616', '#5a3806'],
     description: 'You are becoming faster, sharper and more determined.',
@@ -70,7 +70,7 @@ export const RANKS = [
     id: 'road_warrior',
     order: 4,
     title: 'Road Warrior',
-    minXp: 36000,
+    minXp: 65000,
     accent: '#d8e4f2',
     palette: ['#f8fafc', '#9eb2c9', '#3b495c'],
     description: 'The streets are no longer unfamiliar. You know how to survive.',
@@ -81,7 +81,7 @@ export const RANKS = [
     id: 'elite_runner',
     order: 5,
     title: 'Elite Runner',
-    minXp: 75000,
+    minXp: 140000,
     accent: '#5cc8ff',
     palette: ['#d6f3ff', '#38a6e8', '#14446b'],
     description: 'Your skills separate you from ordinary runners.',
@@ -92,7 +92,7 @@ export const RANKS = [
     id: 'lahore_legend',
     order: 6,
     title: 'Lahore Legend',
-    minXp: 140000,
+    minXp: 270000,
     accent: '#b77dff',
     palette: ['#f2c94c', '#8b5cf6', '#331559'],
     description: 'You are becoming a legend across the streets of Lahore.',
@@ -103,7 +103,7 @@ export const RANKS = [
     id: 'grandmaster',
     order: 7,
     title: 'Grandmaster',
-    minXp: 240000,
+    minXp: 480000,
     accent: '#ff4d63',
     palette: ['#ff8a95', '#be123c', '#262933'],
     description: 'Only the most dedicated runners reach this level.',
@@ -114,7 +114,7 @@ export const RANKS = [
     id: 'king_of_lahore',
     order: 8,
     title: 'King of Lahore',
-    minXp: 400000,
+    minXp: 800000,
     accent: '#ffd147',
     palette: ['#fff0a8', '#d4a017', '#111318'],
     description: 'The ultimate title. You have conquered the streets and become the King of Lahore.',
@@ -160,7 +160,16 @@ export const RANK_PURSE = {
   king_of_lahore: { coins: 10000, revives: 5 },
 };
 
-// 15 medals × 3 tiers (Bronze, Silver, Gold)
+// Counted in every run and kept as total_<name> and best_<name>
+export const RUN_COUNTS = ['jumps', 'rolls', 'blocks', 'traps', 'nearMisses', 'mysteryBoxes', 'snatches', 'letters', 'words', 'caps', 'legs', 'misses', 'smashes'];
+
+/** A badge drawn from one of the game's own pictures. `label` holds {v} for the number. */
+const badge = (id, title, category, art, stat, unit, targets, label, description) => ({
+  id, title, category, art, stat, unit, description, mode: stat.startsWith('best') ? 'best_run' : 'lifetime',
+  tiers: MEDAL_TIER_KEYS.map((tier, i) => ({ tier, target: targets[i], label: label.replace('{v}', targets[i].toLocaleString('en-US')) })),
+});
+
+// 40 medals × 3 tiers (Bronze, Silver, Gold)
 export const MEDALS = [
   // A. Distance
   {
@@ -376,6 +385,32 @@ export const MEDALS = [
       { tier: 'gold', target: 60, label: 'Beat previous best by +60%' },
     ],
   },
+  // E. One for every trick of the street
+  badge('long_hauler', 'Long Hauler', 'distance', 'map', 'successfulRuns', 'runs', [50, 300, 1200], 'Finish {v} runs of 400 m or more', 'Go out, go far, and do it again tomorrow.'),
+  badge('record_breaker', 'Record Breaker', 'distance', 'trophy', 'timesBeatRecord', 'records', [5, 15, 35], 'Beat your own record {v} times', 'The only runner worth beating is you.'),
+  badge('second_wind', 'No Second Chances', 'distance', 'star', 'noReviveQualifyingRuns', 'runs', [40, 250, 1000], '{v} runs over 500 m without a revive', 'Long runs on one heart.'),
+  badge('barricade_breaker', 'Barricade Breaker', 'survival', 'shield', 'total_blocks', 'blocks', [60, 500, 2500], 'Get past {v} road blocks', 'No road in Lahore stays closed to you.'),
+  badge('jail_break', 'Jail Break', 'survival', 'rush', 'best_blocks', 'blocks', [8, 18, 35], 'Get past {v} road blocks in one run', 'The whole police force in a single night.'),
+  badge('steady_legs', 'Steady Legs', 'survival', 'coin-face', 'bestConsecutiveDodges', 'dodges', [80, 180, 350], 'Dodge {v} in a row without a stumble', 'Not one wrong step.'),
+  badge('close_call', 'Close Call', 'survival', 'bolt', 'total_nearMisses', 'near misses', [500, 4000, 20000], '{v} near misses in total', 'A coat of paint between you and the bumper.'),
+  badge('traffic_tease', 'Traffic Tease', 'survival', 'rickshaw', 'best_nearMisses', 'near misses', [40, 90, 180], '{v} near misses in one run', 'Every horn on Mall Road is for you.'),
+  badge('box_opener', 'Truck-Art Fan', 'collection', 'boxtruck', 'total_mysteryBoxes', 'boxes', [40, 300, 1500], 'Open {v} truck-art boxes', 'What is inside this one?'),
+  badge('box_feast', 'Box Feast', 'collection', 'boxroyal-open', 'best_mysteryBoxes', 'boxes', [4, 9, 16], 'Open {v} boxes in one run', 'Loaded like an Eid truck.'),
+  badge('snack_thief', 'Snack Thief', 'collection', 'magnet', 'total_snatches', 'snacks', [50, 400, 2000], 'Snatch {v} snacks from stalls', 'The samosa man knows your face.'),
+  badge('street_feast', 'Street Feast', 'collection', 'coin', 'best_snatches', 'snacks', [6, 14, 28], 'Snatch {v} snacks in one run', 'Dinner, without stopping.'),
+  badge('letter_hunter', 'Letter Hunter', 'collection', 'scroll', 'total_letters', 'letters', [80, 600, 3000], 'Find {v} word letters', 'A, B, C, run.'),
+  badge('wordsmith', 'Wordsmith', 'collection', 'scroll', 'total_words', 'words', [10, 80, 400], 'Spell {v} words', 'You could write a book about this city.'),
+  badge('word_storm', 'Word Storm', 'collection', 'double', 'best_words', 'words', [2, 4, 7], 'Spell {v} words in one run', 'Reading at full speed.'),
+  badge('high_jumper', 'High Jumper', 'skill', 'sneakers', 'total_jumps', 'jumps', [500, 4000, 20000], 'Jump over {v} obstacles', 'The ground is only a suggestion.'),
+  badge('spring_heels', 'Spring Heels', 'skill', 'jetpack', 'best_jumps', 'jumps', [40, 100, 200], 'Jump over {v} obstacles in one run', 'Up, and up, and up again.'),
+  badge('low_rider', 'Low Rider', 'skill', 'cycle', 'total_rolls', 'rolls', [400, 3000, 15000], 'Roll under {v} barriers', 'Your clothes will never be clean again.'),
+  badge('floor_sweeper', 'Floor Sweeper', 'skill', 'skip', 'best_rolls', 'rolls', [30, 80, 160], 'Roll under {v} barriers in one run', 'The cleanest road in the city.'),
+  badge('cap_thief', 'Cap Thief', 'skill', 'cap', 'total_caps', 'caps', [15, 100, 500], 'Steal {v} police caps', 'Leapfrog the officer and keep the hat.'),
+  badge('leg_slider', 'Through the Legs', 'skill', 'cap', 'total_legs', 'slides', [15, 100, 500], 'Slide through the legs of {v} officers', 'The shortest way is under.'),
+  badge('matador', 'Matador', 'skill', 'boost', 'total_misses', 'dives', [10, 70, 300], 'Make {v} officers dive and miss', 'Olé!'),
+  badge('kite_master', 'Kite Master', 'skill', 'patang', 'total_traps', 'officers', [15, 120, 600], 'Send {v} officers up with a Kite Trap', 'Basant comes early for the police.'),
+  badge('bulldozer', 'Bulldozer', 'skill', 'hyper', 'total_smashes', 'officers', [10, 80, 400], 'Bowl over {v} officers', 'Dash first, say sorry later.'),
+  badge('mission_master', 'Mission Master', 'skill', 'star', 'totalMissions', 'missions', [20, 80, 200], 'Finish {v} missions', 'Two hundred jobs, one runner.'),
 ];
 
 export const ACHIEVEMENT_CATEGORIES = [

@@ -138,6 +138,9 @@ const GradeShader = {
   `
 };
 
+// Safari's engine (every iPhone browser) gives the grade pass no usable depth, and without it the lens blurs everything
+const LENS = !/^Apple/.test(globalThis.navigator?.vendor || '');
+
 export class PostFX {
   constructor(renderer, scene, camera, quality) {
     this.renderer = renderer;
@@ -227,7 +230,7 @@ export class PostFX {
     // Menu: shallow portrait lens on the runner. Run: only the far street softens.
     u.uTaps.value = showcase ? 70 : 22;
     u.uFocus.value = showcase ? 6.4 : 48;
-    u.uBlur.value = height * (showcase ? 0.011 : 0.0032) * (this.quality?.dof ?? 0);
+    u.uBlur.value = height * (showcase ? 0.011 : 0.0032) * (LENS ? this.quality?.dof ?? 0 : 0);
     u.uSpeed.value += (speed - u.uSpeed.value) * Math.min(1, dt * 3);
     u.uFlash.value = flash;
     // Streaks only open up in the top third of the speed range.

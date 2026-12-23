@@ -1,4 +1,4 @@
-import { missionView } from './Missions.js';
+import { finishMission, missionView } from './Missions.js';
 import { dayKey } from './Goals.js';
 
 /** Things used up in a run. `start` ones are offered as buttons when a run begins. */
@@ -29,7 +29,7 @@ export const RIDES = {
 
 // `odds` are percentages and are shown to the player
 export const BOXES = {
-  truck: { name: 'Truck-Art Box', price: 500, color: '#e11d74', prizes: [
+  truck: { name: 'Truck-Art Box', price: 500, color: '#e1511d', prizes: [
     { odds: 45, coins: [200, 700], text: '200 to 700 coins' }, { odds: 15, give: { revive: 1 }, text: '1 Revive' }, { odds: 14, give: { ride: 2 }, text: '2 Ride Passes' },
     { odds: 12, give: { trap: 2 }, text: '2 Kite Trap Starts' }, { odds: 11, give: { head: 1 }, text: '1 Carpet Start' }, { odds: 3, coins: [3000, 3000], text: '3,000 coins' }] },
   royal: { name: 'Royal Box', price: 1800, color: '#7c3aed', prizes: [
@@ -48,7 +48,7 @@ export function boostPrice(profile, id, n = 1, now) {
   return n === 1 && dealOf(profile, now) === id ? Math.round(full * 0.6 / 10) * 10 : full;
 }
 
-export const skipPrice = (profile) => Math.min(9000, 1500 + 400 * profile.stats.sets);
+export const skipPrice = (profile) => Math.min(9000, 1500 + 80 * profile.stats.missions);
 /** The mission a skip would finish: the one furthest from done. */
 export function skippable(profile) {
   const open = missionView(profile).map((m, i) => ({ ...m, i })).filter((m) => !m.done);
@@ -89,10 +89,7 @@ export function pick(profile, kind, id) {
 export function buySkip(profile) {
   const m = skippable(profile);
   if (!m || !pay(profile, skipPrice(profile))) return null;
-  profile.missions[m.i] = m.target;
-  const set = missionView(profile).every((x) => x.done);
-  if (set) { profile.missions = [0, 0, 0]; profile.stats.sets++; }
-  return { text: m.text, set };
+  return finishMission(profile, m.i);
 }
 
 /** Pays for a box and hands over what was in it. Null when it cannot be bought. */

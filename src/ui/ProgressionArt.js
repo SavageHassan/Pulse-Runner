@@ -1,5 +1,6 @@
+import { MEDALS_BY_ID } from '../progression/ProgressionConfig.js';
 // Individual, layered metallic SVG emblems for Pulse Runner Progression.
-// Every rank emblem (8) and every medal (15 × bronze/silver/gold/locked) has its own
+// Every rank emblem (8) and every medal (bronze/silver/gold/locked) has its own
 // silhouette, multi-stop metallic gradients, bevels, shadows, specular sweeps, and
 // Lahore-inspired motifs where specified — with zero emoji and zero baked text.
 
@@ -420,9 +421,9 @@ export function renderRankEmblemSvg(rankId, size = 72, options = {}) {
   return `<svg class="prog-emblem-svg${cls}" viewBox="0 0 100 100" width="${size}" height="${size}" aria-hidden="true">${inner}</svg>`;
 }
 
-// ---------- 15 Individual Medal SVGs (bronze / silver / gold / locked) ----------
+// ---------- Individual Medal SVGs (bronze / silver / gold / locked) ----------
 
-function medalCenterArtwork(medalId, id, mat) {
+function medalCenterArtwork(medalId, id, mat, locked) {
   const s = `url(#${id}_sym)`;
   switch (medalId) {
     case 'first_steps':
@@ -539,7 +540,6 @@ function medalCenterArtwork(medalId, id, mat) {
         <circle cx="50" cy="52" r="4.2" fill="#ffffff" opacity="0.88"/>
       `;
     case 'comeback_king':
-    default:
       // Rising phoenix emblem
       return `
         <!-- Layered wings -->
@@ -552,6 +552,8 @@ function medalCenterArtwork(medalId, id, mat) {
         <path d="M50 53 L56 71 L50 67 L44 71 Z" fill="${mat.accent}"/>
         <circle cx="50" cy="39" r="2.2" fill="${mat.faceDark}"/>
       `;
+    default:
+      return `<image href="./images/icons/${MEDALS_BY_ID[medalId]?.art}.webp" x="29" y="31" width="42" height="42"${locked ? ' style="filter:grayscale(1) brightness(.55)"' : ''}/>`;
   }
 }
 
@@ -578,7 +580,7 @@ export function renderMedalSvg(medalId, tier = 'locked', size = 68, options = {}
     </g>
 
     <!-- Unique central symbol artwork -->
-    ${medalCenterArtwork(medalId, id, mat)}
+    ${medalCenterArtwork(medalId, id, mat, safeTier === 'locked')}
 
     <!-- Specular sheen sweep -->
     <path d="M22 36 A32 32 0 0 1 78 36 L58 58 A18 18 0 0 0 32 52 Z" fill="url(#${id}_shine)" pointer-events="none"/>

@@ -33,7 +33,7 @@ export function defaultProfile() {
     createdAt: Date.now(),
     stats: { bestScore: 0, farthest: 0, runs: 0, capsules: 0, distance: 0, crashes: 0, forksRisk: 0, forksSafe: 0,
       // Counted for missions and runner unlocks
-      sets: 0, jumps: 0, rolls: 0, blocks: 0, traps: 0, nearMisses: 0, mysteryBoxes: 0, snatches: 0, letters: 0, words: 0, bestClean: 0 },
+      missions: 0, jumps: 0, rolls: 0, blocks: 0, traps: 0, nearMisses: 0, mysteryBoxes: 0, snatches: 0, letters: 0, words: 0, bestClean: 0 },
     settings: {
       music: 55, sfx: 80, mute: false,
       sensitivity: 34, tapZones: false, haptics: true,
@@ -42,7 +42,7 @@ export function defaultProfile() {
     },
     cosmetics: { owned: ['harbor-standard'], selected: 'harbor-standard' },
     goals: { dailyKey: null, weeklyKey: null, daily: [], weekly: [] },
-    coins: 250,
+    coins: 0,
     revives: 2,
     bag: { ride: 3, score: 1, head: 1, shield: 1, trap: 0 },   // boosts in stock; a few to try first
     kites: { owned: ['shahi'], selected: 'shahi' },
@@ -51,7 +51,7 @@ export function defaultProfile() {
     taught: { jump: false, slide: false, lane: false },   // first-run hints already learned
     upgrades: { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1, cycle: 1, patang: 1 },
     dailyReward: { lastDay: null, streak: 0 },
-    missions: [0, 0, 0],
+    missions: [0, 1, 2].map(() => ({ n: 0, have: 0 })),   // how far along each row of missions, and progress on the open one
     player: { id: '', name: '' },   // online scores; empty until the player joins
     claimedGoals: [],
     tutorialDone: false,
@@ -92,6 +92,9 @@ export function sanitizeProfile(raw) {
   if (raw.stats && typeof raw.stats === 'object') {
     for (const k of Object.keys(base.stats)) p.stats[k] = Math.max(0, num(raw.stats[k], 0));
   }
+  // Saves from when missions came in sets of three: keep the multiplier they had earned
+  const oldSets = Math.floor(Math.max(0, num(raw.stats?.sets, 0)));
+  if (raw.stats?.missions == null) p.stats.missions = oldSets * 5;
   if (raw.settings && typeof raw.settings === 'object') {
     for (const k of Object.keys(base.settings)) {
       const v = raw.settings[k];
@@ -135,7 +138,10 @@ export function sanitizeProfile(raw) {
     p.dailyReward.lastDay = typeof raw.dailyReward.lastDay === 'string' ? raw.dailyReward.lastDay : null;
     p.dailyReward.streak = Math.max(0, Math.min(7, Math.floor(num(raw.dailyReward.streak, 0))));
   }
-  if (Array.isArray(raw.missions)) p.missions = p.missions.map((_, i) => Math.max(0, num(raw.missions[i], 0)));
+  p.missions = p.missions.map((_, i) => {
+    const m = raw.missions?.[i];
+    return { n: Math.floor(Math.max(0, num(m?.n, Math.floor(p.stats.missions / 3)))), have: Math.max(0, num(m?.have, 0)) };
+  });
   if (/^[0-9a-f]{32}$/.test(raw.player?.id) && typeof raw.player.name === 'string') p.player = { id: raw.player.id, name: raw.player.name.slice(0, 16) };
   if (Array.isArray(raw.claimedGoals)) {
     p.claimedGoals = [...new Set(raw.claimedGoals.filter((x) => typeof x === 'string'))].slice(-40);
@@ -157,6 +163,8 @@ export class SaveStore {
   }
 
   load() {
+    // Ask the device to keep the save when it clears space
+    globalThis.navigator?.storage?.persist?.().catch(() => {});
     let raw = null;
     try { raw = this.backend.getItem(PROFILE_KEY); } catch (e) { log.warn('profile read failed', e?.name); }
     if (!raw) { this.notices.push('new-profile'); return this.profile; }

@@ -56,6 +56,7 @@ export function restVendor(stall) {
   const { vendor, side } = stall.userData, h = vendorHome(side);
   vendor.position.set(h.x, 0, h.z);
   vendor.rotation.set(0, h.yaw, 0);
+  vendor.visible = true;
   play(vendor.userData, 'idle');
 }
 
@@ -74,10 +75,12 @@ export function updateVendor(sn, dt, t, run) {
 
   // Where he stands and which way he faces
   const dx = run.x - (stall.position.x + vendor.position.x), dz = -run.dz - vendor.position.z;
-  let yaw = h.yaw;
+  let yaw = h.yaw, pace = 0;
   if (chasing) {
-    vendor.position.x += (-side * 1.12 - vendor.position.x) * Math.min(1, dt * 7);
-    vendor.position.z += run.speed * chasePace(since) * dt;
+    vendor.position.x += (-side * 1.12 - vendor.position.x) * Math.min(1, dt * 9);
+    // Round the end of his cart before he sets off along the road, not through it
+    pace = run.speed * chasePace(since) * THREE.MathUtils.smoothstep(-side * vendor.position.x, 0.45, 0.95);
+    vendor.position.z += pace * dt;
     yaw = Math.atan2(dx, dz) * (mood === 'lunge' ? 1 : 0.35);
   } else if (mood === 'guard') yaw = Math.atan2(dx, dz);
   else if (mood === 'beaten') yaw = 0;
@@ -88,7 +91,8 @@ export function updateVendor(sn, dt, t, run) {
   vendor.rotation.x += ((mood === 'lunge' ? 0.32 : mood === 'chase' ? 0.12 : 0) - vendor.rotation.x) * ease;
   if (!u.bones || !u.mixer) return mood;
 
-  play(u, mood === 'chase' ? 'run' : 'idle');
+  play(u, chasing ? 'run' : 'idle');
+  if (chasing) u.activeAction.timeScale = THREE.MathUtils.clamp(pace / 6, 0.6, 1.8);   // legs keep up with the ground
   u.mixer.update(dt);
   stall.updateMatrixWorld(true);
   const b = u.bones, ph = u.phase || 0;

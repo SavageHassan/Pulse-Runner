@@ -21,6 +21,7 @@ import { Track } from './Track.js';
 import { Generator } from './Generator.js';
 import { Runner } from './Runner.js';
 /** The street already runs this far back when a run starts, so nobody ever sees it begin. */
+const PIVOT = 0.42;   // seconds an officer takes to turn round and give chase
 const START_Z = -240;
 import { solveArrestLayout } from './ArrestLayout.js';
 import {
@@ -28,10 +29,11 @@ import {
 } from './Scenes.js';
 import { GhostRecorder, GhostPlayer, ghostModeName } from './Ghost.js';
 import { Goals, dailyStreak, dayKey } from './Goals.js';
-import { bankMissions, missionView, multiplierOf } from './Missions.js';
+import { bankMissions, missionView, multiplierOf, takeDone } from './Missions.js';
 import { lettersLeft, newHunt, takeLetter } from './WordHunt.js';
 import { KiteTrap, TRAP, trapPace, trapPath } from '../world/KiteTrap.js';
 import { submitScore } from '../core/Scores.js';
+import { trailAt } from './Trail.js';
 import { FALL_TIME, STANCES, beatPace, findBlock, meetOfficer, officerFall } from './RoadBlock.js';
 import { buildGoody } from '../world/Goodies.js';
 import { Chaser } from './Chaser.js';
@@ -227,7 +229,7 @@ export class Game {
       loadCharacterGltfForCosmetic(selId)
     ]).then(([baseGltf, selGltf]) => {
       const heroGltf = selGltf || baseGltf;
-      if (heroGltf) this._useRigs(heroGltf, baseGltf || heroGltf);
+      if (heroGltf) this._useRigs(heroGltf);
     });
     const wardenReady = loadCharacterGltfForCosmetic('inspector-chacha').then((wGltf) => {
       if (!wGltf) return;
@@ -334,7 +336,7 @@ export class Game {
   }
 
   /** Replace the primitive stand-ins with the rigged, animated character. */
-  _useRigs(heroGltf, baseGltf = heroGltf) {
+  _useRigs(heroGltf) {
     try {
       const id = this.profile.cosmetics.selected;
       const swap = (old, gltf, opts) => {
@@ -351,7 +353,7 @@ export class Game {
         return rig;
       };
       this.courier = swap(this.courier, heroGltf, {});
-      this.ghostCourier = swap(this.ghostCourier, baseGltf, { ghost: true });
+      this.ghostCourier = swap(this.ghostCourier, heroGltf, { ghost: true });
       this.ghostCourier.root.visible = false;
 
       this.usingRigs = true;
@@ -733,7 +735,9 @@ export class Game {
       this.vfx?.powerBurst(this.runner.worldX, this.runner.y + 0.8, this.runner.worldZ, 0xf59e0b);
       this.runMysteryBoxes = (this.runMysteryBoxes || 0) + 1;
       const roll = Math.random();
-      if (roll < 0.60) {
+      // Only power-ups he can use right now; with none left the box pays coins
+      const kinds = ['magnet', 'sneakers', 'patang', 'double'].filter((k) => this.power.adds(k));
+      if (roll < 0.60 || (roll >= 0.85 && !kinds.length)) {
         const amt = 150 + Math.floor(Math.random() * 151);
         this.profile.coins = (this.profile.coins || 0) + amt;
         this.runMysteryBoxLoot.push(`+${amt} Coins`);
@@ -743,7 +747,6 @@ export class Game {
         this.runMysteryBoxLoot.push('+1 Revive');
         this.ui.arcadePop?.('TRUCK-ART BOX: +1 REVIVE!', 'cyan');
       } else {
-        const kinds = ['magnet', 'sneakers', 'patang', 'double'];
         const k = kinds[Math.floor(Math.random() * kinds.length)];
         this.power.grant(k);
         this.runMysteryBoxLoot.push(`${POWERUPS[k]?.name || k} Boost`);
@@ -852,7 +855,7 @@ export class Game {
     globalThis.addEventListener('blur', () => { if (this.state === STATE.RUN) this.pause(); });
   }
 
-  /** Everything that multiplies score: power-ups, a spelled word, and finished mission sets. */
+  /** Everything that multiplies score: power-ups, a spelled word, and finished missions. */
   get _multiplier() { return this.power.scoreMultiplier * this.runWordHuntMultiplier * (this.runMultiplier + this.runBoost); }
 
   _notices() {
@@ -919,7 +922,7 @@ export class Game {
 
   _skipMission() {
     const done = buySkip(this.profile);
-    this._shopDone(done, done && (done.set ? `MISSION SET DONE! SCORE ×${multiplierOf(this.profile)}` : `MISSION DONE: ${done.text}`));
+    this._shopDone(done, done && (done.raised ? `MISSION DONE! SCORE ×${multiplierOf(this.profile)} FOR GOOD` : `MISSION DONE: ${done.text}`));
   }
 
   _openBox(kind) {
@@ -1033,6 +1036,7 @@ export class Game {
     }
     this.profile.stats = point.stats;
     this.profile.missions = point.missions;
+    this._missionFrom = point.missionFrom;
     this.accumScore = point.score;
     this.progression.resumeRunPoint(point.progression);
     this.progression.handleEvent('REVIVE_USED');
@@ -1195,7 +1199,9 @@ export class Game {
     this.runBoost = 0;
     this._offered = null;
     this.ui.setOffers([]);
-    this._missionsDone = missionView(this.profile).map((m) => m.done);
+    this.runMoves = { slide: 0, jump: 0, late: 0, smash: 0, dodge: 0 };
+    this._missionFrom = [];   // the run's figures when each open mission was handed out
+    this._startMultiplier = this.runMultiplier;
     this._kiteTrap?.hide();
     this._dropLoot();
     this._bankedCoins = 0;
@@ -1300,7 +1306,7 @@ export class Game {
     this.state = STATE.PAUSE;
     this.input.setEnabled(false);
     this.audio.suspend();
-    this.ui.renderMissions(missionView(this.profile, this._runStats()), this.runMultiplier);
+    this.ui.renderMissions(missionView(this.profile, this._runStats(), this._missionFrom), this.profile);
     this.ui.show('pause');
     this.store.flushIfPending();
   }
@@ -1322,25 +1328,23 @@ export class Game {
       distance: z, score: Math.floor(this.accumScore), capsules: r.stats.capsules, coins: r.stats.capsules,
       nearMisses: r.stats.nearMisses, jumps: r.stats.over, rolls: r.stats.under, powerups: r.stats.powerups,
       blocks: this.runBlocks, traps: this.runTraps, snatches: this.runSnatches, letters: this.runLetters, words: this.runWords,
-      mysteryBoxes: this.runMysteryBoxes, cleanDistance: Math.max(this.bestClean, z - this.cleanRunStart), runsDelta: 1
+      mysteryBoxes: this.runMysteryBoxes, cleanDistance: Math.max(this.bestClean, z - this.cleanRunStart), cleanStart: this.cleanRunStart,
+      caps: this.runMoves.jump, legs: this.runMoves.slide, misses: this.runMoves.late, smashes: this.runMoves.smash, runsDelta: 1
     };
   }
 
-  /** Call out a mission the moment it is met; the third one raises the multiplier on the spot. */
+  /** Call out a mission the moment it is met, with the one that takes its place. */
   _checkMissions() {
-    const view = missionView(this.profile, this._runStats());
-    view.forEach((m, i) => {
-      if (!m.done || this._missionsDone[i]) return;
-      this._missionsDone[i] = true;
-      this.ui.toast(`MISSION DONE: ${m.text}`, 'gold');
+    for (const m of takeDone(this.profile, this._runStats(), this._missionFrom)) {
+      this.ui.missionCard(m);
       this.bus.emit('sfx', 'rewardUnlock');
-      if (!this._missionsDone.every(Boolean)) return;
+      if (!m.raised) continue;
       this.runMultiplier++;
       this.ui.arcadePop?.(`SCORE ×${this.runMultiplier} FOR GOOD!`, 'combo');
-    });
+    }
   }
 
-  _showMissions() { this.ui.renderMissions(missionView(this.profile), multiplierOf(this.profile)); }
+  _showMissions() { this.ui.renderMissions(missionView(this.profile), this.profile); }
 
   _hideChaseUi() {
     this.ui.setSurge(null);
@@ -1428,7 +1432,7 @@ export class Game {
     this.courier._wasProcRolling = false;
 
     // A revive puts all of this back, so one run is only ever counted once
-    this._runPoint = { ...structuredClone({ stats: this.profile.stats, goals: this.profile.goals, missions: this.profile.missions, score: this.accumScore }), progression: this.progression.saveRunPoint() };
+    this._runPoint = { ...structuredClone({ stats: this.profile.stats, goals: this.profile.goals, missions: this.profile.missions, missionFrom: this._missionFrom, score: this.accumScore }), progression: this.progression.saveRunPoint() };
 
     const distance = Math.max(0, this.runner.z);
     const score = Math.floor(this.accumScore);
@@ -1467,7 +1471,8 @@ export class Game {
     const completed = this.goals.applyRun(runStats);
     for (const k of ['jumps', 'rolls', 'blocks', 'traps', 'nearMisses', 'mysteryBoxes', 'snatches', 'letters', 'words']) stats[k] += runStats[k];
     stats.bestClean = Math.max(stats.bestClean, runStats.cleanDistance);
-    const setDone = bankMissions(this.profile, runStats);
+    bankMissions(this.profile, runStats, this._missionFrom);
+    const raised = multiplierOf(this.profile) > this._startMultiplier;
 
     // cosmetics
     const earned = evaluateUnlocks(stats);
@@ -1490,7 +1495,7 @@ export class Game {
     if (ghostLead == null) notes.push(t('res.noGhostRun'));
     else if (ghostLead >= 0) notes.push(t('res.ghostLead', { v: Math.round(ghostLead) }));
     else notes.push(t('res.ghostBehind', { v: Math.round(-ghostLead) }));
-    if (setDone) notes.unshift(`Mission set complete: every score is now ×${multiplierOf(this.profile)}. Three new missions are waiting.`);
+    if (raised) notes.unshift(`Missions raised your score multiplier: every score is now ×${multiplierOf(this.profile)}.`);
     if (this.runWords) notes.push(`Words spelled: ${this.runWords}`);
     for (const g of completed) notes.push(`${t('toast.goal')}: ${g.text} (${g.reward} coins to claim)`);
     for (const id of fresh) notes.push(`${t('toast.unlock')}: ${cosmeticById(id).name}`);
@@ -1508,7 +1513,9 @@ export class Game {
       powerUps: collected,
       mapNode: this.mapNode,
       beatId: this.playerBeat || beat.id,
-      specialMissionCompleted: setDone,
+      specialMissionCompleted: raised,
+      counts: runStats,
+      missions: this.profile.stats.missions,
     }) : null;
     this._payRanks();
     this._showMissions();
@@ -1665,6 +1672,7 @@ export class Game {
         flash: Math.max(this.hitFlash, threatFlash),
         flashColor: this.hitFlash > threatFlash ? 0xff6a3d : 0x2a5f63
       });
+      if (this.state === STATE.RUN && this.runner.alive && !(this.openingT > 0)) this._clearLens();
       this.post ? this.post.render() : this.renderer.render(this.scene, this.camera);
     }
   }
@@ -1874,7 +1882,7 @@ export class Game {
         runner.worldX -= sx; runner.worldZ -= sz;
         this.camRig.position.x -= sx; this.camRig.position.z -= sz;
         this.courier.root.position.x -= sx; this.courier.root.position.z -= sz;
-        if (this.flankOfficer) { this.flankOfficer.root.position.x -= sx; this.flankOfficer.root.position.z -= sz; }
+        for (const o of [this.flankOfficer?.root, this.warden?.root, this.pursuer?.root, this._blockMark, this._blockArrow, this._loot?.obj]) if (o) { o.position.x -= sx; o.position.z -= sz; }
         if (this.flankState) {
           this.flankState.originX -= sx; this.flankState.originZ -= sz;
           if (typeof this.flankState.prevX === 'number') this.flankState.prevX -= sx;
@@ -1917,8 +1925,10 @@ export class Game {
     if (this.ghost.valid) {
       const f = this.ghost.at(runner.time);
       if (f) {
-        this.ghostCourier.root.visible = true;
-        this.ghostCourier.root.position.set(f.x, f.y, f.z);
+        // It remembers metres run and place across the street: the street itself turns
+        const on = f.z - runner.segZStart, at = on >= 0 ? localToWorld(runner.segOriginX, runner.segOriginZ, runner.heading, on, f.x) : trailAt(this.chaseTrail, f.z);
+        this.ghostCourier.root.visible = !!at && Math.abs(f.z - runner.z) < 60;
+        if (at) this.ghostCourier.root.position.set(at.x, f.y, at.z);
         this.ghostCourier.root.rotation.y = HEADINGS[runner.heading & 3].yaw;
         this.ghostCourier.update(dt, { speed: runner.speed, mode: ghostModeName(f.state), lean: 0, y: f.y, groundY: 0 });
         this.ui.setGhostStatus(runner.z - f.z);
@@ -2290,15 +2300,7 @@ export class Game {
     if (!onScreen) return;
 
     const wantDist = r.z - back;
-    let pt = null;
-    if (this.chaseTrail?.length && wantDist >= this.chaseTrail[0].dist) {
-      for (let i = this.chaseTrail.length - 1; i >= 0; i--) {
-        if (this.chaseTrail[i].dist <= wantDist) {
-          pt = this.chaseTrail[i];
-          break;
-        }
-      }
-    }
+    const pt = trailAt(this.chaseTrail, wantDist);
     const hNow = HEADINGS[r.heading & 3];
     const cx = pt ? pt.x : (r.worldX - hNow.fx * back);
     const cz = pt ? pt.z : (r.worldZ - hNow.fz * back);
@@ -2588,7 +2590,6 @@ export class Game {
   /** Facing the runner, arms up and spread across the lane. */
   _bracedArms(headingYaw) {
     const o = this.flankOfficer, bone = (n) => o._getBone?.(n);
-    o.root.rotation.y = headingYaw + Math.PI;
     const lx = Math.cos(o.root.rotation.y), lz = -Math.sin(o.root.rotation.y);
     o.root.updateMatrixWorld(true);
     for (const [S, k] of [['Left', 1], ['Right', -1]]) {
@@ -2613,6 +2614,7 @@ export class Game {
     if (how === 'caught') { r.hitOfficer(out); return; }
     if (!how) return;
     this.runBlocks++;
+    this.runMoves[how]++;
     const [word, bonus] = { slide: ['THROUGH HIS LEGS!', 300], jump: ['CAP STOLEN!', 300], late: ['OLÉ! HE MISSED!', 200], smash: ['BOWLED HIM OVER!', 200], dodge: ['ROAD BLOCK BEATEN!', 100] }[how];
     this.accumScore += bonus * this.runMultiplier;
     this.chaser.push(CONFIG.chaser.blockPush);
@@ -2753,7 +2755,7 @@ export class Game {
   /** Say what to do the first times it matters, and stop once it has been done. */
   _teach(active) {
     const taught = this.profile.taught, r = this.runner;
-    if (active && this._canTrap) { this.ui.setHint(matchMedia('(pointer: coarse)').matches ? 'OFFICER AHEAD: TAP THE KITE!' : 'OFFICER AHEAD: PRESS E TO THROW THE KITE!'); return; }
+    if (active && this._canTrap) { this.ui.setHint(matchMedia('(pointer: coarse)').matches ? 'TAP THE KITE' : 'E: THROW THE KITE'); return; }
     if (!active || (taught.jump && taught.slide && taught.lane)) { this.ui.setHint(null); return; }
     const ahead = this.track.crossings(r.z + 3, r.z + 9 + r.speed * 0.9).filter((c) => c.lane === r.targetLane).sort((a, b) => a.z - b.z)[0];
     const need = !ahead ? null : ahead.kind === 'over' ? 'slide' : ahead.kind === 'low' || ahead.kind === 'gap' ? 'jump' : 'lane';
@@ -2788,6 +2790,15 @@ export class Game {
       }
     }
 
+    // Two officers never share one spot: this one gives way to Chacha, to his own side
+    const w = this.warden?.root;
+    const giveWay = (x, z, yaw) => {
+      if (!w?.visible) return [x, z];
+      const lx = Math.cos(yaw), lz = -Math.sin(yaw), dx = x - w.position.x, dz = z - w.position.z;
+      const across = dx * lx + dz * lz, along = Math.abs(dx * lz - dz * lx), side = Math.sign(across) || fs.side;
+      const push = Math.max(0, 1.25 - Math.abs(across)) * Math.max(0, 1 - Math.max(0, along - 0.6) / 1.6);
+      return [x + lx * side * push, z + lz * side * push];
+    };
     const steerAndAnimate = (wx, wz, fallbackYaw, alertActive) => {
       const dx = wx - fs.prevX;
       const dz = wz - fs.prevZ;
@@ -2827,13 +2838,12 @@ export class Game {
 
       const wp = localToWorld(fs.originX, fs.originZ, fs.heading, fs.curZ - fs.zStart, fs.latX);
       const hYaw = HEADINGS[fs.heading & 3].yaw;
-      steerAndAnimate(wp.x, wp.z, hYaw, true);
+      steerAndAnimate(wp.x, wp.z, fs.block ? hYaw + Math.PI : hYaw, true);
 
       if (fs.block) {
         const low = fs.block.stance === 'low';
         if (fs.progress >= 0.85) {
           if (low) {
-            this.flankOfficer.root.rotation.y = hYaw + Math.PI;
             this.flankOfficer.update(0.0001, { speed: 0, mode: 'idle', y: 0, groundY: 0, pose: { crouch: 0.75, chest: [0.55, 0, 0], head: [-0.4, 0, 0], L: { at: [0.62, 0.62, 0.42], k: 1 }, R: { at: [-0.62, 0.62, 0.42], k: 1 } } });
           } else this._bracedArms(hYaw);
         }
@@ -2849,7 +2859,7 @@ export class Game {
       // When runner closes on the intercept line, plant & pivot into chase with a dust skid
       if (r.z >= fs.curZ - 0.6) {
         fs.phase = 'pivot';
-        fs.pivotTimer = 0.24;
+        fs.pivotTimer = PIVOT;
         fs.pivotTargetYaw = hYaw;
         fs.chaseSpd = Math.min(fs.curSpd, (r.effSpeed || r.speed) * 0.85);
         if (!fs.passedShoutDone) {
@@ -2863,15 +2873,15 @@ export class Game {
     } else if (fs.phase === 'pivot') {
       // Crisp plant-and-turn so the officer swings smoothly onto the runner's heading before accelerating
       fs.pivotTimer -= safeDt;
-      const pivotK = 1 - Math.max(0, fs.pivotTimer / 0.24);
-      const forwardPush = 2.8 + 4.4 * pivotK;
-      const moveX = Math.sin(fs.curYaw) * forwardPush * safeDt;
-      const moveZ = Math.cos(fs.curYaw) * forwardPush * safeDt;
-      const nx = fs.prevX + moveX;
-      const nz = fs.prevZ + moveZ;
+      const pivotK = 1 - Math.max(0, fs.pivotTimer / PIVOT);
+      // Off the way the runner went, faster the further round he has turned
+      const forwardPush = 7.2 * pivotK * pivotK;
+      const moveX = Math.sin(fs.pivotTargetYaw) * forwardPush * safeDt;
+      const moveZ = Math.cos(fs.pivotTargetYaw) * forwardPush * safeDt;
+      const [nx, nz] = giveWay(fs.prevX + moveX, fs.prevZ + moveZ, fs.pivotTargetYaw);
 
       const yawDelta = shortestAngleDelta(fs.curYaw, fs.pivotTargetYaw);
-      fs.curYaw += yawDelta * Math.min(1, safeDt * 13);
+      fs.curYaw += yawDelta * Math.min(1, safeDt * 11);
       const actualSpd = Math.hypot(moveX, moveZ) / safeDt;
       fs.curSpd = actualSpd;
       fs.prevX = nx;
@@ -2899,15 +2909,7 @@ export class Game {
       const targetBack = 3.6 + (1 - Math.min(1, fs.chaseTimer / 4.6)) * 4.8;
       const wantDist = r.z - targetBack;
 
-      let pt = null;
-      if (this.chaseTrail?.length && wantDist >= this.chaseTrail[0].dist) {
-        for (let i = this.chaseTrail.length - 1; i >= 0; i--) {
-          if (this.chaseTrail[i].dist <= wantDist) {
-            pt = this.chaseTrail[i];
-            break;
-          }
-        }
-      }
+      const pt = trailAt(this.chaseTrail, wantDist);
 
       const hNow = HEADINGS[r.heading & 3];
       const cx = pt ? pt.x : (r.worldX - hNow.fx * targetBack);
@@ -2915,8 +2917,9 @@ export class Game {
       const cyaw = pt ? pt.yaw : hNow.yaw;
       const clx = Math.cos(cyaw), clz = -Math.sin(cyaw);
 
-      const targetX = cx + clx * (fs.side * 1.35);
-      const targetZ = cz + clz * (fs.side * 1.35);
+      const beside = fs.side > 0 ? 1.35 : -1.9;   // the dog runs on the left of Chacha
+      const targetX = cx + clx * beside;
+      const targetZ = cz + clz * beside;
 
       const rSpd = r.effSpeed || r.speed || 10;
       const wantChaseSpd = Math.max(9.0, rSpd * 1.12);
@@ -2931,7 +2934,7 @@ export class Game {
       const nz = dist > 0.001 ? fs.prevZ + (dz / dist) * step : fs.prevZ;
 
       const travelYaw = dist > 0.45 ? Math.atan2(dx, dz) : cyaw;
-      steerAndAnimate(nx, nz, travelYaw, false);
+      steerAndAnimate(...giveWay(nx, nz, cyaw), travelYaw, false);
       this.flankOfficer.root.visible = targetBack < 11.5;
 
       if (fs.chaseTimer <= 0 || targetBack >= 11.0) {
@@ -3135,6 +3138,16 @@ export class Game {
     this.camera.parent.updateMatrixWorld();
     this.camera.lookAt(look);
     if (!idle && this.camRoll) this.camera.rotation.z += this.camRoll;
+  }
+
+  /** Whoever falls back past the camera goes out of sight before the lens passes through them. */
+  _clearLens() {
+    const [eye, fwd, d] = this._lens ||= [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    this.camera.getWorldPosition(eye);
+    this.camera.getWorldDirection(fwd);
+    const near = (o) => d.copy(o.getWorldPosition(d)).setY(d.y + 1).sub(eye).dot(fwd) < 1.5;
+    for (const c of [this.flankOfficer, this.warden, this.pursuer]) if (c?.root.visible && near(c.root)) c.root.visible = false;
+    for (const sn of this.track.activeSnatches) if (sn.taken) sn.obj.userData.vendor.visible = !near(sn.obj.userData.vendor);
   }
 
   /** Frame-pacing governor: measures FPS and steps quality down once if needed. */

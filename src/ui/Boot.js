@@ -3,7 +3,7 @@ import { STUDIO, kiteSvg, logoSvg } from './Brand.js';
 
 const TIPS = [
   'An officer ahead? Throw a Kite Trap at him and keep running.',
-  'Finish three missions and every score goes up for good.',
+  'Every fifth mission makes all your scores bigger for good.',
   'Grab a samosa off a cart. The owner will come after you!',
   'Spell the word at the top for a Kite Trap and double score.',
   'Tap twice to fire a Dash and shake off Chacha Rasheed.',
@@ -25,8 +25,8 @@ function city() {
 
 /** A string of paper flags across the top, as on the street. */
 const flags = () => {
-  const y = (x) => 6 + 26 * (1 - ((x - 200) / 200) ** 2), c = ['#e11d74', '#ffd23f', '#7c3aed', '#fff6df', '#ff6a2b'];
-  return `<svg class="flags" viewBox="0 0 400 64" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6Q200 58 400 6" fill="none" stroke="#4a1031" stroke-width="2"/>${Array.from({ length: 13 }, (_, i) => { const x = 14 + i * 31; return `<path d="M${x - 11} ${y(x - 11)}L${x + 11} ${y(x + 11)}L${x} ${y(x) + 25}z" fill="${c[i % 5]}"/>`; }).join('')}</svg>`;
+  const y = (x) => 6 + 26 * (1 - ((x - 200) / 200) ** 2), c = ['#e1511d', '#ffd23f', '#7c3aed', '#fff6df', '#ff6a2b'];
+  return `<svg class="flags" viewBox="0 0 400 64" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6Q200 58 400 6" fill="none" stroke="#0f3f44" stroke-width="2"/>${Array.from({ length: 13 }, (_, i) => { const x = 14 + i * 31; return `<path d="M${x - 11} ${y(x - 11)}L${x + 11} ${y(x + 11)}L${x} ${y(x) + 25}z" fill="${c[i % 5]}"/>`; }).join('')}</svg>`;
 };
 
 /**
@@ -35,8 +35,8 @@ const flags = () => {
  */
 export function runBoot() {
   const $ = (id) => document.getElementById(id), root = $('boot');
-  $('boot-studio').innerHTML = `<svg class="mark" viewBox="0 0 100 100" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M50 4L90 50L50 96L10 50Z" fill="#ff2f7d"/><path class="bolt" pathLength="100" d="M70 30Q50 18 38 32T50 50T62 68T30 70" stroke="#fff3d6" stroke-width="11"/></svg>
-    <b aria-label="${STUDIO}">${[...STUDIO].map((c, i) => `<span class="${i < 6 ? '' : 'hot'}" style="--i:${i}">${c}</span>`).join('')}</b><small>presents</small>`;
+  $('boot-studio').innerHTML = `<svg class="mark" viewBox="0 0 100 100" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M50 4L90 50L50 96L10 50Z" fill="#111"/><path class="bolt" pathLength="100" d="M70 30Q50 18 38 32T50 50T62 68T30 70" stroke="#fff" stroke-width="11"/></svg>
+    <b aria-label="${STUDIO}">${[...STUDIO].map((c, i) => `<span class="${i < 6 ? '' : 'hot'}" style="--i:${i}">${c}</span>`).join('')}</b>`;
   $('boot-logo').innerHTML = logoSvg();
   $('boot-kite').innerHTML = '<img src="./images/icons/rickshaw.webp" alt="">';
   const sky = $('boot-sky');

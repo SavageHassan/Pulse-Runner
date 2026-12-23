@@ -93,6 +93,12 @@ export class PowerupState {
     return def ? def.duration(lv) * (1 + (this.perkTime || 0)) : 0;
   }
 
+  /** Would granting it now give the player anything? */
+  adds(id) {
+    const max = POWERUPS[id].max;
+    return max ? this[id] < max(this.upgrades[id]) : !(this.timers[id] > 0);
+  }
+
   grant(id) {
     const def = POWERUPS[id];
     if (!def) return false;

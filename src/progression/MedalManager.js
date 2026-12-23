@@ -1,4 +1,4 @@
-// Evaluates all 15 medals × 3 tiers (Bronze, Silver, Gold) from real player stats.
+// Evaluates every medal × 3 tiers (Bronze, Silver, Gold) from real player stats.
 
 import { MEDALS, MEDAL_TIER_KEYS, MEDAL_COINS, BADGE_PERKS } from './ProgressionConfig.js';
 

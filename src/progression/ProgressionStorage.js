@@ -2,7 +2,7 @@
 // for the Pulse Runner progression system. Never writes per frame — callers flush
 // only on safe event boundaries (run complete, claim, equip, unlock, wipe).
 
-import { PROGRESSION_VERSION, MEDALS, ACHIEVEMENTS, RANKS } from './ProgressionConfig.js';
+import { PROGRESSION_VERSION, MEDALS, ACHIEVEMENTS, RANKS, RUN_COUNTS } from './ProgressionConfig.js';
 
 const STORAGE_KEY = 'runback.progression.v1';
 
@@ -67,6 +67,8 @@ export function createEmptyProgressionState(seed = null) {
     runsSinceLastRecord: 0,
     timesBeatRecord: 0,
     comebackAchieved: 0,
+    totalMissions: 0,
+    ...Object.fromEntries(RUN_COUNTS.flatMap((k) => [[`total_${k}`, 0], [`best_${k}`, 0]])),
     specialTypesCollected: [],
     daysPlayed: [],
     lastPlayedDate: null,
@@ -141,6 +143,7 @@ export function sanitizeProgressionState(raw, seed = null) {
   s.runsSinceLastRecord = Math.floor(finiteNonNeg(raw.runsSinceLastRecord, 0));
   s.timesBeatRecord = Math.floor(finiteNonNeg(raw.timesBeatRecord, 0));
   s.comebackAchieved = Math.floor(finiteNonNeg(raw.comebackAchieved, 0));
+  for (const k of ['totalMissions', ...RUN_COUNTS.flatMap((c) => [`total_${c}`, `best_${c}`])]) s[k] = Math.floor(finiteNonNeg(raw[k], 0));
   s.runSeq = Math.floor(finiteNonNeg(raw.runSeq, 0));
 
   s.specialTypesCollected = Array.isArray(raw.specialTypesCollected)

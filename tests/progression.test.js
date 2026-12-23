@@ -8,6 +8,7 @@ import {
   SPEED_MILESTONES,
   QUICK_REFLEXES_WINDOW_SEC,
 } from '../src/progression/ProgressionConfig.js';
+import { COSMETICS, UNLOCK_HOW } from '../src/game/Cosmetics.js';
 import { ProgressionManager } from '../src/progression/ProgressionManager.js';
 import { getLocalDateKey, ProgressionStorage, sanitizeProgressionState } from '../src/progression/ProgressionStorage.js';
 import { renderRankEmblemSvg, renderMedalSvg, renderAchievementEmblemSvg } from '../src/ui/ProgressionArt.js';
@@ -28,13 +29,13 @@ test('All 8 ranks exist with their XP thresholds and descriptions', () => {
     RANKS.map((r) => [r.title, r.minXp]),
     [
       ['Rookie', 0],
-      ['Street Runner', 5000],
-      ['Hustler', 15000],
-      ['Road Warrior', 36000],
-      ['Elite Runner', 75000],
-      ['Lahore Legend', 140000],
-      ['Grandmaster', 240000],
-      ['King of Lahore', 400000],
+      ['Street Runner', 8000],
+      ['Hustler', 26000],
+      ['Road Warrior', 65000],
+      ['Elite Runner', 140000],
+      ['Lahore Legend', 270000],
+      ['Grandmaster', 480000],
+      ['King of Lahore', 800000],
     ]
   );
   for (const r of RANKS) {
@@ -43,14 +44,30 @@ test('All 8 ranks exist with their XP thresholds and descriptions', () => {
   }
 });
 
-test('All 15 medals exist with 3 distinct tiers (bronze, silver, gold)', () => {
-  assert.equal(MEDALS.length, 15);
+test('All 40 medals exist with 3 distinct tiers (bronze, silver, gold)', () => {
+  assert.equal(MEDALS.length, 40);
   for (const m of MEDALS) {
     assert.equal(m.tiers.length, 3, `${m.id} must have 3 tiers`);
     assert.deepEqual(m.tiers.map((t) => t.tier), ['bronze', 'silver', 'gold']);
     assert.ok(m.tiers[0].target < m.tiers[1].target && m.tiers[1].target < m.tiers[2].target, m.id);
     for (const t of m.tiers) if (t.target >= 1000) assert.ok(t.label.includes(t.target.toLocaleString('en-US')), t.label);
   }
+});
+
+test('every badge reads a number the game really keeps, and run counts fill it', () => {
+  const pm = new ProgressionManager({ rawStorage: createMemoryStorage() });
+  for (const m of MEDALS) for (const t of m.tiers) {
+    const stat = t.stat || m.stat;
+    assert.equal(typeof pm.state[stat], 'number', `${m.id} reads ${stat}`);
+  }
+  assert.equal(new Set(MEDALS.map((m) => m.id)).size, 40);
+  for (const caps of [9, 6]) {
+    pm.handleEvent('RUN_STARTED', {});
+    pm.handleEvent('RUN_COMPLETED', { distance: 500, counts: { caps, blocks: 8 }, missions: 21 });
+  }
+  assert.deepEqual([pm.state.total_caps, pm.state.best_caps, pm.state.totalMissions], [15, 9, 21]);
+  for (const id of ['cap_thief', 'jail_break', 'mission_master']) assert.equal(pm.medals.getHighestTier(pm.state, id), 'bronze', id);
+  assert.equal(sanitizeProgressionState(JSON.parse(JSON.stringify(pm.state))).total_caps, 15);
 });
 
 test('All 33 achievements exist (26 core + 7 Lahore-themed)', () => {
@@ -63,11 +80,11 @@ test('XP calculation, rank progress display, and duplicate prevention work', () 
   const raw = createMemoryStorage();
   const pm = new ProgressionManager({ rawStorage: raw });
 
-  pm.state.totalXP = 16000;
+  pm.state.totalXP = 27000;
   const snap = pm.ranks.getProgressSnapshot(pm.state.totalXP);
   assert.equal(snap.current.title, 'Hustler');
   assert.equal(snap.next.title, 'Road Warrior');
-  assert.equal(snap.remainingXP, 20000);
+  assert.equal(snap.remainingXP, 38000);
 
   // Duplicate award prevention
   const first = pm.xp.awardOnce(pm.state, 'medal:untouchable:bronze', 50);
@@ -86,7 +103,7 @@ test('Multiple rank-ups in a single run are detected and unlock rewards', () => 
     pm.handleEvent('OBSTACLE_DODGED', { timeSec: i * 0.4 });
   }
   const res = pm.handleEvent('RUN_COMPLETED', {
-    distance: 150000,
+    distance: 300000,
     coins: 550,
     dodges: 105,
     durationSec: 610,
@@ -205,7 +222,7 @@ test('Lahore-themed achievements use real node/beat triggers', () => {
   assert.equal(pm.state.achievements.badshahi_legend.completed, true);
 });
 
-test('All 8 rank SVGs and all 15 medal SVGs (×4 tiers) render valid unique markup with zero text baked in', () => {
+test('All 8 rank SVGs and all medal SVGs (×4 tiers) render valid unique markup with zero text baked in', () => {
   for (const r of RANKS) {
     const svg = renderRankEmblemSvg(r.id, 72);
     assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'));
@@ -258,7 +275,7 @@ test('Forged badge claims and worn badges are dropped on load', () => {
 test('Every rank purse is paid exactly once', () => {
   const pm = new ProgressionManager({ rawStorage: createMemoryStorage() });
   assert.deepEqual(pm.takeRankPurse(), { coins: 0, revives: 0 });
-  pm.state.totalXP = 16000;   // two ranks at once
+  pm.state.totalXP = 27000;   // two ranks at once
   assert.deepEqual(pm.takeRankPurse(), { coins: 800, revives: 1 });
   assert.deepEqual(pm.takeRankPurse(), { coins: 0, revives: 0 });
 });
@@ -291,4 +308,8 @@ test('dearer ranks never take back one a player already held', () => {
   const s = sanitizeProgressionState({ version: 1, totalXP: 5200, currentRank: 'road_warrior' });
   assert.equal(new ProgressionManager({ rawStorage: createMemoryStorage() }).ranks.getRankForXP(s.totalXP).id, 'road_warrior');
   assert.equal(sanitizeProgressionState({ ...s, totalXP: 14100 }).totalXP, 14100);
+});
+
+test('every locked runner says how they are unlocked', () => {
+  for (const c of COSMETICS) if (c.unlock) assert.ok(UNLOCK_HOW[c.unlock.stat] && /\d/.test(c.unlock.label), c.id);
 });
