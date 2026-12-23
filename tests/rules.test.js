@@ -22,7 +22,7 @@ test('a road block always leaves a clear lane beside it', () => {
 });
 
 test('goals from an old build that cannot be finished are replaced, and no two count the same thing', () => {
-  const profile = { goals: { dailyKey: null, weeklyKey: null, daily: [], weekly: [] } };
+  const profile = { goals: { dailyKey: null, weeklyKey: null, daily: [], weekly: [] }, stats: { sets: 0 } };
   const g = new Goals(profile);
   for (const set of [profile.goals.daily, profile.goals.weekly]) assert.equal(new Set(set.map((x) => x.field)).size, set.length);
   profile.goals.daily[0] = { ...profile.goals.daily[0], defId: 'risk', field: 'riskForks' };

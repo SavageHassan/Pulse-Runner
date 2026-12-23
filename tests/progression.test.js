@@ -22,19 +22,19 @@ function createMemoryStorage() {
   };
 }
 
-test('All 8 ranks exist with exact PDF XP thresholds and descriptions', () => {
+test('All 8 ranks exist with their XP thresholds and descriptions', () => {
   assert.equal(RANKS.length, 8);
   assert.deepEqual(
     RANKS.map((r) => [r.title, r.minXp]),
     [
       ['Rookie', 0],
-      ['Street Runner', 1000],
-      ['Hustler', 2500],
-      ['Road Warrior', 5000],
-      ['Elite Runner', 9000],
-      ['Lahore Legend', 15000],
-      ['Grandmaster', 25000],
-      ['King of Lahore', 40000],
+      ['Street Runner', 2000],
+      ['Hustler', 6000],
+      ['Road Warrior', 14000],
+      ['Elite Runner', 28000],
+      ['Lahore Legend', 50000],
+      ['Grandmaster', 85000],
+      ['King of Lahore', 140000],
     ]
   );
   for (const r of RANKS) {
@@ -62,12 +62,11 @@ test('XP calculation, rank progress display, and duplicate prevention work', () 
   const raw = createMemoryStorage();
   const pm = new ProgressionManager({ rawStorage: raw });
 
-  // Verify exact PDF example: 3200 XP -> Hustler 64% -> 1800 XP to Road Warrior
-  pm.state.totalXP = 3200;
+  pm.state.totalXP = 8000;
   const snap = pm.ranks.getProgressSnapshot(pm.state.totalXP);
   assert.equal(snap.current.title, 'Hustler');
   assert.equal(snap.next.title, 'Road Warrior');
-  assert.equal(snap.remainingXP, 1800);
+  assert.equal(snap.remainingXP, 6000);
 
   // Duplicate award prevention
   const first = pm.xp.awardOnce(pm.state, 'medal:untouchable:bronze', 50);
@@ -86,7 +85,7 @@ test('Multiple rank-ups in a single run are detected and unlock rewards', () => 
     pm.handleEvent('OBSTACLE_DODGED', { timeSec: i * 0.4 });
   }
   const res = pm.handleEvent('RUN_COMPLETED', {
-    distance: 10000,
+    distance: 50000,
     coins: 550,
     dodges: 105,
     durationSec: 610,
@@ -120,9 +119,9 @@ test('Speed Demon, Quick Reflexes window, and Comeback King work accurately', ()
   assert.equal(pm.medals.getHighestTier(pm.state, 'quick_reflexes'), 'bronze');
   assert.equal(pm.medals.getHighestTier(pm.state, 'comeback_king'), 'locked');
 
-  // Second run beats 1000m by +50% (1500m) -> unlocks Bronze, Silver, Gold Comeback King!
+  // Second run beats 1000m by +60% (1600m) -> unlocks Bronze, Silver, Gold Comeback King!
   pm.handleEvent('RUN_STARTED', { mapNode: 'junction', beatId: 'market' });
-  pm.handleEvent('RUN_COMPLETED', { distance: 1500, coins: 10, durationSec: 80 });
+  pm.handleEvent('RUN_COMPLETED', { distance: 1600, coins: 10, durationSec: 80 });
   assert.equal(pm.medals.getHighestTier(pm.state, 'comeback_king'), 'gold');
 
   // Dodges spread far apart outside QUICK_REFLEXES_WINDOW_SEC do NOT advance window medal
@@ -134,14 +133,14 @@ test('Speed Demon, Quick Reflexes window, and Comeback King work accurately', ()
   assert.equal(pm.medals.getHighestTier(pm.state, 'quick_reflexes'), 'bronze');
 });
 
-test('Narrow personal best (+0.2%) still unlocks Comeback King Bronze', () => {
+test('A 5% better personal best unlocks Comeback King Bronze', () => {
   const raw = createMemoryStorage();
   const pm = new ProgressionManager({ rawStorage: raw });
 
   pm.handleEvent('RUN_STARTED');
   pm.handleEvent('RUN_COMPLETED', { distance: 1000, durationSec: 50 });
   pm.handleEvent('RUN_STARTED');
-  pm.handleEvent('RUN_COMPLETED', { distance: 1002, durationSec: 50 });
+  pm.handleEvent('RUN_COMPLETED', { distance: 1050, durationSec: 50 });
 
   assert.equal(pm.medals.getHighestTier(pm.state, 'comeback_king'), 'bronze');
 });
@@ -192,15 +191,15 @@ test('Lahore-themed achievements use real node/beat triggers', () => {
 
   // Anarkali Hustler triggered by coins inside beatId='flooded'
   pm.handleEvent('RUN_STARTED', { mapNode: 'anarkali', beatId: 'flooded' });
-  pm.handleEvent('COIN_COLLECTED', { count: 50 });
-  pm.handleEvent('RUN_COMPLETED', { distance: 300, coins: 50, durationSec: 25, mapNode: 'anarkali', beatId: 'flooded' });
+  pm.handleEvent('COIN_COLLECTED', { count: 200 });
+  pm.handleEvent('RUN_COMPLETED', { distance: 300, coins: 200, durationSec: 25, mapNode: 'anarkali', beatId: 'flooded' });
   assert.equal(pm.state.achievements.lahore_explorer.completed, true);
   assert.equal(pm.state.achievements.anarkali_hustler.completed, true);
 
-  // Food Street Runner triggered by surviving 20s in beatId='surge'
+  // Food Street Runner triggered by surviving 45s in beatId='surge'
   pm.handleEvent('RUN_STARTED', { mapNode: 'foodstreet', beatId: 'surge' });
-  pm.handleEvent('DISTANCE_UPDATED', { distance: 600, durationSec: 22, dt: 22, beatId: 'surge' });
-  pm.handleEvent('RUN_COMPLETED', { distance: 600, durationSec: 22, mapNode: 'foodstreet', beatId: 'surge' });
+  pm.handleEvent('DISTANCE_UPDATED', { distance: 600, durationSec: 50, dt: 50, beatId: 'surge' });
+  pm.handleEvent('RUN_COMPLETED', { distance: 600, durationSec: 50, mapNode: 'foodstreet', beatId: 'surge' });
   assert.equal(pm.state.achievements.food_street_runner.completed, true);
   assert.equal(pm.state.achievements.badshahi_legend.completed, true);
 });
@@ -234,7 +233,7 @@ test('A badge pays once, lends its perk while worn, and both survive a reload', 
   const pm = new ProgressionManager({ rawStorage: raw });
   assert.equal(pm.wearBadge('survivor'), false, 'a locked badge cannot be worn');
   pm.handleEvent('RUN_STARTED');
-  pm.handleEvent('RUN_COMPLETED', { distance: 900, durationSec: 160 });
+  pm.handleEvent('RUN_COMPLETED', { distance: 900, durationSec: 190 });
 
   assert.equal(pm.medals.claimable(pm.state, 'survivor'), 400, 'bronze and silver');
   assert.equal(pm.claimMedals('survivor'), 400);
@@ -258,7 +257,7 @@ test('Forged badge claims and worn badges are dropped on load', () => {
 test('Every rank purse is paid exactly once', () => {
   const pm = new ProgressionManager({ rawStorage: createMemoryStorage() });
   assert.deepEqual(pm.takeRankPurse(), { coins: 0, revives: 0 });
-  pm.state.totalXP = 3000;   // two ranks at once
+  pm.state.totalXP = 7000;   // two ranks at once
   assert.deepEqual(pm.takeRankPurse(), { coins: 800, revives: 1 });
   assert.deepEqual(pm.takeRankPurse(), { coins: 0, revives: 0 });
 });
@@ -267,13 +266,13 @@ test('A revived run is counted once, and coins claimed in between stay claimed',
   const pm = new ProgressionManager({ rawStorage: createMemoryStorage() });
   pm.handleEvent('RUN_STARTED');
   const point = pm.saveRunPoint();
-  pm.handleEvent('RUN_COMPLETED', { distance: 1200, coins: 60, durationSec: 70 });
+  pm.handleEvent('RUN_COMPLETED', { distance: 1200, coins: 160, durationSec: 100 });
   const runs = pm.state.totalRuns, dist = pm.state.totalDistance;
   const paid = pm.claimMedals();
   assert.ok(paid > 0);
   pm.resumeRunPoint(point);
   pm.handleEvent('REVIVE_USED');
-  pm.handleEvent('RUN_COMPLETED', { distance: 1300, coins: 70, durationSec: 80 });
+  pm.handleEvent('RUN_COMPLETED', { distance: 1300, coins: 170, durationSec: 110 });
   assert.equal(pm.state.totalRuns, runs);
   assert.equal(pm.state.totalDistance, dist + 100);
   assert.equal(pm.claimMedals('survivor'), 0, 'the same tier does not pay twice');
@@ -283,6 +282,12 @@ test('A single-run badge is announced the moment it is earned, once', () => {
   const toasts = [];
   const pm = new ProgressionManager({ rawStorage: createMemoryStorage(), onNotify: (t) => toasts.push(t) });
   pm.handleEvent('RUN_STARTED');
-  for (const sec of [30, 61, 62]) pm.handleEvent('DISTANCE_UPDATED', { distance: sec * 5, durationSec: sec });
+  for (const sec of [60, 91, 92]) pm.handleEvent('DISTANCE_UPDATED', { distance: sec * 5, durationSec: sec });
   assert.equal(toasts.filter((t) => t.kind === 'medal' && /Survivor/.test(t.message)).length, 1);
+});
+
+test('dearer ranks never take back one a player already held', () => {
+  const s = sanitizeProgressionState({ version: 1, totalXP: 5200, currentRank: 'road_warrior' });
+  assert.equal(new ProgressionManager({ rawStorage: createMemoryStorage() }).ranks.getRankForXP(s.totalXP).id, 'road_warrior');
+  assert.equal(sanitizeProgressionState({ ...s, totalXP: 14100 }).totalXP, 14100);
 });

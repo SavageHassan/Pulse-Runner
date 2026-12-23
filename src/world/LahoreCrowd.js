@@ -8,6 +8,7 @@ import { softShadowMaterial } from './SoftShadow.js';
 import { bakeStatic, mergeByMaterial } from './StaticBake.js';
 import { buildPatang } from './Patang.js';
 import { getLahoreAssets } from './LahoreTextures.js';
+import { WORK, restVendor } from './Vendor.js';
 
 let _crowdAssets = null;
 let _crowdPromise = null;
@@ -135,7 +136,7 @@ export function preloadCrowdModels() {
         isRpm: true,
         maleScenes: [sherryG.scene, bilalG?.scene || sherryG.scene],
         womanScene: zaraG.scene,
-        clipsM: { walk: walkFromRun(mWalk, mIdle), idle: mIdle, wave: mWave },
+        clipsM: { walk: walkFromRun(mWalk, mIdle), run: mWalk, idle: mIdle, wave: mWave },
         clipsF: { walk: walkFromRun(fWalk, fIdle), idle: fIdle, wave: fWave }
       };
     } else {
@@ -792,6 +793,10 @@ function _buildRiggedCrowdNPC(role, stock) {
     actions.wave = mixer.clipAction(clipSet.wave);
     actions.wave.setLoop(THREE.LoopRepeat, Infinity);
   }
+  if (clipSet.run) {
+    actions.run = mixer.clipAction(clipSet.run);
+    actions.run.timeScale = 1.25;
+  }
   if (clipSet.idle) {
     actions.idle = mixer.clipAction(clipSet.idle);
   }
@@ -1018,7 +1023,71 @@ function getCartMarqueeMat(kind) {
  * Authentic 3D Pakistani Street Pushcart ("Rerhi") + Animated Sculpted Owner
  * Grounding pivot at y = 0.00 (tires & vendor Khussa shoes rest cleanly on floor).
  */
-let _stallGlass = null;
+let _stallGlass = null, _lootRingGeo = null, _lootRingMat = null;
+
+/** The thing on the ledge that gets stolen, a little larger than life so it reads at speed. */
+function buildLoot(kind) {
+  const g = new THREE.Group(), steel = mat(0xe2e8f0, { roughness: 0.24, metalness: 0.78 });
+  if (kind === 'samosa') {
+    const crust = mat(0xf0a02f, { roughness: 0.5, emissive: 0.25 });
+    part(g, cyl(0.20, 0.15, 0.03, 18), steel, { y: 0.015 });
+    for (const [x, y, z, r] of [[-0.08, 0.10, 0.03, 0.2], [0.08, 0.10, 0.05, 0.9], [0, 0.10, -0.09, 1.5], [0, 0.22, 0.01, 0.5]]) part(g, cyl(0.014, 0.105, 0.14, 4), crust, { x, y, z, ry: r });
+  } else if (kind === 'chai') {
+    const tea = mat(0xb8733a, { roughness: 0.3, emissive: 0.2 }), rim = mat(0xf7efe0, { roughness: 0.3 });
+    part(g, cyl(0.21, 0.21, 0.025, 18), steel, { y: 0.013 });
+    for (const [x, z] of [[-0.085, 0.03], [0.085, 0.03], [0, -0.09]]) {
+      part(g, cyl(0.070, 0.052, 0.17, 12), tea, { x, y: 0.11, z });
+      part(g, torus(0.070, 0.008, 14), rim, { x, y: 0.195, z, rx: Math.PI / 2 });
+    }
+  } else if (kind === 'charkhi') {
+    const thread = mat(0xff2f86, { roughness: 0.55, emissive: 0.2 }), wood = mat(0x8a5527, { roughness: 0.62 });
+    part(g, cyl(0.10, 0.10, 0.24, 18), thread, { y: 0.15, rz: Math.PI / 2 });
+    for (const s of [-1, 1]) {
+      part(g, cyl(0.15, 0.15, 0.02, 20), wood, { x: s * 0.13, y: 0.15, rz: Math.PI / 2 });
+      part(g, cyl(0.018, 0.022, 0.16, 10), wood, { x: s * 0.21, y: 0.15, rz: Math.PI / 2 });
+    }
+  } else {
+    const puri = mat(0xe8ad4a, { roughness: 0.45, emissive: 0.22 });
+    part(g, cyl(0.21, 0.16, 0.05, 18), steel, { y: 0.025 });
+    for (const [x, y, z] of [[-0.09, 0.09, 0.05], [0.09, 0.09, 0.05], [0, 0.09, -0.09], [0, 0.10, 0.06], [0, 0.19, 0]]) part(g, sph(0.075, 10), puri, { x, y, z, sy: 0.85 });
+  }
+  bakeStatic(g);
+  return g;
+}
+
+/** What the owner works with. `R` and `L` follow his hands (business end down -y); the reel stays on the counter. */
+function buildTools(kind) {
+  const g = new THREE.Group(), steel = mat(0xe2e8f0, { roughness: 0.24, metalness: 0.78 });
+  if (kind === 'samosa') {
+    part(g, cyl(0.012, 0.012, 0.40, 8), steel, { y: -0.16 });
+    part(g, cyl(0.075, 0.06, 0.02, 14), steel, { y: -0.36 });
+    return { R: g };
+  }
+  if (kind === 'chai') {
+    const pot = mat(0xc9ced6, { roughness: 0.28, metalness: 0.8 });
+    part(g, sph(0.10, 14), pot, { y: -0.12, sy: 0.85 });
+    part(g, cyl(0.012, 0.026, 0.14, 8), pot, { x: 0.12, y: -0.09, rz: -0.9 });
+    part(g, torus(0.07, 0.010, 14), mat(0x2b2b30), { y: -0.05 });
+    const L = new THREE.Group();
+    part(L, cyl(0.045, 0.036, 0.09, 12), mat(0xb8733a, { roughness: 0.3 }), { y: 0.03, z: 0.07 });
+    const stream = new THREE.Group();
+    part(stream, cyl(0.007, 0.010, 1, 6), mat(0xb8733a, { roughness: 0.25 }));
+    return { R: g, L, stream };
+  }
+  if (kind === 'golgappa') {
+    part(g, cyl(0.13, 0.09, 0.025, 16), steel, { y: 0.03, z: 0.08 });
+    for (const x of [-0.05, 0.05]) part(g, sph(0.045, 8), mat(0xe8ad4a, { roughness: 0.45 }), { x, y: 0.07, z: 0.08 });
+    return { L: g };
+  }
+  const thread = mat(0xf2b417, { roughness: 0.55 }), wood = mat(0x8a5527, { roughness: 0.62 });
+  part(g, cyl(0.07, 0.07, 0.18, 6), thread, { rz: Math.PI / 2 });
+  for (const s of [-1, 1]) {
+    part(g, cyl(0.10, 0.10, 0.015, 18), wood, { x: s * 0.095, rz: Math.PI / 2 });
+    part(g, cyl(0.013, 0.013, 0.12, 8), wood, { x: s * 0.16, rz: Math.PI / 2 });
+  }
+  return { reel: g };
+}
+
 export function buildRerhiStall(kind = 'samosa', sideSign = -1) {
   const g = new THREE.Group();
   const y0 = 0; // true ground contact! (Track.js places on 0.22 sidewalk; Game.js openingStall places on 0.00 asphalt)
@@ -1065,7 +1134,6 @@ export function buildRerhiStall(kind = 'samosa', sideSign = -1) {
   part(g, rbox(0.08, 0.04, 1.28, 0.01), mat(0xffe082, { emissive: 1.8 }), { x: caseX, y: y0 + 1.47, z: 0.05 });
 
   // 3. Detailed Food / Craft Props inside showcase
-  const propHex = kind === 'samosa' ? 0xffb703 : kind === 'chai' ? 0xfb8500 : kind === 'charkhi' ? 0xff006e : 0x06d6a0;
   if (kind === 'samosa') {
     part(g, rbox(0.46, 0.04, 0.62, 0.01), steel, { x: caseX, y: y0 + 1.01, z: -0.22 });
     const samM = mat(0xf59e0b, { roughness: 0.42, emissive: 0.15 });
@@ -1128,20 +1196,30 @@ export function buildRerhiStall(kind = 'samosa', sideSign = -1) {
   part(g, rbox(1.38, 0.52, 0.10, 0.02), signM, { x: -sideSign * 0.08, y: y0 + 2.80, z: -0.88 });
   part(g, rbox(0.10, 0.52, 1.68, 0.02), signM, { x: -sideSign * 0.82, y: y0 + 2.74, z: 0 });
 
+  // The owner's work spot at the near end of the counter
+  const wx = sideSign * 0.04;
+  if (kind === 'samosa') {
+    const iron = mat(0x2b2b30, { roughness: 0.5, metalness: 0.7 });
+    part(g, cyl(0.25, 0.14, 0.12, 18), iron, { x: wx, y: WORK.y + 0.06, z: WORK.z });
+    part(g, cyl(0.225, 0.225, 0.01, 18), mat(0xc9861a, { roughness: 0.12 }), { x: wx, y: WORK.y + 0.117, z: WORK.z });
+    for (const [ox, oz] of [[-0.09, 0.05], [0.10, 0.02], [0.01, -0.10], [0.02, 0.12]]) part(g, cyl(0.012, 0.055, 0.06, 4), mat(0xe39a2d, { roughness: 0.5 }), { x: wx + ox, y: WORK.y + 0.14, z: WORK.z + oz, ry: ox * 20 });
+  } else if (kind === 'golgappa') {
+    part(g, lathe('matka', [[0.01, 0], [0.13, 0.02], [0.20, 0.12], [0.17, 0.22], [0.11, 0.26], [0.13, 0.30]], 18), mat(0xa8552b, { roughness: 0.8 }), { x: wx - 0.03, y: WORK.y, z: WORK.z });
+  } else if (kind === 'chai') {
+    for (const ox of [0.27, -0.27]) part(g, cyl(0.045, 0.036, 0.09, 10), glassM, { x: wx + ox, y: WORK.y + 0.05, z: WORK.z + 0.06 });
+  }
+
   bakeStatic(g);
 
-  // 5. Snatch beacon overhanging street edge
-  const prop = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.24, 0),
-    new THREE.MeshStandardMaterial({ color: propHex, emissive: propHex, emissiveIntensity: 0.95, roughness: 0.2 })
-  );
-  prop.position.set(-sideSign * 1.18, 1.12, 0);
+  // 5. What gets stolen: the real thing, set out on the street-side ledge in a ring of light
+  const prop = buildLoot(kind);
+  prop.position.set(-sideSign * 0.80, 1.0, 0);
   prop.name = 'snatchProp';
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.34, 0.038, 8, 22),
-    new THREE.MeshBasicMaterial({ color: 0xffe04a })
+    _lootRingGeo ||= new THREE.TorusGeometry(0.30, 0.028, 8, 28).rotateX(Math.PI / 2),
+    _lootRingMat ||= new THREE.MeshBasicMaterial({ color: 0xffe04a })
   );
-  ring.position.set(-sideSign * 1.18, 1.12, 0);
+  ring.position.copy(prop.position);
   ring.name = 'snatchRing';
 
   // 5b. Dedicated Shahi Gudda display kite for opening heist!
@@ -1156,16 +1234,18 @@ export function buildRerhiStall(kind = 'samosa', sideSign = -1) {
 
   // 6. Sculpted Animated Shop Owner standing flush on ground beside counter + tailored apron
   const vendor = buildLahoreNPC(th.npc);
-  const vBody = vendor.getObjectByName('npcBody');
-  if (vBody) {
-    part(vBody, rbox(0.39, 0.52, 0.26, 0.04), mat(0xffffff, { roughness: 0.64 }), { y: 0.94, z: 0.03 });
-  }
-  vendor.position.set(-sideSign * 0.96, 0, -0.92);
-  vendor.rotation.y = sideSign < 0 ? Math.PI * 0.78 : -Math.PI * 0.78;
-  vendor.name = 'rerhiVendor';
+  const tools = buildTools(kind);
+  if (tools.reel) tools.reel.position.set(sideSign * 0.04, WORK.y + 0.22, WORK.z - 0.02);
 
-  g.add(prop, ring, vendor);
-  g.userData = { prop, ring, vendor, heistKite };
+  g.add(prop, ring, vendor, ...Object.values(tools));
+  g.userData = { prop, ring, vendor, heistKite, kind, side: sideSign, tools };
+  restVendor(g);
+  // Built before the people had loaded: swap the stand-in for the real shopkeeper once they are here
+  if (!vendor.userData.isRiggedCrowd) onCrowdModelsReady(() => {
+    vendor.removeFromParent();
+    g.add(g.userData.vendor = buildLahoreNPC(th.npc));
+    restVendor(g);
+  });
   return g;
 }
 

@@ -1,5 +1,5 @@
-import { Game } from './game/Game.js';
 import { log } from './core/Log.js';
+import { runBoot } from './ui/Boot.js';
 
 /**
  * Bootstrap. Everything that can fail on a strange device is caught here so the
@@ -10,6 +10,7 @@ function fail(message, err) {
   log.error(message, err);
   const box = document.getElementById('boot-error');
   const text = document.getElementById('boot-error-text');
+  document.getElementById('boot')?.remove();
   if (box && text) {
     text.textContent = `${message}${err?.message ? ` (${err.message})` : ''}`;
     box.hidden = false;
@@ -39,20 +40,23 @@ function hasWebGL() {
   }
 }
 
-function start() {
+async function start() {
   const canvas = document.getElementById('stage');
   if (!canvas) return fail('The game canvas is missing from the page.');
   if (!hasWebGL()) {
-    return fail('This device or browser does not support WebGL, which RUNBACK needs to draw the city.');
+    return fail('This device or browser does not support WebGL, which Pulse Runner needs to draw the city.');
   }
 
+  const boot = runBoot();   // on screen before the game's own code has even arrived
   let game;
   try {
+    const { Game } = await import('./game/Game.js');
     game = new Game(canvas);
   } catch (err) {
-    return fail('RUNBACK could not start.', err);
+    return fail('Pulse Runner could not start.', err);
   }
   globalThis.__runback = game;   // development handle only
+  boot.follow(game);
 
   let raf = 0;
   let timer = 0;
@@ -90,7 +94,7 @@ function start() {
         stopped = true;
         cancelAnimationFrame(raf);
         clearTimeout(timer);
-        fail('RUNBACK hit repeated errors while running and stopped to avoid a broken run.', err);
+        fail('Pulse Runner hit repeated errors while running and stopped to avoid a broken run.', err);
         return;
       }
     }

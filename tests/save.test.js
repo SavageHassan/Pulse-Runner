@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sanitizeProfile, defaultProfile, validateGhost, SAVE_VERSION, GHOST_VERSION } from '../src/core/SaveStore.js';
-import { Goals, dayKey, weekKey } from '../src/game/Goals.js';
+import { Goals, dailyStreak, dayKey, weekKey } from '../src/game/Goals.js';
 import { evaluateUnlocks, COSMETICS, unlockProgress } from '../src/game/Cosmetics.js';
 
 test('a missing profile yields safe defaults', () => {
@@ -77,14 +77,28 @@ test('goal sets are stable for a given key but differ between days', () => {
   assert.ok(c.all.length > 0);
 });
 
-test('cosmetic unlocks follow stats and never gate the default', () => {
-  assert.deepEqual(evaluateUnlocks({ farthest: 0, capsules: 0, bestScore: 0, runs: 0 }), ['harbor-standard']);
-  const all = evaluateUnlocks({ farthest: 3000, capsules: 1000, bestScore: 25000, runs: 100 });
-  assert.equal(all.length, COSMETICS.length);
-  for (const c of COSMETICS) {
-    const p = unlockProgress(c, { farthest: 0, capsules: 0, bestScore: 0, runs: 0 });
-    assert.ok(p.need >= 1);
+test('every runner but the first is opened by a mission the game really counts', () => {
+  const stats = defaultProfile().stats;
+  assert.deepEqual(evaluateUnlocks(stats), ['harbor-standard']);
+  for (const c of COSMETICS.slice(1)) {
+    assert.ok(c.unlock.stat in stats, `${c.id} counts ${c.unlock.stat}, which nothing saves`);
+    assert.ok(evaluateUnlocks({ ...stats, [c.unlock.stat]: c.unlock.value }).includes(c.id));
+    assert.deepEqual(unlockProgress(c, stats), { have: 0, need: c.unlock.value });
   }
+});
+
+test('missions, multiplier and counters survive a reload', () => {
+  const p = defaultProfile();
+  p.stats.sets = 4; p.stats.traps = 2; p.missions = [10, 0, 3]; p.player = { id: 'ab'.repeat(16), name: 'Ali' };
+  const back = sanitizeProfile(JSON.parse(JSON.stringify(p)));
+  assert.deepEqual([back.stats.sets, back.stats.traps, back.missions, back.player], [4, 2, [10, 0, 3], p.player]);
+});
+
+test('a missed day starts the daily streak again', () => {
+  const now = new Date(2026, 2, 1, 12);
+  assert.equal(dailyStreak({ lastDay: '2026-02-28', streak: 3 }, now), 3);
+  assert.equal(dailyStreak({ lastDay: '2026-02-27', streak: 3 }, now), 0);
+  assert.equal(dailyStreak({ lastDay: null, streak: 0 }, now), 0);
 });
 
 test('no cosmetic carries a gameplay stat', () => {

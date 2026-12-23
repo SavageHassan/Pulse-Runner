@@ -1,7 +1,7 @@
 import { CONFIG } from '../core/Config.js';
 
 /**
- * All 8 Lahore Runner Power-ups (upgradeable in the Shop!).
+ * The Lahore Runner power-ups (upgradeable in the Shop!).
  * Preserves full compatibility with existing PowerupState & chase tests.
  */
 export const POWERUPS = {
@@ -28,8 +28,14 @@ export const POWERUPS = {
   shield: {
     id: 'shield', name: 'Street Shield', glyph: 'SHD', color: 0x60a5fa,
     duration: () => 0,
-    charges: () => CONFIG.powerups.shieldHits,
-    blurb: 'Absorbs a collision that would end your run'
+    max: (lv = 1) => lv + 1,
+    blurb: 'Absorbs a collision that would end your run. Each level lets you carry one more'
+  },
+  patang: {
+    id: 'patang', name: 'Kite Trap', glyph: 'KTE', color: 0xe11d74,
+    duration: () => 0,
+    max: (lv = 1) => lv,
+    blurb: 'When an officer blocks the road, throw it: a giant kite carries him off. Each level lets you carry one more'
   },
   boost: {
     id: 'boost', name: 'Lahore Express', glyph: 'DSH', color: 0xffb24d,
@@ -55,26 +61,14 @@ export const POWERUPS = {
   }
 };
 
-export const POWERUP_IDS = Object.keys(POWERUPS);
-
-export function pickPowerup(rng) {
-  return rng.weighted([
-    { id: 'magnet', weight: 2.5 },
-    { id: 'double', weight: 2.3 },
-    { id: 'jetpack', weight: 1.7 },
-    { id: 'sneakers', weight: 1.9 },
-    { id: 'boost', weight: 1.9 },
-    { id: 'rickshaw', weight: 1.7 },
-    { id: 'cycle', weight: 1.8 },
-    { id: 'shield', weight: 1.4 },
-    { id: 'hyper', weight: 2.0 }
-  ]).id;
-}
+// The Signature Core only hands out other power-ups, so it has no level of its own
+export const POWERUP_IDS = Object.keys(POWERUPS).filter((id) => id !== 'hyper');
+export const upgradeCost = (lv) => 250 * lv * lv;
 
 export class PowerupState {
   constructor(bus) {
     this.bus = bus;
-    this.upgrades = { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1, cycle: 1, hyper: 1 };
+    this.upgrades = { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1, cycle: 1, hyper: 1, patang: 1 };
     this.reset();
   }
 
@@ -85,6 +79,7 @@ export class PowerupState {
   reset() {
     this.timers = { magnet: 0, jetpack: 0, sneakers: 0, boost: 0, double: 0, rickshaw: 0, cycle: 0, hyper: 0 };
     this.shield = 0;
+    this.patang = 0;
     this.dash = 0;
     this.rush = 0;       // 0..100 Lahore Rush meter
     this.rushTimer = 0;  // active Lahore Rush countdown
@@ -102,8 +97,8 @@ export class PowerupState {
     const def = POWERUPS[id];
     if (!def) return false;
     this.collected++;
-    if (id === 'shield') {
-      this.shield = Math.min(2, this.shield + def.charges());
+    if (def.max) {
+      this[id] = Math.min(def.max(this.upgrades[id]), this[id] + 1);
     } else if (def.banked) {
       this.dash = Math.min(def.charges(), this.dash + 1);
     } else {
@@ -203,6 +198,7 @@ export class PowerupState {
       out.push({ id: 'rush', glyph: 'RUSH', seconds: this.rushTimer, total: 7.0 });
     }
     if (this.shield > 0) out.push({ id: 'shield', glyph: POWERUPS.shield.glyph, charges: this.shield });
+    if (this.patang > 0) out.push({ id: 'patang', glyph: POWERUPS.patang.glyph, charges: this.patang });
     return out;
   }
 }

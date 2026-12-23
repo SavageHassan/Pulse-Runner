@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Chaser } from '../src/game/Chaser.js';
-import { PowerupState, POWERUPS, POWERUP_IDS, pickPowerup } from '../src/game/Powerups.js';
+import { PowerupState, POWERUPS, POWERUP_IDS } from '../src/game/Powerups.js';
 import { Rng } from '../src/core/Rng.js';
 import { CONFIG } from '../src/core/Config.js';
 
@@ -129,13 +129,11 @@ test('every power-up id has a definition, a glyph and a distinct colour', () => 
   assert.equal(colors.size, POWERUP_IDS.length, 'power-up colours must be distinguishable');
 });
 
-test('power-up draw is seeded and covers every type', () => {
-  const rng = new Rng(4242);
-  const seen = new Set();
-  for (let i = 0; i < 400; i++) seen.add(pickPowerup(rng));
-  assert.equal(seen.size, POWERUP_IDS.length);
-  const a = new Rng(7); const b = new Rng(7);
-  assert.equal(pickPowerup(a), pickPowerup(b), 'same seed, same draw');
+test('every level of a carried power-up lets you hold one more', () => {
+  const p = new PowerupState(bus);
+  p.setUpgrades({ shield: 3, patang: 3 });
+  for (let i = 0; i < 9; i++) { p.grant('shield'); p.grant('patang'); }
+  assert.deepEqual([p.shield, p.patang], [4, 3]);
 });
 
 test('reset clears everything so a restart cannot inherit a shield or a Dash', () => {

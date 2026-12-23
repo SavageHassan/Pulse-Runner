@@ -5,6 +5,7 @@ import { PALETTE } from './Materials.js';
 import { bakeStatic } from './StaticBake.js';
 import { broadleafGeometry, palmGeometry } from './Foliage.js';
 import { getLahoreAssets } from './LahoreTextures.js';
+import { buildPatang } from './Patang.js';
 import { buildParkedVehicle, VEHICLE_TYPES } from './RailKit.js';
 
 /**
@@ -737,7 +738,7 @@ export function buildPowerup(M, kind = 'magnet') {
 
   const colors = {
     magnet: 0x2dd4bf, jetpack: 0x38bdf8, sneakers: 0xa3e635,
-    shield: 0x60a5fa, boost: 0xffb24d, rickshaw: 0x22c55e, cycle: 0xf43f5e, hyper: 0xa855f7, double: 0xffd400
+    shield: 0x60a5fa, boost: 0xffb24d, rickshaw: 0x22c55e, cycle: 0xf43f5e, hyper: 0xa855f7, double: 0xffd400, patang: 0xe11d74
   };
   const col = colors[kind] || 0xffd400;
 
@@ -977,6 +978,12 @@ export function buildPowerup(M, kind = 'magnet') {
 
     core.add(mesh(boltGeo, boltMat, { cast: false }));
     core.add(mesh(new THREE.TorusGeometry(0.46, 0.036, 10, 24), boltEdgeMat, { rx: 0.25, cast: false }));
+  } else if (kind === 'patang') {
+    // Kite Trap: a rani-pink patang over its wound string
+    const kite = buildPatang(0.44, 'rani');
+    kite.position.y = 0.08;
+    core.add(kite, mesh(cyl(0.11, 0.11, 0.3, 14), glow(0xffe27a, 0.6), { y: -0.44, rz: Math.PI / 2, cast: false }));
+    for (const x of [-0.17, 0.17]) core.add(mesh(cyl(0.16, 0.16, 0.04, 14), paint(0x7c2d12), { x, y: -0.44, rz: Math.PI / 2, cast: false }));
   } else if (kind === 'hyper') {
     // Sculpted Character Signature Core: Neon violet-cyan plasma crystal inside gyroscopic gold rings
     const crystalMat = paint(0xa855f7, { metal: 0.35, rough: 0.16, em: 0.95, emHex: 0xc084fc });

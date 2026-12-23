@@ -68,6 +68,16 @@ const MODEL_URL = './models/RobotExpressive.glb';
  * draws about 2.1 m tall and 3.0 m wide across the arms — wider than the
  * 2.3 m lane. These values put it at roughly 1.65 m tall and inside its lane.
  */
+/** Play speed for a run clip whose feet come down on the music: four steps to a beat, two for the heavy T. rex. */
+export function onBeat(action, own, beat) {
+  const length = action?.getClip().duration;
+  if (!length) return own;
+  const steps = 2 * own / length / beat.perSecond >= 3 ? 4 : 2;
+  // A foot lands 0.39 and 0.89 of the way through every run clip
+  const off = beat.at * steps - (2 * (action.time / length - 0.39)), late = off - Math.round(off);
+  return steps * beat.perSecond * length / 2 * (1 + 0.25 * late);
+}
+
 const CHARACTER_SCALE = 0.62;   // ~1.3 m tall mid-stride, inside the 2.3 m lane
 const PURSUER_SCALE = 1.0;       // the Reclaimer is a little bigger than the courier
 
@@ -1976,7 +1986,7 @@ export class CharacterRig {
       const kiteG = new THREE.Group();
       kiteG.position.set(0, 0.98, -0.16);
       kiteG.rotation.set(0.08, 0, 0);
-      kiteG.add(buildPatang(0.24));
+      kiteG.add(this.patang = buildPatang(0.24));
 
       // Animated fluttering kite tails hanging dynamically behind!
       this._kiteTails = [];
@@ -2781,7 +2791,8 @@ export class CharacterRig {
           const runFade = (prevMode === 'alert' || prevMode === 'walk' || prevMode === 'opening') ? 0.04 : 0.09;
           // The clips cover about 4 m a second. Below that the feet match the road exactly; above it the stride lengthens too
           const pace = speed < 4 ? speed / 4 : (speed / 4) ** 0.58;
-          this._play(this.CLIP.run, runFade, { timeScale: THREE.MathUtils.clamp(pace * boostMul * walkFallbackMul * cadence, 0.25, 4.4) });
+          const own = THREE.MathUtils.clamp(pace * boostMul * walkFallbackMul * cadence, 0.25, 4.4);
+          this._play(this.CLIP.run, runFade, { timeScale: s.beat && speed > 12 ? onBeat(this.actions[this.CLIP.run], own, s.beat) : own });
           const speedLean = Math.min(0.11, Math.max(0, (speed - 9) * 0.006));
           tiltX = s.boost ? 0.26 : ((this._runTilt ?? 0.06) + speedLean);
           if (this.modelStyle === 'areeba') {

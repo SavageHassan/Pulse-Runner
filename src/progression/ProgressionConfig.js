@@ -2,7 +2,7 @@
 // All thresholds, XP values, medal tiers, achievements, daily challenges,
 // speed milestones, and rewards live here so balancing never requires UI edits.
 
-export const PROGRESSION_VERSION = 1;
+export const PROGRESSION_VERSION = 2;
 
 export const XP_RULES = {
   distanceBlockMeters: 100,
@@ -17,8 +17,8 @@ export const XP_RULES = {
 
 // Matches real speeds from src/core/Config.js (startSpeed: 15.5, maxSpeed: 34)
 export const SPEED_MILESTONES = {
-  bronze: 22,
-  silver: 28,
+  bronze: 25,
+  silver: 30,
   gold: 33.5,
   maxIntended: 34,
 };
@@ -27,8 +27,8 @@ export const QUICK_REFLEXES_WINDOW_SEC = 20;
 export const LAHORE_SUCCESSFUL_RUN_MIN_M = 400;
 export const NO_LOOKING_BACK_MIN_M = 500;
 export const BADSHAHI_LONG_RUN_MIN_M = 500;
-export const ANARKALI_COIN_TARGET = 50;
-export const FOOD_STREET_SURVIVE_SEC = 20;
+export const ANARKALI_COIN_TARGET = 200;
+export const FOOD_STREET_SURVIVE_SEC = 45;
 
 export const SPECIAL_COLLECTIBLE_TYPES = ['mystery_box', 'word_letter', 'stall_snatch'];
 
@@ -48,7 +48,7 @@ export const RANKS = [
     id: 'street_runner',
     order: 2,
     title: 'Street Runner',
-    minXp: 1000,
+    minXp: 2000,
     accent: '#cbd5e1',
     palette: ['#f1f5f9', '#94a3b8', '#334155'],
     description: 'You are finding your rhythm and learning to survive the streets.',
@@ -59,7 +59,7 @@ export const RANKS = [
     id: 'hustler',
     order: 3,
     title: 'Hustler',
-    minXp: 2500,
+    minXp: 6000,
     accent: '#f5b935',
     palette: ['#ffe680', '#d99616', '#5a3806'],
     description: 'You are becoming faster, sharper and more determined.',
@@ -70,7 +70,7 @@ export const RANKS = [
     id: 'road_warrior',
     order: 4,
     title: 'Road Warrior',
-    minXp: 5000,
+    minXp: 14000,
     accent: '#d8e4f2',
     palette: ['#f8fafc', '#9eb2c9', '#3b495c'],
     description: 'The streets are no longer unfamiliar. You know how to survive.',
@@ -81,7 +81,7 @@ export const RANKS = [
     id: 'elite_runner',
     order: 5,
     title: 'Elite Runner',
-    minXp: 9000,
+    minXp: 28000,
     accent: '#5cc8ff',
     palette: ['#d6f3ff', '#38a6e8', '#14446b'],
     description: 'Your skills separate you from ordinary runners.',
@@ -92,7 +92,7 @@ export const RANKS = [
     id: 'lahore_legend',
     order: 6,
     title: 'Lahore Legend',
-    minXp: 15000,
+    minXp: 50000,
     accent: '#b77dff',
     palette: ['#f2c94c', '#8b5cf6', '#331559'],
     description: 'You are becoming a legend across the streets of Lahore.',
@@ -103,7 +103,7 @@ export const RANKS = [
     id: 'grandmaster',
     order: 7,
     title: 'Grandmaster',
-    minXp: 25000,
+    minXp: 85000,
     accent: '#ff4d63',
     palette: ['#ff8a95', '#be123c', '#262933'],
     description: 'Only the most dedicated runners reach this level.',
@@ -114,7 +114,7 @@ export const RANKS = [
     id: 'king_of_lahore',
     order: 8,
     title: 'King of Lahore',
-    minXp: 40000,
+    minXp: 140000,
     accent: '#ffd147',
     palette: ['#fff0a8', '#d4a017', '#111318'],
     description: 'The ultimate title. You have conquered the streets and become the King of Lahore.',
@@ -172,9 +172,9 @@ export const MEDALS = [
     stat: 'totalRuns',
     mode: 'lifetime',
     tiers: [
-      { tier: 'bronze', target: 1, label: 'Complete 1 run' },
-      { tier: 'silver', target: 10, label: 'Complete 10 runs' },
-      { tier: 'gold', target: 50, label: 'Complete 50 runs' },
+      { tier: 'bronze', target: 5, label: 'Complete 5 runs' },
+      { tier: 'silver', target: 50, label: 'Complete 50 runs' },
+      { tier: 'gold', target: 200, label: 'Complete 200 runs' },
     ],
   },
   {
@@ -214,9 +214,9 @@ export const MEDALS = [
     stat: 'totalDistance',
     mode: 'lifetime',
     tiers: [
-      { tier: 'bronze', target: 10000, label: '10,000 m total' },
-      { tier: 'silver', target: 50000, label: '50,000 m total' },
-      { tier: 'gold', target: 100000, label: '100,000 m total' },
+      { tier: 'bronze', target: 25000, label: '25,000 m total' },
+      { tier: 'silver', target: 100000, label: '100,000 m total' },
+      { tier: 'gold', target: 400000, label: '400,000 m total' },
     ],
   },
   // B. Survival
@@ -229,9 +229,9 @@ export const MEDALS = [
     stat: 'bestDodgesInRun',
     mode: 'best_run',
     tiers: [
-      { tier: 'bronze', target: 25, label: 'Dodge 25 obstacles in one run' },
-      { tier: 'silver', target: 50, label: 'Dodge 50 obstacles in one run' },
-      { tier: 'gold', target: 100, label: 'Dodge 100 obstacles in one run' },
+      { tier: 'bronze', target: 50, label: 'Dodge 50 obstacles in one run' },
+      { tier: 'silver', target: 110, label: 'Dodge 110 obstacles in one run' },
+      { tier: 'gold', target: 200, label: 'Dodge 200 obstacles in one run' },
     ],
   },
   {
@@ -243,9 +243,9 @@ export const MEDALS = [
     stat: 'longestRunSec',
     mode: 'best_run',
     tiers: [
-      { tier: 'bronze', target: 60, label: 'Survive 1 minute in one run' },
-      { tier: 'silver', target: 150, label: 'Survive 2½ minutes in one run' },
-      { tier: 'gold', target: 300, label: 'Survive 5 minutes in one run' },
+      { tier: 'bronze', target: 90, label: 'Survive 1½ minutes in one run' },
+      { tier: 'silver', target: 180, label: 'Survive 3 minutes in one run' },
+      { tier: 'gold', target: 360, label: 'Survive 6 minutes in one run' },
     ],
   },
   {
@@ -257,9 +257,9 @@ export const MEDALS = [
     stat: 'bestCleanDistance',
     mode: 'best_run',
     tiers: [
-      { tier: 'bronze', target: 500, label: '500 m without crash or stumble' },
-      { tier: 'silver', target: 1500, label: '1,500 m without crash or stumble' },
-      { tier: 'gold', target: 3000, label: '3,000 m without crash or stumble' },
+      { tier: 'bronze', target: 800, label: '800 m without crash or stumble' },
+      { tier: 'silver', target: 2000, label: '2,000 m without crash or stumble' },
+      { tier: 'gold', target: 4000, label: '4,000 m without crash or stumble' },
     ],
   },
   {
@@ -271,9 +271,9 @@ export const MEDALS = [
     stat: 'lastManProgress',
     mode: 'custom',
     tiers: [
-      { tier: 'bronze', target: 3, label: '3 runs over 1 min', stat: 'runsOver1Min' },
-      { tier: 'silver', target: 5, label: '5 runs over 2 min', stat: 'runsOver2Min' },
-      { tier: 'gold', target: 10, label: '10 runs over 2 min', stat: 'runsOver2Min' },
+      { tier: 'bronze', target: 5, label: '5 runs over 1 min', stat: 'runsOver1Min' },
+      { tier: 'silver', target: 10, label: '10 runs over 2 min', stat: 'runsOver2Min' },
+      { tier: 'gold', target: 25, label: '25 runs over 2 min', stat: 'runsOver2Min' },
     ],
   },
   // C. Collection
@@ -286,9 +286,9 @@ export const MEDALS = [
     stat: 'totalCoinsCollected',
     mode: 'lifetime',
     tiers: [
-      { tier: 'bronze', target: 100, label: '100 coins total' },
-      { tier: 'silver', target: 500, label: '500 coins total' },
-      { tier: 'gold', target: 1000, label: '1,000 coins total' },
+      { tier: 'bronze', target: 1000, label: '1,000 coins total' },
+      { tier: 'silver', target: 5000, label: '5,000 coins total' },
+      { tier: 'gold', target: 20000, label: '20,000 coins total' },
     ],
   },
   {
@@ -300,9 +300,9 @@ export const MEDALS = [
     stat: 'totalSpecialCollectibles',
     mode: 'lifetime',
     tiers: [
-      { tier: 'bronze', target: 5, label: '5 special collectibles' },
-      { tier: 'silver', target: 20, label: '20 special collectibles' },
-      { tier: 'gold', target: 50, label: '50 special collectibles' },
+      { tier: 'bronze', target: 15, label: '15 special collectibles' },
+      { tier: 'silver', target: 75, label: '75 special collectibles' },
+      { tier: 'gold', target: 250, label: '250 special collectibles' },
     ],
   },
   {
@@ -314,9 +314,9 @@ export const MEDALS = [
     stat: 'bestCoinsInRun',
     mode: 'best_run',
     tiers: [
-      { tier: 'bronze', target: 100, label: '100 coins in one run' },
-      { tier: 'silver', target: 250, label: '250 coins in one run' },
-      { tier: 'gold', target: 500, label: '500 coins in one run' },
+      { tier: 'bronze', target: 200, label: '200 coins in one run' },
+      { tier: 'silver', target: 450, label: '450 coins in one run' },
+      { tier: 'gold', target: 900, label: '900 coins in one run' },
     ],
   },
   // D. Skill
@@ -357,9 +357,9 @@ export const MEDALS = [
     stat: 'totalPowerUpsUsed',
     mode: 'lifetime',
     tiers: [
-      { tier: 'bronze', target: 5, label: 'Use 5 power-ups' },
-      { tier: 'silver', target: 25, label: 'Use 25 power-ups' },
-      { tier: 'gold', target: 100, label: 'Use 100 power-ups' },
+      { tier: 'bronze', target: 20, label: 'Use 20 power-ups' },
+      { tier: 'silver', target: 100, label: 'Use 100 power-ups' },
+      { tier: 'gold', target: 400, label: 'Use 400 power-ups' },
     ],
   },
   {
@@ -371,9 +371,9 @@ export const MEDALS = [
     stat: 'bestComebackPct',
     mode: 'custom',
     tiers: [
-      { tier: 'bronze', target: 0.1, label: 'Beat previous best (>0%)' },
+      { tier: 'bronze', target: 5, label: 'Beat previous best by +5%' },
       { tier: 'silver', target: 25, label: 'Beat previous best by +25%' },
-      { tier: 'gold', target: 50, label: 'Beat previous best by +50%' },
+      { tier: 'gold', target: 60, label: 'Beat previous best by +60%' },
     ],
   },
 ];
@@ -394,34 +394,34 @@ export const ACHIEVEMENTS = [
   // Beginner (5)
   { id: 'first_run', category: 'beginner', title: 'First Run', description: 'Complete your first run through Lahore.', target: 1, unit: 'run', xpReward: 50, metric: 'totalRuns' },
   { id: 'first_500', category: 'beginner', title: 'First 500', description: 'Reach 500 metres in a single run.', target: 500, unit: 'm', xpReward: 50, metric: 'bestDistance' },
-  { id: 'coin_beginner', category: 'beginner', title: 'Coin Beginner', description: 'Collect your first 50 coins.', target: 50, unit: 'coins', xpReward: 40, metric: 'totalCoinsCollected' },
+  { id: 'coin_beginner', category: 'beginner', title: 'Coin Beginner', description: 'Collect your first 150 coins.', target: 150, unit: 'coins', xpReward: 40, metric: 'totalCoinsCollected' },
   { id: 'powered_up', category: 'beginner', title: 'Powered Up', description: 'Use your very first power-up.', target: 1, unit: 'use', xpReward: 40, metric: 'totalPowerUpsUsed' },
-  { id: 'getting_started', category: 'beginner', title: 'Getting Started', description: 'Complete five runs.', target: 5, unit: 'runs', xpReward: 75, metric: 'totalRuns' },
+  { id: 'getting_started', category: 'beginner', title: 'Getting Started', description: 'Complete ten runs.', target: 10, unit: 'runs', xpReward: 75, metric: 'totalRuns' },
 
   // Distance (5)
   { id: 'the_long_road', category: 'distance', title: 'The Long Road', description: 'Reach 2,000 metres in one run.', target: 2000, unit: 'm', xpReward: 100, metric: 'bestDistance' },
   { id: 'going_further', category: 'distance', title: 'Going Further', description: 'Reach 5,000 metres in one run.', target: 5000, unit: 'm', xpReward: 150, metric: 'bestDistance' },
   { id: 'beyond_limits', category: 'distance', title: 'Beyond Limits', description: 'Reach 10,000 metres in one run.', target: 10000, unit: 'm', xpReward: 250, metric: 'bestDistance' },
-  { id: 'distance_addict', category: 'distance', title: 'Distance Addict', description: 'Travel 25,000 metres in total.', target: 25000, unit: 'm', xpReward: 150, metric: 'totalDistance' },
-  { id: 'city_marathon', category: 'distance', title: 'City Marathon', description: 'Travel 100,000 metres in total.', target: 100000, unit: 'm', xpReward: 300, metric: 'totalDistance' },
+  { id: 'distance_addict', category: 'distance', title: 'Distance Addict', description: 'Travel 60,000 metres in total.', target: 60000, unit: 'm', xpReward: 150, metric: 'totalDistance' },
+  { id: 'city_marathon', category: 'distance', title: 'City Marathon', description: 'Travel 250,000 metres in total.', target: 250000, unit: 'm', xpReward: 300, metric: 'totalDistance' },
 
   // Skill (5)
-  { id: 'narrow_escape', category: 'skill', title: 'Narrow Escape', description: 'Dodge 10 consecutive obstacles without a stumble.', target: 10, unit: 'dodges', xpReward: 75, metric: 'bestConsecutiveDodges' },
-  { id: 'obstacle_master', category: 'skill', title: 'Obstacle Master', description: 'Dodge 100 obstacles in total.', target: 100, unit: 'dodges', xpReward: 100, metric: 'totalObstaclesDodged' },
-  { id: 'lightning_reflexes', category: 'skill', title: 'Lightning Reflexes', description: 'Dodge 25 obstacles in a single run.', target: 25, unit: 'dodges', xpReward: 100, metric: 'bestDodgesInRun' },
+  { id: 'narrow_escape', category: 'skill', title: 'Narrow Escape', description: 'Dodge 30 consecutive obstacles without a stumble.', target: 30, unit: 'dodges', xpReward: 75, metric: 'bestConsecutiveDodges' },
+  { id: 'obstacle_master', category: 'skill', title: 'Obstacle Master', description: 'Dodge 750 obstacles in total.', target: 750, unit: 'dodges', xpReward: 100, metric: 'totalObstaclesDodged' },
+  { id: 'lightning_reflexes', category: 'skill', title: 'Lightning Reflexes', description: 'Dodge 75 obstacles in a single run.', target: 75, unit: 'dodges', xpReward: 100, metric: 'bestDodgesInRun' },
   { id: 'no_looking_back', category: 'skill', title: 'No Looking Back', description: `Complete a ${NO_LOOKING_BACK_MIN_M}m+ run without using a revive.`, target: 1, unit: 'run', xpReward: 100, metric: 'noReviveQualifyingRuns' },
-  { id: 'power_user', category: 'skill', title: 'Power User', description: 'Activate 5 power-ups in a single run.', target: 5, unit: 'uses', xpReward: 120, metric: 'bestPowerUpsInRun' },
+  { id: 'power_user', category: 'skill', title: 'Power User', description: 'Activate 8 power-ups in a single run.', target: 8, unit: 'uses', xpReward: 120, metric: 'bestPowerUpsInRun' },
 
   // Collection (3)
-  { id: 'coin_hunter', category: 'collection', title: 'Coin Hunter', description: 'Collect 1,000 coins in total.', target: 1000, unit: 'coins', xpReward: 120, metric: 'totalCoinsCollected' },
-  { id: 'coin_millionaire', category: 'collection', title: 'Coin Millionaire', description: 'Collect 10,000 coins in total.', target: 10000, unit: 'coins', xpReward: 300, metric: 'totalCoinsCollected' },
+  { id: 'coin_hunter', category: 'collection', title: 'Coin Hunter', description: 'Collect 3,000 coins in total.', target: 3000, unit: 'coins', xpReward: 120, metric: 'totalCoinsCollected' },
+  { id: 'coin_millionaire', category: 'collection', title: 'Coin Millionaire', description: 'Collect 25,000 coins in total.', target: 25000, unit: 'coins', xpReward: 300, metric: 'totalCoinsCollected' },
   { id: 'treasure_seeker', category: 'collection', title: 'Treasure Seeker', description: 'Collect every special type (Mystery Box, Word Letter, Stall Snatch).', target: SPECIAL_COLLECTIBLE_TYPES.length, unit: 'types', xpReward: 150, metric: 'specialTypesCount' },
 
   // Consistency (4)
-  { id: 'dedicated_runner', category: 'consistency', title: 'Dedicated Runner', description: 'Play on 3 different calendar days.', target: 3, unit: 'days', xpReward: 100, metric: 'daysPlayedCount' },
-  { id: 'weekly_warrior', category: 'consistency', title: 'Weekly Warrior', description: 'Complete 20 runs.', target: 20, unit: 'runs', xpReward: 150, metric: 'totalRuns' },
-  { id: 'the_grinder', category: 'consistency', title: 'The Grinder', description: 'Complete 100 runs.', target: 100, unit: 'runs', xpReward: 300, metric: 'totalRuns' },
-  { id: 'loyal_runner', category: 'consistency', title: 'Loyal Runner', description: 'Play on 7 different calendar days.', target: 7, unit: 'days', xpReward: 200, metric: 'daysPlayedCount' },
+  { id: 'dedicated_runner', category: 'consistency', title: 'Dedicated Runner', description: 'Play on 5 different calendar days.', target: 5, unit: 'days', xpReward: 100, metric: 'daysPlayedCount' },
+  { id: 'weekly_warrior', category: 'consistency', title: 'Weekly Warrior', description: 'Complete 40 runs.', target: 40, unit: 'runs', xpReward: 150, metric: 'totalRuns' },
+  { id: 'the_grinder', category: 'consistency', title: 'The Grinder', description: 'Complete 250 runs.', target: 250, unit: 'runs', xpReward: 300, metric: 'totalRuns' },
+  { id: 'loyal_runner', category: 'consistency', title: 'Loyal Runner', description: 'Play on 14 different calendar days.', target: 14, unit: 'days', xpReward: 200, metric: 'daysPlayedCount' },
 
   // Lahore-Themed (7 — tied to real existing BEATS & LAHORE_NODES triggers)
   {
@@ -483,8 +483,8 @@ export const ACHIEVEMENTS = [
     id: 'lahore_da_sher',
     category: 'lahore',
     title: 'Lahore Da Sher',
-    description: `Complete 10 successful runs (${LAHORE_SUCCESSFUL_RUN_MIN_M}m+ each).`,
-    target: 10,
+    description: `Complete 25 successful runs (${LAHORE_SUCCESSFUL_RUN_MIN_M}m+ each).`,
+    target: 25,
     unit: 'runs',
     xpReward: 200,
     metric: 'successfulRuns',
@@ -512,19 +512,19 @@ export const ACHIEVEMENTS = [
 // Daily challenge pool — deterministically rotates 3 per local calendar date
 export const DAILY_CHALLENGE_POOL = {
   distance: [
-    { id: 'daily_dist_1500', title: 'Evening Jog', description: 'Travel 1,500 metres today.', type: 'distance', target: 1500, xpReward: 100, unit: 'm' },
-    { id: 'daily_dist_2000', title: 'Canal Cruise', description: 'Travel 2,000 metres today.', type: 'distance', target: 2000, xpReward: 100, unit: 'm' },
-    { id: 'daily_dist_3000', title: 'Mall Road Marathon', description: 'Travel 3,000 metres today.', type: 'distance', target: 3000, xpReward: 150, unit: 'm' },
+    { id: 'daily_dist_1500', title: 'Evening Jog', description: 'Travel 2,500 metres today.', type: 'distance', target: 2500, xpReward: 100, unit: 'm' },
+    { id: 'daily_dist_2000', title: 'Canal Cruise', description: 'Travel 3,500 metres today.', type: 'distance', target: 3500, xpReward: 100, unit: 'm' },
+    { id: 'daily_dist_3000', title: 'Mall Road Marathon', description: 'Travel 5,000 metres today.', type: 'distance', target: 5000, xpReward: 150, unit: 'm' },
   ],
   coins: [
-    { id: 'daily_coins_100', title: 'Pocket Change', description: 'Collect 100 coins today.', type: 'coins', target: 100, xpReward: 100, unit: 'coins' },
-    { id: 'daily_coins_150', title: 'Bazaar Haul', description: 'Collect 150 coins today.', type: 'coins', target: 150, xpReward: 100, unit: 'coins' },
-    { id: 'daily_coins_250', title: 'Golden Pockets', description: 'Collect 250 coins today.', type: 'coins', target: 250, xpReward: 150, unit: 'coins' },
+    { id: 'daily_coins_100', title: 'Pocket Change', description: 'Collect 250 coins today.', type: 'coins', target: 250, xpReward: 100, unit: 'coins' },
+    { id: 'daily_coins_150', title: 'Bazaar Haul', description: 'Collect 400 coins today.', type: 'coins', target: 400, xpReward: 100, unit: 'coins' },
+    { id: 'daily_coins_250', title: 'Golden Pockets', description: 'Collect 600 coins today.', type: 'coins', target: 600, xpReward: 150, unit: 'coins' },
   ],
   obstacles: [
-    { id: 'daily_dodge_30', title: 'Quick Feet', description: 'Dodge 30 obstacles today.', type: 'obstacles', target: 30, xpReward: 100, unit: 'dodges' },
-    { id: 'daily_dodge_40', title: 'Traffic Weaver', description: 'Dodge 40 obstacles today.', type: 'obstacles', target: 40, xpReward: 150, unit: 'dodges' },
-    { id: 'daily_dodge_60', title: 'Untouchable Day', description: 'Dodge 60 obstacles today.', type: 'obstacles', target: 60, xpReward: 150, unit: 'dodges' },
+    { id: 'daily_dodge_30', title: 'Quick Feet', description: 'Dodge 75 obstacles today.', type: 'obstacles', target: 75, xpReward: 100, unit: 'dodges' },
+    { id: 'daily_dodge_40', title: 'Traffic Weaver', description: 'Dodge 110 obstacles today.', type: 'obstacles', target: 110, xpReward: 150, unit: 'dodges' },
+    { id: 'daily_dodge_60', title: 'Untouchable Day', description: 'Dodge 150 obstacles today.', type: 'obstacles', target: 150, xpReward: 150, unit: 'dodges' },
   ],
 };
 

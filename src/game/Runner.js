@@ -549,13 +549,12 @@ export class Runner {
       if (Math.abs(sn.z - this.z) > 1.6) continue;
       if (!this._inLane(sn.lane)) continue;
       sn.taken = true;
-      sn.reactT = 2.4;
       this.snatchT = 0.42;
       this.snatchSide = sn.sideSign || (sn.lane === 0 ? -1 : 1);
       this.chaserHotT = Math.max(this.chaserHotT, 3.2);
       if (sn.prop) sn.prop.visible = false;
       if (sn.ring) sn.ring.visible = false;
-      this.bus.emit('snatch', { item: sn.item, z: sn.z, lane: sn.lane, sideSign: sn.sideSign });
+      this.bus.emit('snatch', { item: sn.item, prop: sn.prop, z: sn.z, lane: sn.lane, sideSign: sn.sideSign });
     }
 
     for (const p of track.activePowerups) {

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
+import { restVendor, updateVendor } from '../world/Vendor.js';
 import { CONFIG, LANE_X, SEGMENT_LENGTH, ROW_SPACING, ROWS_PER_SEGMENT } from '../core/Config.js';
 import { Pool } from '../core/Pool.js';
 import { Rng } from '../core/Rng.js';
 import { log } from '../core/Log.js';
 import { cellRequirement, CHARS } from './segments.js';
 import { solveRows } from './validator.js';
-import { pickPowerup } from './Powerups.js';
 import { KIT } from '../world/WorldKit.js';
 import { RAIL } from '../world/RailKit.js';
 import { STREET } from '../world/StreetKit.js';
@@ -78,6 +78,7 @@ export class Track {
       pu_rickshaw: P(() => outlined(KIT.buildPowerup(this.M, 'rickshaw'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0.38, 0); }, 'pu_rickshaw'),
       pu_cycle: P(() => outlined(KIT.buildPowerup(this.M, 'cycle'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0.42, 0); }, 'pu_cycle'),
       pu_hyper: P(() => outlined(KIT.buildPowerup(this.M, 'hyper'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_hyper'),
+      pu_patang: P(() => outlined(KIT.buildPowerup(this.M, 'patang'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_patang'),
       fork: P(() => this._makeForkGantry(), (o) => { o.visible = true; if (o.userData.armLeft) o.userData.armLeft.visible = true; if (o.userData.armRight) o.userData.armRight.visible = true; }, 'fork'),
       mysteryBox: P(() => outlined(KIT.buildMysteryBox(), 0.02), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'mysteryBox'),
       wordLetter: P(() => KIT.buildWordLetter('L'), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'wordLetter')
@@ -736,15 +737,15 @@ export class Track {
     const key = `${item.id}${sideSign}`;
     const pool = this.stallPools[key] || (this.stallPools[key] = new Pool(
       () => LAHORE_CROWD.buildRerhiStall(item.id, sideSign),
-      (o) => { o.visible = o.userData.prop.visible = o.userData.ring.visible = true; },
+      (o) => { o.visible = o.userData.prop.visible = o.userData.ring.visible = true; restVendor(o); },
       { label: `stall:${key}`, warnAt: 12 }
     ));
     const grp = pool.acquire();
     grp.position.set(sideSign * 4.22, 0.22, localZ);
     seg.group.add(grp);
 
-    const { prop, ring, vendor } = grp.userData;
-    const entry = { obj: grp, prop, ring, vendor, lane, z: worldZ, sideSign, taken: false, reactT: 0, item, pool };
+    const { prop, ring } = grp.userData;
+    const entry = { obj: grp, prop, ring, lane, z: worldZ, sideSign, taken: false, item, pool };
     seg.snatches.push(entry);
     this.activeSnatches.push(entry);
   }
@@ -763,9 +764,9 @@ export class Track {
     }
     if (!options.length) return;
     const spot = options[Math.floor(rng.next() * options.length)];
-    // Randomized bag-shuffled draw across all 9 power-ups + signature bias for active runner!
+    // Randomized bag-shuffled draw across every power-up + signature bias for active runner!
     if (!this._puBag.length) {
-      this._puBag = ['jetpack', 'magnet', 'sneakers', 'rickshaw', 'cycle', 'shield', 'double', 'boost', 'hyper'];
+      this._puBag = ['jetpack', 'magnet', 'sneakers', 'rickshaw', 'cycle', 'shield', 'double', 'boost', 'hyper', 'patang', 'patang'];
       if (this.characterFavorPowerup && !this._puBag.includes(this.characterFavorPowerup)) {
         this._puBag.push(this.characterFavorPowerup);
       }
@@ -808,7 +809,7 @@ export class Track {
 
   _maybeMysteryOrWord(seg, desc, rng) {
     if (desc.index < 2) return;
-    if (!rng.chance(0.26)) return;
+    if (!rng.chance(0.42)) return;
     const options = [];
     for (let r = 2; r < ROWS_PER_SEGMENT - 1; r++) {
       for (let l = 0; l < 3; l++) {
@@ -819,7 +820,7 @@ export class Track {
     const spot = options[Math.floor(rng.next() * options.length)];
     const worldZ = seg.zStart + spot.r * ROW_SPACING + ROW_SPACING / 2;
 
-    const isBox = rng.chance(0.42);
+    const isBox = rng.chance(0.24);
     if (isBox) {
       const obj = this.pools.mysteryBox.acquire();
       obj.position.set(LANE_X[spot.l], 0.78, spot.r * ROW_SPACING + ROW_SPACING / 2);
@@ -829,9 +830,7 @@ export class Track {
       seg.mysteryBoxes.push(entry);
       this.activeMysteryBoxes.push(entry);
     } else {
-      const allLetters = ['L', 'A', 'H', 'O', 'R', 'E'];
-      const needed = typeof this.getNeededWordLetters === 'function' ? this.getNeededWordLetters() : null;
-      const poolLetters = needed && needed.length ? needed : allLetters;
+      const poolLetters = this.getNeededWordLetters();
       const ltr = poolLetters[Math.floor(rng.next() * poolLetters.length)];
       const obj = this.pools.wordLetter.acquire();
       KIT.setWordLetterFace?.(obj, ltr);
@@ -1367,32 +1366,9 @@ export class Track {
     this._drawCoins(playerZ);
     for (const sn of this.activeSnatches) {
       const sz = sn.z - playerZ;
-      if (sz < -6 || sz > 64) continue;
-      if (!sn.taken && sn.prop) {
-        sn.prop.rotation.y += dt * 3.2;
-        sn.ring.rotation.y -= dt * 2.2;
-      }
-      if (sn.reactT > 0 && sn.vendor) {
-        sn.reactT = Math.max(0, sn.reactT - dt);
-        const vu = sn.vendor.userData;
-        if (vu?.isRiggedCrowd && vu.mixer) {
-          const w = vu.actions?.wave || vu.actions?.idle;
-          if (w && vu.activeAction !== w) {
-            w.reset().fadeIn(0.12).play();
-            vu.activeAction?.fadeOut(0.12);
-            vu.activeAction = w;
-          }
-          vu.mixer.update(dt);
-        } else {
-          const armL = sn.vendor.getObjectByName('npcArmL');
-          const armR = sn.vendor.getObjectByName('npcArmR');
-          const body = sn.vendor.getObjectByName('npcBody');
-          const wave = Math.sin(t * 22) * 0.35;
-          if (armL) { armL.rotation.x = -2.4 + wave; armL.rotation.z = 0.25; }
-          if (armR) { armR.rotation.x = -2.4 - wave; armR.rotation.z = -0.25; }
-          if (body) body.position.y = (sn.vendor.userData.baseY ?? 0) + Math.abs(Math.sin(t * 16)) * 0.08;
-        }
-      }
+      if (sz < -40 || sz > 40 || (sz < -6 && !sn.taken)) continue;
+      if (!sn.taken) sn.ring.scale.setScalar(1 + Math.sin(t * 6) * 0.08);
+      updateVendor(sn, dt, t, { dz: sz, x: this.runnerLaneX || 0, speed: this.runnerSpeed || 0 });
     }
     for (const p of this.activePowerups) {
       const o = p.obj;

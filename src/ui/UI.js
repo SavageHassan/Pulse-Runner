@@ -1,16 +1,22 @@
 import { renderMedalSvg } from './ProgressionArt.js';
 import { t, applyStaticStrings } from './i18n.js';
 import { COSMETICS, cosmeticById, characterMeta, unlockProgress } from '../game/Cosmetics.js';
-import { POWERUPS, POWERUP_IDS } from '../game/Powerups.js';
-import { dayKey } from '../game/Goals.js';
+import { POWERUPS, POWERUP_IDS, upgradeCost } from '../game/Powerups.js';
+import { multiplierOf } from '../game/Missions.js';
+import { leaveBoard, loadBoard, newPlayerId, submitScore } from '../core/Scores.js';
+import { dailyStreak, dayKey } from '../game/Goals.js';
 import { ART_ASSETS } from '../world/ArtAssets.js';
+import { BOOSTS, BOXES, KITES, PACK, RIDES, boostPrice, dealOf, skipPrice, skippable } from '../game/Shop.js';
 import { MENU_ART } from '../world/MenuArt.js';
+import { logoSvg } from './Brand.js';
 import { STORY_PANELS } from '../world/StoryArt.js';
 import { LAHORE_NODES, LAHORE_NODE_LIST, renderLahoreMiniMap, renderFullLahoreMap } from '../world/LahoreMap.js';
 import { svgIcon } from './Icons.js';
 import { ProgressionUI } from './ProgressionUI.js';
 
 const $ = (id) => document.getElementById(id);
+
+const boxSvg = (c, size) => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><g stroke="#3a1024" stroke-width="3" stroke-linejoin="round"><path d="M14 44h72v42a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5z" fill="${c}"/><path d="M42 44h16v47H42z" fill="#fbd13d"/><g class="box-lid"><path d="M9 28h82v18H9z" fill="${c}"/><path d="M41 28h18v18H41z" fill="#ffe680"/><path d="M50 27C40 8 22 10 25 20c2 7 15 8 25 7 10 1 23 0 25-7 3-10-15-12-25 7z" fill="#fbd13d"/></g></g><g fill="#fff3cf"><circle cx="28" cy="67" r="7"/><circle cx="72" cy="67" r="7"/></g><g fill="#0f7a5a"><circle cx="28" cy="67" r="3"/><circle cx="72" cy="67" r="3"/></g></svg>`;
 
 /**
  * Screen and HUD controller. Pure DOM: large touch targets, safe-area padding
@@ -24,7 +30,7 @@ export class UI {
       home: $('screen-home'), tutorial: $('screen-tutorial'), pause: $('screen-pause'),
       results: $('screen-results'), settings: $('screen-settings'),
       cosmetics: $('screen-cosmetics'), goals: $('screen-goals'), story: $('screen-story'), map: $('screen-map'), cutscene: $('screen-cutscene'), shop: $('screen-shop'), daily: $('screen-daily'),
-      progression: $('screen-progression')
+      progression: $('screen-progression'), ranks: $('screen-ranks')
     };
     this.progressionUI = new ProgressionUI(bus);
     this.hud = $('hud');
@@ -39,6 +45,7 @@ export class UI {
     };
     this.current = 'home';
     this.settingsReturn = 'home';
+    this.revivePrice = 1;   // revives, or hundreds of coins, for the next one this run
     applyStaticStrings();
     this._wire();
   }
@@ -89,6 +96,27 @@ export class UI {
     click('btn-pause-restart', () => this.bus.emit('ui:play'));
     click('btn-revive', () => this.bus.emit('ui:revive'));
     click('btn-shop', () => { this.shopReturn = 'home'; this.bus.emit('ui:openShop'); this.show('shop'); });
+    $('shop-tabs').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tab]');
+      if (!b) return;
+      this._shopTab = b.dataset.tab;
+      this.bus.emit('sfx', 'ui');
+      this.renderShop(...this._shopArgs);
+      this.screens.shop.querySelector('.scroll').scrollTop = 0;
+    });
+    $('shop-body').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b) { const [act, arg] = JSON.parse(b.dataset.act); this.bus.emit(`ui:${act}`, arg); }
+    });
+    // Pressed, not clicked: a run does not wait for the finger to lift
+    $('start-boosts').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-boost]'); if (b) { e.stopPropagation(); this.bus.emit('ui:useBoost', b.dataset.boost); } });
+    $('btn-ride').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.bus.emit('ui:useBoost', 'ride'); });
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || e.target.matches?.('input')) return;
+      if (e.code === 'KeyR') this.bus.emit('ui:useBoost', 'ride');
+      const b = /^Digit[1-4]$/.test(e.code) && $('start-boosts').children[e.code[5] - 1];
+      if (b && !$('start-boosts').hidden) this.bus.emit('ui:useBoost', b.dataset.boost);
+    });
     click('btn-shop-back', () => {
       const ret = this.shopReturn || 'home';
       this.shopReturn = 'home';
@@ -102,9 +130,9 @@ export class UI {
     click('btn-top-revives', () => { this.shopReturn = 'home'; this.bus.emit('ui:openShop'); this.show('shop'); });
     click('btn-top-coins', () => { this.shopReturn = 'home'; this.bus.emit('ui:openShop'); this.show('shop'); });
     click('btn-districts', () => this.show('story'));
-    // Inject Nano Banana transparent 3D graffiti logo & 4 illustrated bottom nav tiles!
+    // Logo and the 4 illustrated bottom nav tiles!
     const setImg = (id, src) => { const el = $(id); if (el && src) el.src = src; };
-    setImg('nb-logo-img', MENU_ART.logo);
+    document.getElementById('home-logo').innerHTML = logoSvg();
     setImg('nb-nav-missions', MENU_ART.missions);
     setImg('nb-nav-runners', MENU_ART.runners);
     setImg('nb-nav-shop', MENU_ART.shop);
@@ -129,6 +157,12 @@ export class UI {
       this.show(ret);
     });
     click('btn-goals', () => { this.progressionUI.renderChallenges(); this.show('goals'); });
+    click('btn-ranks', () => { this.show('ranks'); this._loadRanks('week'); });
+    click('btn-ranks-back', () => this.show('home'));
+    click('btn-ranks-week', () => this._loadRanks('week'));
+    click('btn-ranks-all', () => this._loadRanks('all'));
+    click('btn-ranks-leave', () => this._leaveRanks());
+    $('ranks-join').addEventListener('submit', (e) => { e.preventDefault(); this._joinRanks(); });
     click('btn-goals-back', () => this.show('home'));
     click('btn-cosmetics', () => { this.cosReturn = 'home'; this.show('cosmetics'); });
     click('btn-cos-back', () => {
@@ -215,6 +249,13 @@ export class UI {
     gap.textContent = text;
   }
 
+  /** The word being hunted this time, found letters lit. */
+  setWord({ word, got }) {
+    const el = $('hud-word');
+    el.setAttribute('aria-label', `Word hunt: ${word}, ${got.filter(Boolean).length} of ${word.length} letters`);
+    el.innerHTML = [...word].map((c, i) => `<i${got[i] ? ' class="on"' : ''}>${c}</i>`).join('');
+  }
+
   /** One-line lesson over the road; null clears it. */
   setHint(text) {
     if (text === this._hint) return;
@@ -240,14 +281,19 @@ export class UI {
     if (!b) return;
     if (!s) { b.hidden = true; this._dashSig = null; return; }
     b.hidden = false;
-    const sig = `${s.charges}|${s.ready}|${s.active}|${s.active ? Math.ceil(s.seconds * 4) : 0}`;
+    const sig = `${!!s.trap}|${s.charges}|${s.ready}|${s.active}|${s.active ? Math.ceil(s.seconds * 4) : 0}`;
     if (sig === this._dashSig) return;
     this._dashSig = sig;
-    this.el.dashCount.textContent = s.charges;
-    b.classList.toggle('empty', s.charges === 0 && !s.active);
+    // With an officer ahead the same button throws the kite
+    b.classList.toggle('trap', !!s.trap);
+    b.setAttribute('aria-label', s.trap ? 'Throw the Kite Trap' : 'Fire Turbo Dash');
+    b.querySelector('.dash-glyph').innerHTML = s.trap ? svgIcon('patang', 34) : '&#10219;';
+    b.querySelector('.dash-label').textContent = s.trap ? 'KITE' : t('hud.dash');
+    this.el.dashCount.textContent = s.trap ? '!' : s.charges;
+    b.classList.toggle('empty', s.charges === 0 && !s.active && !s.trap);
     b.classList.toggle('ready', s.ready);
     b.classList.toggle('active', s.active);
-    b.disabled = !s.ready;
+    b.disabled = !s.ready && !s.trap;
     this.el.dashRing.style.setProperty('--p', s.active && s.total ? String((s.seconds / s.total) * 100) : '0');
   }
 
@@ -372,6 +418,8 @@ export class UI {
     if (this.el.homeCoins) this.el.homeCoins.textContent = Math.floor(profile.coins || 0).toLocaleString();
     const revEl = $('home-revives');
     if (revEl) revEl.textContent = profile.revives ?? 2;
+    $('nav-mult').textContent = `×${multiplierOf(profile)}`;
+    this._profile = profile;
     const allG = [...(profile.goals?.daily || []), ...(profile.goals?.weekly || [])];
     const snap = progressionSnap || this.progressionUI.manager?.getSnapshot();
     const mDot = $('missions-dot');
@@ -388,18 +436,11 @@ export class UI {
   _refreshReviveBtn(profile) {
     const btn = $('btn-revive');
     if (!btn) return;
-    const rev = profile?.revives || 0;
-    const coins = profile?.coins || 0;
-    if (rev > 0) {
-      btn.disabled = false;
-      btn.innerHTML = `${svgIcon('bolt', 18)} <span>Revive &amp; Keep Running</span> <small class="res-rev-tag">${rev} LEFT</small>`;
-    } else if (coins >= 100) {
-      btn.disabled = false;
-      btn.innerHTML = `${svgIcon('bolt', 18)} <span>Revive &amp; Keep Running</span> <small class="res-rev-tag res-rev-coin">${svgIcon('coin', 13)} 100</small>`;
-    } else {
-      btn.disabled = true;
-      btn.innerHTML = `${svgIcon('bolt', 18)} <span>Need 1 Revive or 100 Coins</span>`;
-    }
+    const rev = profile?.revives || 0, coins = profile?.coins || 0, n = this.revivePrice;
+    btn.disabled = rev < n && coins < n * 100;
+    btn.innerHTML = btn.disabled
+      ? `${svgIcon('bolt', 18)} <span>Need ${n} ${n > 1 ? 'Revives' : 'Revive'} or ${(n * 100).toLocaleString()} Coins</span>`
+      : `${svgIcon('bolt', 18)} <span>Revive &amp; Keep Running</span> ${rev >= n ? `<small class="res-rev-tag">USE ${n} OF ${rev}</small>` : `<small class="res-rev-tag res-rev-coin">${svgIcon('coin', 13)} ${(n * 100).toLocaleString()}</small>`}`;
   }
 
   _refreshResultsTeaser(profile) {
@@ -415,7 +456,7 @@ export class UI {
       const ratio = prog.need > 0 ? prog.have / prog.need : 0;
       if (ratio >= bestRatio) {
         bestRatio = ratio;
-        bestRunner = { c, prog, meta: characterMeta(c.id) };
+        bestRunner = { c, prog };
       }
     }
     const titleEl = $('res-teaser-title');
@@ -423,16 +464,13 @@ export class UI {
     const barEl = $('res-teaser-bar');
     const subEl = $('res-teaser-sub');
     if (bestRunner) {
-      const { c, prog, meta } = bestRunner;
+      const { c, prog } = bestRunner;
       const pct = Math.max(8, Math.min(100, Math.round((prog.have / prog.need) * 100)));
-      const canBuy = meta.price > 0 && (profile.coins || 0) >= meta.price;
       card.hidden = false;
       if (titleEl) titleEl.innerHTML = `${svgIcon('runner', 15)} Next Runner: ${c.name}`;
-      if (ctaEl) ctaEl.textContent = canBuy ? 'UNLOCK NOW' : 'RUNNERS';
-      if (barEl) barEl.style.width = `${canBuy ? 100 : pct}%`;
-      if (subEl) subEl.textContent = canBuy
-        ? `Ready! Unlock ${c.name} for ${meta.price.toLocaleString()} coins.`
-        : `${Math.floor(prog.have).toLocaleString()} / ${prog.need.toLocaleString()} (${c.unlock.label})`;
+      if (ctaEl) ctaEl.textContent = 'RUNNERS';
+      if (barEl) barEl.style.width = `${pct}%`;
+      if (subEl) subEl.textContent = `${c.unlock.label}: ${Math.floor(prog.have).toLocaleString()} / ${prog.need.toLocaleString()}`;
       card.onclick = () => {
         this.bus.emit('sfx', 'ui');
         this.cosReturn = 'results';
@@ -445,7 +483,7 @@ export class UI {
     for (const id of POWERUP_IDS) {
       const lv = profile.upgrades?.[id] || 1;
       if (lv < 5) {
-        const cost = lv * 200;
+        const cost = upgradeCost(lv);
         if (!nextPu || cost < nextPu.cost) nextPu = { id, def: POWERUPS[id], lv, cost };
       }
     }
@@ -469,6 +507,7 @@ export class UI {
 
   showResults({ score, distance, capsules, best, isPB, notes, beatName, crashKind, profile, progressionSummary = null, progressionSnap = null }) {
     this._lastProfile = profile;
+    this.setOnlineRank(null);
     this._lastResults = { score, distance, capsules, best, isPB };
     try { this.progressionUI.renderPostRunSummary(progressionSummary, progressionSnap); } catch {}
     if (this._resAnimId) {
@@ -690,12 +729,16 @@ export class UI {
       tile.type = 'button';
       tile.className = 'rm-tile';
       tile.dataset.id = c.id;
+      const locked = !profile.cosmetics.owned.includes(c.id);
       tile.classList.toggle('sel', profile.cosmetics.selected === c.id);
-      tile.innerHTML = `<img src="./images/runners/${c.id}.webp" alt="" width="560" height="840" decoding="async"><i>${svgIcon('check', 15)}</i><b>${c.name.split(' - ')[0]}</b>`;
+      tile.classList.toggle('lock', locked);
+      tile.setAttribute('aria-label', `${c.name}${locked ? `, locked. ${c.unlock.label}` : ''}`);
+      tile.innerHTML = `<img src="./images/runners/${c.id}.webp" alt="" width="560" height="840" decoding="async"><i>${svgIcon(locked ? 'lock' : 'check', 15)}</i><b>${c.name.split(' - ')[0]}</b>`;
       tile.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); this._viewRunner(c.id); });
       return tile;
     }));
-    $('rm-count').textContent = COSMETICS.length;
+    $('rm-count').textContent = `${COSMETICS.filter((c) => profile.cosmetics.owned.includes(c.id)).length}/${COSMETICS.length}`;
+    this._profile = profile;
     $('rm-pick').onclick = () => { this.bus.emit('sfx', 'ui'); onSelect(this._viewed); };
     this._wornRunner = profile.cosmetics.selected;
     this._viewRunner(this._wornRunner);
@@ -713,8 +756,12 @@ export class UI {
     $('rm-role').textContent = meta.role;
     $('rm-power').innerHTML = `${svgIcon('hyper', 16)}<span><b>${meta.specialName}</b>${meta.specialBlurb}</span>`;
     const pick = $('rm-pick');
-    pick.innerHTML = worn ? `${svgIcon('check', 20)} ${t('cos.selected')}` : t('cos.select');
-    pick.disabled = worn;
+    const locked = !this._profile.cosmetics.owned.includes(id), p = unlockProgress(c, this._profile.stats);
+    pick.classList.toggle('lock', locked);
+    pick.style.setProperty('--p', `${(p.have / p.need) * 100}%`);
+    pick.innerHTML = locked ? `${svgIcon('lock', 20)}<span>${c.unlock.label}<small>${Math.floor(p.have).toLocaleString()} / ${p.need.toLocaleString()}</small></span>`
+      : worn ? `${svgIcon('check', 20)} ${t('cos.selected')}` : t('cos.select');
+    pick.disabled = worn || locked;
     for (const tile of $('cosmetic-grid').children) {
       tile.classList.toggle('view', tile.dataset.id === id);
       tile.setAttribute('aria-pressed', tile.dataset.id === id);
@@ -722,48 +769,75 @@ export class UI {
   }
 
   // -------------------------------------------------------------- shop -----
-  renderShop(profile, onUpgrade, onBuyRevive) {
-    const coinsEl = $('shop-coins');
-    if (coinsEl) coinsEl.textContent = Math.floor(profile.coins || 0).toLocaleString();
-    const grid = $('shop-grid');
-    if (!grid) return;
-    grid.textContent = '';
+  renderShop(profile, kitePicture) {
+    this._shopArgs = [profile, kitePicture];
+    $('shop-coins').textContent = Math.floor(profile.coins).toLocaleString();
+    const tab = this._shopTab ||= 'boosts', deal = dealOf(profile), body = $('shop-body');
+    for (const b of document.querySelectorAll('#shop-tabs [data-tab]')) b.setAttribute('aria-pressed', String(b.dataset.tab === tab));
+    const cost = (n) => `${svgIcon('coin', 15)} ${n.toLocaleString()}`;
+    const btn = (act, label, price, cls = '') => `<button type="button" class="sh-buy ${cls}" data-act='${JSON.stringify(act)}' ${price > profile.coins ? 'aria-disabled="true"' : ''}>${label}</button>`;
+    const card = (color, art, name, text, foot, tag = '') => `<article class="sh-card"><div class="sh-art" style="--c:${color}">${art}${tag}</div><h3>${name}</h3>${text ? `<p>${text}</p>` : ''}<div class="sh-foot">${foot}</div></article>`;
+    const have = (n) => `<span class="sh-have">You have ${n}</span>`;
+    const boost = (id) => {
+      const d = BOOSTS[id], n = id === 'revive' ? profile.revives : profile.bag[id], one = boostPrice(profile, id), five = boostPrice(profile, id, PACK);
+      const was = deal === id ? `<s>${d.price}</s> ` : '';
+      return card(d.color, svgIcon(d.icon, 58), d.name, d.text,
+        btn(['buyBoost', { id, n: 1 }], `${was}${cost(one)}`, one) + btn(['buyBoost', { id, n: PACK }], `<small>${PACK} for</small> ${cost(five)}`, five, 'alt'),
+        have(n) + (deal === id ? '<span class="sh-deal">40% off today</span>' : ''));
+    };
+    const wear = (kind, id, d, art, color, text) => {
+      const mine = profile[kind], on = mine.selected === id;
+      const foot = on ? `<span class="sh-on">${svgIcon('check', 16)} ${kind === 'kites' ? 'Wearing' : 'Using'}</span>`
+        : mine.owned.includes(id) ? btn(['pick', { kind, id }], kind === 'kites' ? 'Wear' : 'Use', 0, 'alt') : btn(['pick', { kind, id }], cost(d.price), d.price);
+      return card(color, art, d.name, text, foot);
+    };
+    const pages = {
+      boosts: () => {
+        const m = skippable(profile), price = skipPrice(profile), order = Object.keys(BOOSTS).sort((a, b) => (b === deal) - (a === deal));
+        return `<div class="sh-grid">${order.map(boost).join('')}${m ? card('#7c3aed', svgIcon('skip', 58), 'Mission Skip', `Finishes this one now: ${m.text}.`, btn(['skipMission'], cost(price), price)) : ''}</div>
+          <p class="footnote">Start boosts appear as buttons in the first seconds of a run. Tap the ones you want to use.</p>`;
+      },
+      style: () => `<h3 class="sh-h">Kites</h3><div class="sh-grid">${Object.entries(KITES).map(([id, d]) => wear('kites', id, d, `<img class="sh-kite" src="${kitePicture(id)}" alt="">`, '#7cc7ef')).join('')}</div>
+          <p class="footnote">Your runner steals it and carries it all the way. Mehki, the Cyber-Bot and Rex don't wear one on their backs.</p>
+          <h3 class="sh-h">Rides</h3><div class="sh-grid">${Object.entries(RIDES).map(([id, d]) => wear('rides', id, d, svgIcon(d.icon, 64), d.color, d.text)).join('')}</div>
+          <p class="footnote">This is what a Ride Pass gives you.</p>`,
+      upgrades: () => `<div class="sh-grid">${POWERUP_IDS.map((id) => {
+        const d = POWERUPS[id], lv = profile.upgrades[id] || 1, price = upgradeCost(lv);
+        return card(`#${d.color.toString(16).padStart(6, '0')}`, svgIcon(id, 58), d.name, d.blurb,
+          `<span class="lv-pips" role="img" aria-label="Level ${lv} of 5">${[1, 2, 3, 4, 5].map((n) => `<i${n <= lv ? ' class="on"' : ''}></i>`).join('')}</span>`
+          + (lv >= 5 ? `<span class="sh-on">${svgIcon('check', 16)} Top level</span>` : btn(['upgrade', id], cost(price), price)));
+      }).join('')}</div><p class="footnote">Each level makes the power-up last longer, or lets you carry one more.</p>`,
+      boxes: () => `<div class="sh-grid sh-wide">${Object.entries(BOXES).map(([id, b]) => card(b.color, boxSvg(b.color, 104), b.name,
+        `<span class="sh-odds">${b.prizes.map((p) => `<span>${p.text}</span><b>${p.odds}%</b>`).join('')}</span>`, btn(['openBox', id], `Open ${cost(b.price)}`, b.price))).join('')}</div>`
+    };
+    body.innerHTML = pages[tab]();
+  }
 
-    // Revive token pack card
-    const revCard = document.createElement('div');
-    revCard.className = 'shop-card';
-    revCard.innerHTML = `<b>${svgIcon('bolt', 16)} Revive</b><small>You have ${profile.revives || 0}</small><small>Continue running right where you fell with brief invulnerability.</small>`;
-    const revBtn = document.createElement('button');
-    revBtn.className = 'btn btn-primary';
-    revBtn.type = 'button';
-    revBtn.style.minHeight = '40px';
-    revBtn.style.fontSize = '13px';
-    revBtn.innerHTML = `Buy 1 Revive: ${svgIcon('coin', 14)} 150`;
-    revBtn.disabled = (profile.coins || 0) < 150;
-    revBtn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onBuyRevive(); });
-    revCard.appendChild(revBtn);
-    grid.appendChild(revCard);
+  showPrize(kind, prize, kitePicture) {
+    const el = $('prize'), color = BOXES[kind].color;
+    el.innerHTML = `<div class="pz-box">${boxSvg(color, 190)}</div><div class="pz-out" role="status"><div class="pz-art">${prize.kite ? `<img class="sh-kite" src="${kitePicture(prize.kite)}" alt="">` : svgIcon(prize.icon, 110)}</div><b>${prize.text}</b><button type="button" class="sh-buy">Collect</button></div>`;
+    el.hidden = false;
+    this.bus.emit('sfx', 'rustle');
+    const show = () => { if (el.classList.contains('open')) return; el.classList.add('open'); this.bus.emit('sfx', 'rewardUnlock'); el.querySelector('button').focus(); };
+    el.classList.remove('open');
+    clearTimeout(this._prizeT);
+    this._prizeT = setTimeout(show, 1100);
+    el.onclick = () => { if (!el.classList.contains('open')) { clearTimeout(this._prizeT); show(); } else el.hidden = true; };
+  }
 
-    // 8 Power-Up Upgrade cards (Lv 1 -> Lv 5)
-    for (const id of POWERUP_IDS) {
-      const def = POWERUPS[id];
-      const lv = profile.upgrades?.[id] || 1;
-      const cost = lv * 200;
-      const card = document.createElement('div');
-      card.className = 'shop-card';
-      const art = id === 'rickshaw' && ART_ASSETS.rickshawPortrait ? `<img src="${ART_ASSETS.rickshawPortrait}" alt="Rickshaw" style="width:52px;height:52px;border-radius:10px;object-fit:cover;float:right;margin-left:8px;border:2px solid #facc15">` : '';
-      card.innerHTML = `${art}<b>${svgIcon(id, 16)} ${def.name}</b><span class="lv-pips" role="img" aria-label="Level ${lv} of 5">${[1, 2, 3, 4, 5].map((n) => `<i${n <= lv ? ' class="on"' : ''}></i>`).join('')}</span><small>${def.blurb}</small>`;
-      const btn = document.createElement('button');
-      btn.className = lv >= 5 ? 'btn btn-quiet' : 'btn btn-primary';
-      btn.type = 'button';
-      btn.style.minHeight = '40px';
-      btn.style.fontSize = '13px';
-      btn.innerHTML = lv >= 5 ? `MAX LEVEL ${svgIcon('check', 14)}` : `Upgrade Lv ${lv + 1}: ${svgIcon('coin', 14)} ${cost}`;
-      btn.disabled = lv >= 5 || (profile.coins || 0) < cost;
-      btn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onUpgrade(id, cost); });
-      card.appendChild(btn);
-      grid.appendChild(card);
-    }
+  /** Boosts from the bag that can still be used at the start of this run. */
+  setOffers(ids, bag) {
+    const row = $('start-boosts');
+    row.hidden = !ids.length;
+    row.innerHTML = ids.map((id, i) => `<button type="button" data-boost="${id}" style="--c:${BOOSTS[id].color}" aria-label="Use ${BOOSTS[id].name}">${svgIcon(BOOSTS[id].icon, 30)}<i>${bag[id]}</i><kbd>${i + 1}</kbd></button>`).join('');
+  }
+
+  setRide(n, ride) {
+    const sig = `${n}${ride}`, b = $('btn-ride');
+    if (sig === this._rideSig) return;
+    this._rideSig = sig;
+    b.hidden = !n;
+    if (n) b.innerHTML = `${svgIcon(ride, 32)}<i>${n}</i><kbd>R</kbd>`;
   }
 
   // ------------------------------------------------------------- daily -----
@@ -778,7 +852,7 @@ export class UI {
       { day: 7, icon: 'coin', text: '1,000 Coins', coins: 1000 }
     ];
     const today = dayKey();
-    const dr = profile.dailyReward || { lastDay: null, streak: 0 };
+    const dr = { ...profile.dailyReward, streak: dailyStreak(profile.dailyReward) };
     const claimedToday = dr.lastDay === today;
     const nextDay = claimedToday ? dr.streak : ((dr.streak % 7) + 1);
 
@@ -807,6 +881,75 @@ export class UI {
     }
   }
 
+  // ---------------------------------------------------------- missions -----
+  /** The current set, wherever it is shown: missions screen, pause and results. */
+  renderMissions(view, mult) {
+    const html = view.length
+      ? `<b class="ms-head"><span>Finish all three</span><em>×${mult} ${svgIcon('arrowRight', 14)} ×${mult + 1} score</em></b>` + view.map((m) => `
+        <div class="ms-row${m.done ? ' done' : ''}">
+          <span>${m.text}</span><small>${m.done ? svgIcon('check', 16) : `${Math.floor(m.have).toLocaleString()}/${m.target.toLocaleString()}`}</small>
+          <i style="--p:${Math.floor((m.have / m.target) * 100)}%"></i>
+        </div>`).join('')
+      : `<b class="ms-head"><span>Every mission set finished</span><em>×${mult} score</em></b>`;
+    for (const el of document.querySelectorAll('[data-missions]')) el.innerHTML = html;
+  }
+
+  // ------------------------------------------------------ online scores -----
+  setOnlineRank(rank) {
+    const el = $('res-online');
+    el.hidden = !rank;
+    if (rank) el.innerHTML = `${svgIcon('trophy', 15)} You are number ${rank.toLocaleString()} online this week`;
+  }
+
+  async _loadRanks(period) {
+    this._period = period;
+    const player = this._profile.player, list = $('ranks-list'), note = $('ranks-note');
+    for (const [id, p] of [['btn-ranks-week', 'week'], ['btn-ranks-all', 'all']]) $(id).setAttribute('aria-pressed', p === period);
+    $('ranks-join').hidden = !!player.name;
+    $('ranks-you').hidden = !player.name;
+    $('ranks-name-shown').textContent = player.name;
+    note.textContent = 'Loading…';
+    list.replaceChildren();
+    let board;
+    try { board = await loadBoard(period, player.id); } catch (e) {
+      if (this._period === period) note.textContent = e.said || 'The score table cannot be reached right now. Your runs still count on this device.';
+      return;
+    }
+    if (this._period !== period) return;
+    note.textContent = board.players ? `${board.players.toLocaleString()} ${board.players === 1 ? 'runner' : 'runners'} ${period === 'week' ? 'this week' : 'so far'}` : 'Nobody is on the table yet. Be the first.';
+    const row = (r) => {
+      const li = document.createElement('li');
+      li.className = `rk${r.me ? ' me' : ''}${r.rank <= 3 ? ` top${r.rank}` : ''}`;
+      li.innerHTML = `<b class="rk-n">${r.rank}</b><img src="./images/runners/${cosmeticById(r.runner).id}.webp" alt="" width="560" height="840" loading="lazy"><span class="rk-who"><b></b><small>${r.distance.toLocaleString()} m</small></span><b class="rk-s">${r.score.toLocaleString()}</b>`;
+      li.querySelector('.rk-who b').textContent = r.name;   // typed by strangers: text only
+      return li;
+    };
+    list.replaceChildren(...board.rows.map(row));
+    if (board.me && !board.rows.some((r) => r.me)) list.append(row(board.me));
+  }
+
+  async _joinRanks() {
+    const profile = this._profile, err = $('ranks-error'), btn = $('btn-ranks-join');
+    const player = { id: profile.player.id || newPlayerId(), name: $('ranks-name').value.trim() };
+    err.textContent = '';
+    btn.disabled = true;
+    try {
+      await submitScore(profile, { score: profile.stats.bestScore, distance: profile.stats.farthest, career: true }, player);
+      profile.player = player;
+      this.bus.emit('ui:saved');
+      this._loadRanks('all');
+    } catch (e) { err.textContent = e.said || 'The score table cannot be reached right now. Try again later.'; }
+    btn.disabled = false;
+  }
+
+  async _leaveRanks() {
+    const profile = this._profile;
+    try { await leaveBoard(profile.player.id); } catch { $('ranks-note').textContent = 'Could not reach the table, so you are still on it. Try again later.'; return; }
+    profile.player = { id: '', name: '' };
+    this.bus.emit('ui:saved');
+    this._loadRanks(this._period);
+  }
+
   // ------------------------------------------------------------- goals -----
   renderGoals(goals, onClaim) {
     const draw = (listEl, items) => {
@@ -830,7 +973,7 @@ export class UI {
         val.innerHTML = g.done ? svgIcon('check', 15) : `${Math.floor(g.progress).toLocaleString()}/${g.target.toLocaleString()}`;
         head.append(name, val);
         const small = document.createElement('small');
-        small.innerHTML = `Reward: ${svgIcon('coin', 12)} +${g.reward} coins and +1x score`;
+        small.innerHTML = `Reward: ${svgIcon('coin', 12)} +${g.reward} coins`;
         const bar = document.createElement('div');
         bar.className = 'bar';
         const fill = document.createElement('i');

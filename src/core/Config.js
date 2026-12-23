@@ -106,8 +106,7 @@ export const CONFIG = {
     // the moment (a dense stretch, or the Surge on your heels) is a decision,
     // where auto-firing is just a thing that happens to you.
     dashCharges: 2,
-    doubleSeconds: 11,
-    shieldHits: 1
+    doubleSeconds: 11
   },
 
   ghost: {

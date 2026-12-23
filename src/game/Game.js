@@ -27,24 +27,24 @@ import {
   HEIST, STALL, TRIP_TIME, arrestAt, arrestBeats, arrestPace, heistCamera, heistCop, heistRunner, ramp, tripPose, vendorTurn
 } from './Scenes.js';
 import { GhostRecorder, GhostPlayer, ghostModeName } from './Ghost.js';
-import { Goals } from './Goals.js';
+import { Goals, dailyStreak, dayKey } from './Goals.js';
+import { bankMissions, missionView, multiplierOf } from './Missions.js';
+import { lettersLeft, newHunt, takeLetter } from './WordHunt.js';
+import { KiteTrap, TRAP, trapPace, trapPath } from '../world/KiteTrap.js';
+import { submitScore } from '../core/Scores.js';
 import { findBlock } from './RoadBlock.js';
 import { Chaser } from './Chaser.js';
-import { PowerupState, POWERUPS } from './Powerups.js';
+import { PowerupState, POWERUPS, upgradeCost } from './Powerups.js';
 import { KIT } from '../world/WorldKit.js';
 import { evaluateUnlocks, cosmeticById, characterMeta } from './Cosmetics.js';
+import { paintPatang, patangPicture } from '../world/Patang.js';
+import { BOOSTS, buyBoost, buySkip, openBox, pick } from './Shop.js';
+import { STANCE, livingPose } from '../world/Stances.js';
 import { AudioManager } from '../audio/AudioManager.js';
 import { UI } from '../ui/UI.js';
 import { t } from '../ui/i18n.js';
 import { hillY, rollHills, seedHills } from '../world/Hills.js';
 import { ProgressionManager } from '../progression/ProgressionManager.js';
-
-const WORD_POOL = ['LAHORE', 'BASANT', 'SHAHI', 'GUDDA', 'HAVELI', 'ANARKALI', 'CHAIWALA', 'RICKSHAW', 'SHALIMAR'];
-function hashStr(str) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
 
 export const STATE = { BOOT: 'boot', HOME: 'home', TUTORIAL: 'tutorial', RUN: 'run', PAUSE: 'pause', RESULTS: 'results' };
 
@@ -80,9 +80,10 @@ export class Game {
       if (!this.profile.cosmetics.owned.includes(id)) this.profile.cosmetics.owned.push(id);
     }
     this.ui.setHome(this.profile, this._notices(), this.progression.getSnapshot());
-    this.ui.renderCosmetics(this.profile, (id) => this._selectCosmetic(id), (id) => this._buyCosmetic(id));
+    this.ui.renderCosmetics(this.profile, (id) => this._selectCosmetic(id));
     this.ui.renderGoals(this.goals, (g) => this._claimGoal(g));
     this.power.setUpgrades(this.profile.upgrades);
+    this._showMissions();
     this.ui.show('home');
     this.state = STATE.HOME;
     this.courier.setState('pose');
@@ -158,6 +159,11 @@ export class Game {
     stall.userData.ring.visible = stall.userData.prop.visible = false;
     stall.visible = false;
     this.scene.add(stall);
+  }
+
+  /** The first tap of the session: sound may start now, and the menu tune with it. */
+  welcome() {
+    this.audio.unlock().then((ok) => { if (ok && this.state === STATE.HOME) this.audio.startMusic('menu'); });
   }
 
   /** Play pressed: the opening is a scene with actors, so wait for them rather than show stand-ins. */
@@ -263,7 +269,8 @@ export class Game {
     // The shopkeeper is one of the crowd: rebuilt once their models are in
     const crowdReady = preloadCrowdModels().then(() => { if (this.state !== STATE.RUN) this._buildOpeningStall(); });
     this._castReady = Promise.allSettled([rigsReady, wardenReady, crowdReady]).then(() => { this._castIn = true; });
-    Promise.allSettled([this._castReady, dropInsReady]).then(() => this._warmGpu());
+    /** Everyone and everything is loaded and has been drawn once. */
+    this.ready = Promise.allSettled([this._castReady, dropInsReady]).then(() => this._warmGpu());
 
     // The pursuer is a wild animal, not a second courier. It exists from the
     // first frame rather than waiting on any model load.
@@ -415,17 +422,11 @@ export class Game {
         return ok;
       }
     });
+    this.wordHunt = newHunt();
     this.generator = new Generator(randomSeed());
     this.track = new Track(this.scene, this.materials, this.generator, this.quality);
     this.track.characterFavorPowerup = characterMeta(this.profile.cosmetics.selected)?.favorPowerup || 'jetpack';
-    this.track.getNeededWordLetters = () => {
-      const d = new Date();
-      const dk = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const targetWord = WORD_POOL[hashStr(dk) % WORD_POOL.length];
-      const wh = this.profile.wordHunt;
-      const got = (wh && wh.dayKey === dk && wh.word === targetWord && Array.isArray(wh.collected)) ? wh.collected : [];
-      return targetWord.split('').filter((ch) => !got.includes(ch));
-    };
+    this.track.getNeededWordLetters = () => lettersLeft(this.wordHunt);
     this.track.onVehicleApproach = (tr) => {
       if (this.state !== STATE.RUN || (this.openingT || 0) > 0) return;
       this.bus.emit('sfx', 'horn');
@@ -510,10 +511,17 @@ export class Game {
     on('ui:tutorialDone', () => { this.profile.tutorialDone = true; this.store.save(); this._playWhenReady(); });
     on('ui:pause', () => this.pause());
     on('ui:resume', () => this.resume());
+    on('ui:saved', () => this.store.save());
     on('ui:quit', () => this.endRun('quit'));
     on('ui:home', () => this.goHome());
     on('ui:revive', () => this._reviveRun());
-    on('ui:openShop', () => this.ui.renderShop(this.profile, (id, cost) => this._upgradePowerup(id, cost), () => this._buyRevive()));
+    on('ui:openShop', () => this.ui.renderShop(this.profile, patangPicture));
+    on('ui:buyBoost', ({ id, n }) => this._shopDone(buyBoost(this.profile, id, n), `+${n} ${BOOSTS[id].name.toUpperCase()}`));
+    on('ui:pick', ({ kind, id }) => this._shopDone(pick(this.profile, kind, id)));
+    on('ui:upgrade', (id) => this._upgradePowerup(id));
+    on('ui:skipMission', () => this._skipMission());
+    on('ui:openBox', (kind) => this._openBox(kind));
+    on('ui:useBoost', (id) => this._useBoost(id));
     on('ui:openDaily', () => this.ui.renderDaily(this.profile));
     on('ui:claimDaily', () => this._claimDailyReward());
     on('lahoreRush', () => {
@@ -537,15 +545,16 @@ export class Game {
       this.audio.applySettings(this.profile.settings);
       this.ui.syncSettings(this.profile.settings);
       this.ui.setHome(this.profile, this._notices(), this.progression?.getSnapshot());
-      this.ui.renderCosmetics(this.profile, (id) => this._selectCosmetic(id), (id) => this._buyCosmetic(id));
+      this.ui.renderCosmetics(this.profile, (id) => this._selectCosmetic(id));
       this.ui.renderGoals(this.goals, (g) => this._claimGoal(g));
-    this.power.setUpgrades(this.profile.upgrades);
-      this.courier.setCosmetic(this.profile.cosmetics.selected);
+      this.power.setUpgrades(this.profile.upgrades);
+      this._equipCourierCosmetic(this.profile.cosmetics.selected);
+      this._showMissions();
       this.ui.toast('PROGRESS ERASED', 'warn');
     });
 
     on('capsule', () => {
-      const mult = this._currentReward() * this.power.scoreMultiplier * (this.runWordHuntMultiplier || 1) * (this.profile.missionMultiplier || 1);
+      const mult = this._currentReward() * this._multiplier;
       this.accumScore += CONFIG.run.capsuleScore * mult;
       this.chaser.push(CONFIG.chaser.capsulePush);
       this.power.addRush(3.5);
@@ -559,9 +568,14 @@ export class Game {
       if (evt.how === 'under') this.profile.taught.slide = true;
       this.progression?.handleEvent('OBSTACLE_DODGED', { timeSec: evt?.timeSec });
     });
-    on('snatch', ({ item, z, lane, sideSign }) => {
-      const pts = Math.round((item.pts || 45) * this.power.scoreMultiplier * (this.runWordHuntMultiplier || 1) * (this.profile.missionMultiplier || 1) * (this.comboMult || 1));
+    on('snatch', ({ item, prop, sideSign }) => {
+      this._dropLoot();
+      this._loot = { obj: prop.clone(), from: prop.getWorldPosition(new THREE.Vector3()), hand: sideSign > 0 ? 'L' : 'R', t: 0 };
+      this._loot.obj.visible = true;
+      this.scene.add(this._loot.obj);
+      const pts = Math.round((item.pts || 45) * this._multiplier * (this.comboMult || 1));
       this.accumScore += pts;
+      this.runSnatches++;
       this.runCoins = (this.runCoins || 0) + (item.coins || 5);
       this.progression?.handleEvent('SPECIAL_COLLECTIBLE', { kind: 'stall_snatch' });
       this.chaseHeat = Math.min(7.0, (this.chaseHeat || 0) + 4.5);
@@ -580,7 +594,7 @@ export class Game {
     });
 
     on('nearMiss', ({ lane, kind } = {}) => {
-      const pts = Math.round(CONFIG.run.nearMissScore * this.power.scoreMultiplier * (this.runWordHuntMultiplier || 1) * (this.profile.missionMultiplier || 1));
+      const pts = Math.round(CONFIG.run.nearMissScore * this._multiplier);
       this.accumScore += pts;
       this.chaser.push(CONFIG.chaser.nearMissPush);
       this.power.addRush(14);
@@ -595,7 +609,7 @@ export class Game {
       }
     });
     on('parkourVault', () => {
-      const pts = Math.round(35 * this.power.scoreMultiplier * (this.runWordHuntMultiplier || 1) * (this.profile.missionMultiplier || 1));
+      const pts = Math.round(35 * this._multiplier);
       this.accumScore += pts;
       this.chaser.push(CONFIG.chaser.nearMissPush);
       this.power.addRush(10);
@@ -685,28 +699,30 @@ export class Game {
     on('wordLetter', ({ letter }) => {
       this.audio.playSfx('powerup');
       this.progression?.handleEvent('SPECIAL_COLLECTIBLE', { kind: 'word_letter' });
-      const d = new Date();
-      const dk = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-      const targetWord = WORD_POOL[hashStr(dk) % WORD_POOL.length];
-      if (!this.profile.wordHunt || this.profile.wordHunt.dayKey !== dk || this.profile.wordHunt.word !== targetWord) {
-        this.profile.wordHunt = { dayKey: dk, word: targetWord, collected: [] };
-      }
-      const wh = this.profile.wordHunt;
-      if (!wh.collected.includes(letter)) {
-        wh.collected.push(letter);
-        this.vfx?.coinBurst(this.runner.worldX, this.runner.y + 1.2, this.runner.worldZ);
-        this.ui.arcadePop?.(`LETTER ${letter} COLLECTED! (${wh.collected.length}/${targetWord.length})`, 'gold');
-        if (wh.collected.length === targetWord.length) {
-          this.profile.coins = (this.profile.coins || 0) + 600;
-          this.runWordHuntMultiplier = 2;
-          this.power.grant('double');
-          this.ui.toast(`WORD HUNT (${targetWord}) COMPLETE! +600 COINS & 2X SCORE!`, 'good');
-        }
-        this.store.save();
-      } else {
-        this.profile.coins = (this.profile.coins || 0) + 25;
-        this.vfx?.coinBurst(this.runner.worldX, this.runner.y + 1.2, this.runner.worldZ);
+      this.vfx?.coinBurst(this.runner.worldX, this.runner.y + 1.2, this.runner.worldZ);
+      if (!takeLetter(this.wordHunt, letter)) {
+        this.runCoins += 25;
         this.ui.arcadePop?.(`EXTRA ${letter} +25 COINS`, 'gold');
+        return;
+      }
+      this.runLetters++;
+      if (!lettersLeft(this.wordHunt).length) {
+        const { word } = this.wordHunt;
+        this.runWords++;
+        this.runCoins += 250;
+        this.runWordHuntMultiplier = 2;
+        this.power.grant('patang');
+        this.ui.toast(`${word}! +250 COINS, 2X SCORE & A KITE TRAP`, 'gold');
+        this.bus.emit('sfx', 'pb');
+        this.wordHunt = newHunt(word);
+      }
+      this.ui.setWord(this.wordHunt);
+      // Letters already lying on the street change to ones that are still needed
+      const need = lettersLeft(this.wordHunt);
+      for (const w of this.track.activeWordLetters) {
+        if (w.taken || need.includes(w.letter)) continue;
+        w.letter = need[Math.floor(Math.random() * need.length)];
+        KIT.setWordLetterFace(w.obj, w.letter);
       }
     });
     on('mysteryBox', () => {
@@ -725,7 +741,7 @@ export class Game {
         this.runMysteryBoxLoot.push('+1 Revive');
         this.ui.arcadePop?.('TRUCK-ART BOX: +1 REVIVE!', 'cyan');
       } else {
-        const kinds = ['magnet', 'sneakers', 'shield', 'double'];
+        const kinds = ['magnet', 'sneakers', 'patang', 'double'];
         const k = kinds[Math.floor(Math.random() * kinds.length)];
         this.power.grant(k);
         this.runMysteryBoxLoot.push(`${POWERUPS[k]?.name || k} Boost`);
@@ -797,6 +813,7 @@ export class Game {
       }
       this.shake = this.profile.settings.reducedShake ? 0.1 : 0.48;
       this._haptic(30);
+      this.bestClean = Math.max(this.bestClean, this.runner.z - this.cleanRunStart);
       this.cleanRunStart = this.runner.z;
     });
     on('crash', ({ cell } = {}) => {
@@ -832,6 +849,9 @@ export class Game {
     globalThis.addEventListener('pagehide', () => { this.store.flushIfPending(); this.audio.suspend(); });
     globalThis.addEventListener('blur', () => { if (this.state === STATE.RUN) this.pause(); });
   }
+
+  /** Everything that multiplies score: power-ups, a spelled word, and finished mission sets. */
+  get _multiplier() { return this.power.scoreMultiplier * this.runWordHuntMultiplier * (this.runMultiplier + this.runBoost); }
 
   _notices() {
     const map = {
@@ -876,54 +896,69 @@ export class Game {
     if (!first) this.ui?.setHome(this.profile, this._notices());
   }
 
-  _buyCosmetic(id) {
-    const c = cosmeticById(id);
-    const meta = characterMeta(id);
-    if (!c || this.profile.cosmetics.owned.includes(id)) return;
-    if ((this.profile.coins || 0) < (meta.price || 0)) {
-      this.ui.toast('NOT ENOUGH COINS', 'warn');
-      return;
-    }
-    this.profile.coins -= meta.price;
-    this.profile.cosmetics.owned.push(id);
-    this.profile.cosmetics.selected = id;
-    this._equipCourierCosmetic(id);
-    this.store.save();
-    this.ui.setHome(this.profile, this._notices());
-    this.ui.renderCosmetics(this.profile, (cid) => this._selectCosmetic(cid), (cid) => this._buyCosmetic(cid));
-    this.ui.toast(`${c.name.toUpperCase()} UNLOCKED!`, 'good');
-  }
-
-  _upgradePowerup(id, cost) {
-    const lv = this.profile.upgrades?.[id] || 1;
-    if (lv >= 5 || (this.profile.coins || 0) < cost) return;
-    this.profile.coins -= cost;
-    this.profile.upgrades[id] = lv + 1;
+  /** After anything bought or put on in the shop. */
+  _shopDone(ok, msg) {
+    if (!ok) { this.bus.emit('sfx', 'uiBack'); this.ui.toast('NOT ENOUGH COINS', 'warn'); return; }
     this.power.setUpgrades(this.profile.upgrades);
     this.store.save();
+    this.bus.emit('sfx', 'purchase');
     this.ui.setHome(this.profile, this._notices());
-    this.ui.renderShop(this.profile, (pid, c) => this._upgradePowerup(pid, c), () => this._buyRevive());
-    this.ui.toast('POWER-UP UPGRADED!', 'good');
+    this.ui.renderShop(this.profile, patangPicture);
+    if (msg) this.ui.toast(msg, 'good');
   }
 
-  _buyRevive() {
-    if ((this.profile.coins || 0) < 150) return;
-    this.profile.coins -= 150;
-    this.profile.revives = (this.profile.revives || 0) + 1;
+  _upgradePowerup(id) {
+    const lv = this.profile.upgrades[id] || 1, cost = upgradeCost(lv);
+    if (lv >= 5) return;
+    const ok = this.profile.coins >= cost;
+    if (ok) { this.profile.coins -= cost; this.profile.upgrades[id] = lv + 1; }
+    this._shopDone(ok, `${POWERUPS[id].name.toUpperCase()} LEVEL ${lv + 1}!`);
+  }
+
+  _skipMission() {
+    const done = buySkip(this.profile);
+    this._shopDone(done, done && (done.set ? `MISSION SET DONE! SCORE ×${multiplierOf(this.profile)}` : `MISSION DONE: ${done.text}`));
+  }
+
+  _openBox(kind) {
+    const prize = openBox(this.profile, kind);
+    this._shopDone(prize);
+    if (prize) this.ui.showPrize(kind, prize, patangPicture);
+  }
+
+  /** Puts a boost from the bag to use. Only what really started is taken out of the bag. */
+  _useBoost(id) {
+    const bag = this.profile.bag, p = this.power;
+    if (this.state !== STATE.RUN || !this.runner.alive || this.openingT > 0 || !(bag[id] > 0)) return;
+    if (id === 'ride') {
+      if (p.rickshaw || p.cycle || p.jetpack) return;
+      p.grant(this.profile.rides.selected);
+    } else {
+      if (!this._offered?.includes(id)) return;   // once a run, in its first seconds
+      this._offered = this._offered.filter((x) => x !== id);
+      if (id === 'score') { this.runBoost = 5; this.ui.arcadePop?.('SCORE BOOSTER +5!', 'combo'); this.bus.emit('sfx', 'powerup'); }
+      else p.grant({ head: 'jetpack', shield: 'shield', trap: 'patang' }[id]);
+      this.ui.setOffers(this._offered, bag);
+    }
+    if (id !== 'score') p.collected--;   // bought, so it does not count as picked up for missions
+    bag[id]--;
     this.store.save();
-    this.ui.setHome(this.profile, this._notices());
-    this.ui.renderShop(this.profile, (pid, c) => this._upgradePowerup(pid, c), () => this._buyRevive());
-    this.ui.toast('+1 REVIVE TOKEN!', 'good');
+  }
+
+  _offerBoosts() {
+    this._offered = Object.keys(BOOSTS).filter((id) => BOOSTS[id].start && this.profile.bag[id] > 0);
+    this._offerT = 6;
+    this.ui.setOffers(this._offered, this.profile.bag);
   }
 
   _claimDailyReward() {
     const REWARDS = [
       { coins: 150 }, { coins: 250 }, { revives: 1 }, { coins: 400 }, { coins: 500 }, { revives: 2 }, { coins: 1000 }
     ];
-    const d = new Date();
-    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const today = dayKey();
     const dr = this.profile.dailyReward || { lastDay: null, streak: 0 };
     if (dr.lastDay === today) return;
+    dr.streak = dailyStreak(dr);
     const rew = REWARDS[dr.streak % 7];
     if (rew.coins) this.profile.coins = (this.profile.coins || 0) + rew.coins;
     if (rew.revives) this.profile.revives = (this.profile.revives || 0) + rew.revives;
@@ -951,24 +986,22 @@ export class Game {
   _claimGoal(g) {
     if (!g?.done || g.claimed) return;
     g.claimed = true;
-    this.profile.coins = (this.profile.coins || 0) + (g.reward || 150);
-    this.profile.missionMultiplier = Math.min(10, (this.profile.missionMultiplier || 1) + 1);
+    this.profile.coins = (this.profile.coins || 0) + g.reward;
     this.store.save();
     this.ui.setHome(this.profile, this._notices());
     this.ui.renderGoals(this.goals, (goal) => this._claimGoal(goal));
-    this.ui.toast(`+${g.reward} COINS & +1X SCORE MULTIPLIER CLAIMED!`, 'good');
+    this.ui.toast(`+${g.reward} COINS CLAIMED!`, 'good');
   }
 
   _reviveRun() {
     if (this.state !== STATE.RESULTS) return;
-    if ((this.profile.revives || 0) > 0) {
-      this.profile.revives--;
-    } else if ((this.profile.coins || 0) >= 100) {
-      this.profile.coins -= 100;
-    } else {
-      this.ui.toast('NEED 1 REVIVE OR 100 COINS', 'warn');
-      return;
-    }
+    const n = this.ui.revivePrice;
+    if (this.profile.revives >= n) this.profile.revives -= n;
+    else if (this.profile.coins >= n * 100) this.profile.coins -= n * 100;
+    else return;
+    this.ui.revivePrice = n * 2;   // each revive in the same run costs twice the last
+    this.bestClean = Math.max(this.bestClean, this.runner.z - this.cleanRunStart);
+    this.cleanRunStart = this.runner.z;
     this.store.save();
     this.crashAt = 0;
     this.outroT = 0; this._arrestLight.intensity = 0;
@@ -997,6 +1030,7 @@ export class Game {
       this.profile.goals[list] = this.profile.goals[list].map((g) => (claimed.has(g.key) ? g : point.goals[list].find((x) => x.key === g.key) || g));
     }
     this.profile.stats = point.stats;
+    this.profile.missions = point.missions;
     this.accumScore = point.score;
     this.progression.resumeRunPoint(point.progression);
     this.progression.handleEvent('REVIVE_USED');
@@ -1029,7 +1063,7 @@ export class Game {
     this.ui.showGame();
     this.input.clear();
     this.input.setEnabled(true);
-    this.audio.resume();
+    this.audio.startMusic();
     this.state = STATE.RUN;
     this.runActive = true;
     this.ui.toast('REVIVED! KEEP RUNNING!', 'good');
@@ -1081,11 +1115,11 @@ export class Game {
 
   _selectCosmetic(id) {
     const c = cosmeticById(id);
-    if (!c) return;
+    if (!this.profile.cosmetics.owned.includes(id)) return;
     this.profile.cosmetics.selected = id;
     this._equipCourierCosmetic(id);
     this.store.save();
-    this.ui.renderCosmetics(this.profile, (i) => this._selectCosmetic(i), (i) => this._buyCosmetic(i));
+    this.ui.renderCosmetics(this.profile, (i) => this._selectCosmetic(i));
     this.ui.toast(`${c.name.toUpperCase()} SELECTED!`, 'good');
   }
 
@@ -1129,6 +1163,7 @@ export class Game {
     this.mapNode = this.startMapNode || 'junction';
     this.mapVisited = new Set([this.mapNode]);
     this._markRoadDiscovered?.(this.mapNode);
+    this.wordHunt = newHunt(this.wordHunt.word);   // before the street is laid: its letters come from this word
     this.track.reset(START_Z);
     this.track.characterFavorPowerup = characterMeta(this.profile.cosmetics.selected)?.favorPowerup || 'jetpack';
     this.track.overrideBeat = (LAHORE_NODES[this.mapNode]?.beat) || null;
@@ -1149,8 +1184,18 @@ export class Game {
     this._crashStartY = 0;
     if (this._arrestCuffs) this._arrestCuffs.visible = false;
     this.cleanRunStart = 0;
-    this.runBlocks = 0;
+    this.bestClean = 0;
+    this.runBlocks = this.runSnatches = this.runLetters = this.runWords = this.runTraps = 0;
     this.runCoins = 0;
+    this.ui.revivePrice = 1;
+    this.ui.setWord(this.wordHunt);
+    this.runMultiplier = multiplierOf(this.profile);
+    this.runBoost = 0;
+    this._offered = null;
+    this.ui.setOffers([]);
+    this._missionsDone = missionView(this.profile).map((m) => m.done);
+    this._kiteTrap?.hide();
+    this._dropLoot();
     this._bankedCoins = 0;
     this.perks = this.progression.getPerks();
     this.power.perkTime = this.perks.power;
@@ -1185,7 +1230,8 @@ export class Game {
     if (this.openingStall) {
       this.openingStall.visible = true;
       this.openingStall.position.set(STALL.x, 0, STALL.z);
-      if (this.openingStall.userData?.heistKite) this.openingStall.userData.heistKite.visible = true;
+      const { heistKite } = this.openingStall.userData;
+      if (heistKite) { heistKite.visible = true; paintPatang(heistKite, this.profile.kites.selected); }
     }
     this.goalToastShown = new Set();
     this.runStartedAt = performance.now();
@@ -1250,8 +1296,8 @@ export class Game {
     if (this.state !== STATE.RUN) return;
     this.state = STATE.PAUSE;
     this.input.setEnabled(false);
-    this.audio.setIntensity(0);
     this.audio.suspend();
+    this.ui.renderMissions(missionView(this.profile, this._runStats()), this.runMultiplier);
     this.ui.show('pause');
     this.store.flushIfPending();
   }
@@ -1265,6 +1311,33 @@ export class Game {
     this.state = STATE.RUN;
     this.clock.getDelta();
   }
+
+  /** What this run has done so far, by the names goals and missions use. */
+  _runStats() {
+    const r = this.runner, z = Math.max(0, r.z);
+    return {
+      distance: z, score: Math.floor(this.accumScore), capsules: r.stats.capsules, coins: r.stats.capsules,
+      nearMisses: r.stats.nearMisses, jumps: r.stats.over, rolls: r.stats.under, powerups: r.stats.powerups,
+      blocks: this.runBlocks, traps: this.runTraps, snatches: this.runSnatches, letters: this.runLetters, words: this.runWords,
+      mysteryBoxes: this.runMysteryBoxes, cleanDistance: Math.max(this.bestClean, z - this.cleanRunStart), runsDelta: 1
+    };
+  }
+
+  /** Call out a mission the moment it is met; the third one raises the multiplier on the spot. */
+  _checkMissions() {
+    const view = missionView(this.profile, this._runStats());
+    view.forEach((m, i) => {
+      if (!m.done || this._missionsDone[i]) return;
+      this._missionsDone[i] = true;
+      this.ui.toast(`MISSION DONE: ${m.text}`, 'gold');
+      this.bus.emit('sfx', 'rewardUnlock');
+      if (!this._missionsDone.every(Boolean)) return;
+      this.runMultiplier++;
+      this.ui.arcadePop?.(`SCORE ×${this.runMultiplier} FOR GOOD!`, 'combo');
+    });
+  }
+
+  _showMissions() { this.ui.renderMissions(missionView(this.profile), multiplierOf(this.profile)); }
 
   _hideChaseUi() {
     this.ui.setSurge(null);
@@ -1286,7 +1359,7 @@ export class Game {
     this.state = STATE.HOME;
     this.ui.setCinematic(false);
     this.input.setEnabled(false);
-    this.audio.stopMusic();
+    this.audio.startMusic('menu');
     this.runActive = false;
     this.mapNode = this.startMapNode || 'junction';
     this.mapVisited = new Set([this.mapNode]);
@@ -1318,8 +1391,11 @@ export class Game {
     if (this.pursuer) { this.pursuer.root.visible = false; this.pursuer.root.position.set(0, 0, -15); }
     if (this.flankOfficer) { this.flankOfficer.root.visible = false; this.flankOfficer.root.position.set(0, 0, -20); }
     this.flankState = null;
+    this._kiteTrap?.hide();
+    this._dropLoot();
+    this._showMissions();
     this.ui.setHome(this.profile, this._notices(), this.progression?.getSnapshot());
-    this.ui.renderCosmetics(this.profile, (id) => this._selectCosmetic(id), (id) => this._buyCosmetic(id));
+    this.ui.renderCosmetics(this.profile, (id) => this._selectCosmetic(id));
     this.ui.renderGoals(this.goals, (g) => this._claimGoal(g));
     this.power.setUpgrades(this.profile.upgrades);
     this.ui.show('home');
@@ -1331,6 +1407,7 @@ export class Game {
     this.ui.setCinematic(false);
     this.input.setEnabled(false);
     this.audio.stopMusic(0.8);
+    const { collected, dashesFired } = this.power;
     this.power.reset();
     this.ui.setPowerups?.([]);
     this.ui.setRush?.(0, false);
@@ -1348,7 +1425,7 @@ export class Game {
     this.courier._wasProcRolling = false;
 
     // A revive puts all of this back, so one run is only ever counted once
-    this._runPoint = { ...structuredClone({ stats: this.profile.stats, goals: this.profile.goals, score: this.accumScore }), progression: this.progression.saveRunPoint() };
+    this._runPoint = { ...structuredClone({ stats: this.profile.stats, goals: this.profile.goals, missions: this.profile.missions, score: this.accumScore }), progression: this.progression.saveRunPoint() };
 
     const distance = Math.max(0, this.runner.z);
     const score = Math.floor(this.accumScore);
@@ -1383,29 +1460,14 @@ export class Game {
     this._bankedCoins = earnedCoins;
 
     // goals
-    const runStats = {
-      distance, score, capsules: caps,
-      nearMisses: this.runner.stats.nearMisses,
-      blocks: this.runBlocks,
-      rolls: this.runner.stats.under,
-      jumps: this.runner.stats.over,
-      mysteryBoxes: this.runMysteryBoxes || 0,
-      coins: caps,
-      cleanDistance: Math.max(0, distance - this.cleanRunStart),
-      ghostLead: Math.max(0, ghostLead ?? 0),
-      runsDelta: 1,
-      powerups: this.power.collected
-    };
+    const runStats = { ...this._runStats(), ghostLead: Math.max(0, ghostLead ?? 0) };
     const completed = this.goals.applyRun(runStats);
-    let bonus = 0;
-    for (const g of completed) bonus += g.reward;
-    if (bonus) {
-      this.accumScore += bonus;
-      if (this.accumScore > stats.bestScore) stats.bestScore = Math.floor(this.accumScore);
-    }
+    for (const k of ['jumps', 'rolls', 'blocks', 'traps', 'nearMisses', 'mysteryBoxes', 'snatches', 'letters', 'words']) stats[k] += runStats[k];
+    stats.bestClean = Math.max(stats.bestClean, runStats.cleanDistance);
+    const setDone = bankMissions(this.profile, runStats);
 
     // cosmetics
-    const earned = evaluateUnlocks(stats, { score, distance });
+    const earned = evaluateUnlocks(stats);
     const fresh = earned.filter((id) => !this.profile.cosmetics.owned.includes(id));
     if (fresh.length) this.profile.cosmetics.owned.push(...fresh);
 
@@ -1414,8 +1476,8 @@ export class Game {
     const notes = [];
     notes.push(t('res.surgeClosest', { v: Math.round(this.chaser.closest) }));
     if (earnedCoins > caps) notes.push(`Coins banked: ${earnedCoins.toLocaleString()} (street snatches and badge bonus included)`);
-    if (this.power.collected) notes.push(t('res.powerups', { v: this.power.collected }));
-    if (this.power.dashesFired) notes.push(t('res.dashes', { v: this.power.dashesFired }));
+    if (collected) notes.push(t('res.powerups', { v: collected }));
+    if (dashesFired) notes.push(t('res.dashes', { v: dashesFired }));
     if (this.runMysteryBoxes) notes.push(`Truck-Art Mystery Boxes opened: ${this.runMysteryBoxes} (${this.runMysteryBoxLoot.join(', ')})`);
     const beat = beatForDistance(distance);
     notes.push(t('res.beat', { v: beat.name }));
@@ -1425,7 +1487,9 @@ export class Game {
     if (ghostLead == null) notes.push(t('res.noGhostRun'));
     else if (ghostLead >= 0) notes.push(t('res.ghostLead', { v: Math.round(ghostLead) }));
     else notes.push(t('res.ghostBehind', { v: Math.round(-ghostLead) }));
-    for (const g of completed) notes.push(`${t('toast.goal')}: ${g.text} (+${g.reward})`);
+    if (setDone) notes.unshift(`Mission set complete: every score is now ×${multiplierOf(this.profile)}. Three new missions are waiting.`);
+    if (this.runWords) notes.push(`Words spelled: ${this.runWords}`);
+    for (const g of completed) notes.push(`${t('toast.goal')}: ${g.text} (${g.reward} coins to claim)`);
     for (const id of fresh) notes.push(`${t('toast.unlock')}: ${cosmeticById(id).name}`);
     if (this.store.volatile) notes.push(t('notice.storageReadonly'));
 
@@ -1438,12 +1502,13 @@ export class Game {
       dodges: this.runner.stats.dodges || 0,
       durationSec: runDurationSec,
       maxSpeed: this.runner.speed || 0,
-      powerUps: this.power.collected || 0,
+      powerUps: collected,
       mapNode: this.mapNode,
       beatId: this.playerBeat || beat.id,
-      specialMissionCompleted: completed.length > 0,
+      specialMissionCompleted: setDone,
     }) : null;
     this._payRanks();
+    this._showMissions();
     const progressionSnap = this.progression?.getSnapshot() || null;
 
     const rankUp = progressionSummary?.rankUps?.length > 0;
@@ -1469,6 +1534,7 @@ export class Game {
       log.error('showResults failed — forcing results screen', err);
       this.ui.show('results');
     }
+    if (this.profile.player.name) submitScore(this.profile, { score, distance }).then((r) => this.ui.setOnlineRank(r?.week)).catch(() => {});
     if (progressionSummary?.rankUps?.length && this.ui.showRankUps) {
       setTimeout(() => {
         if (this.state === STATE.RESULTS) {
@@ -1490,6 +1556,7 @@ export class Game {
    */
   _fireDash() {
     if (this.state !== STATE.RUN || !this.runner.alive) return false;
+    if (this._canTrap) return this._throwKite();
     if (!this.power.fireDash()) {
       if (this.power.dash === 0 && this.power.timers.boost <= 0) {
         this.ui.toast(t('toast.dashEmpty'), 'warn');
@@ -1572,7 +1639,7 @@ export class Game {
     if (this.hitStop > 0) {
       this.hitStop = Math.max(0, this.hitStop - dtRaw);
     } else if (this.state === STATE.RUN) {
-      this._updateRun(dt);
+      this._updateRun(dt * (this.flankState?.phase === 'kite' ? trapPace(this.flankState.t) : 1));
     } else {
       this._updateIdle(dt);
     }
@@ -1644,7 +1711,7 @@ export class Game {
       // Any move or tap cuts straight to the getaway
       if (was < HEIST.cut && this.input.take((a) => a !== ACTIONS.PAUSE)) heistT = HEIST.cut;
       this.openingT = HEIST.end - heistT;
-      if (this.openingT === 0) runner.invulnT = 0;
+      if (this.openingT === 0) { runner.invulnT = 0; this._offerBoosts(); }
       if (heistT > HEIST.go + 0.9) this.ui.setCinematic(false);
       this._heistCues(was, heistT, dt);
     } else if (!alive && this._arrest && this.outroT > this._arrest.beats.grab + 0.3 && this.input.take((a) => a !== ACTIONS.PAUSE)) {
@@ -1662,6 +1729,8 @@ export class Game {
 
     this.track.ensureAhead(runner.z, runner.speed, 2);
     this.track.runnerX = runner.worldX;
+    this.track.runnerLaneX = runner.x;
+    this.track.runnerSpeed = runner.speed;
     this.track.update(dt, runner.z, runner.speed, !alive);
     this.vfx?.update(dt);
     this._syncBeat(runner.z);
@@ -1695,7 +1764,7 @@ export class Game {
     if (alive) {
       // score: distance x segment reward x any active multiplier
       this.accumScore += (runner.effSpeed || runner.speed) * simDt * CONFIG.run.scorePerMetre
-        * this._currentReward() * this.power.scoreMultiplier * (this.runWordHuntMultiplier || 1) * (this.profile.missionMultiplier || 1) * (1 + this.perks.score);
+        * this._currentReward() * this._multiplier * (1 + this.perks.score);
       this.recorder.update(simDt, runner);
       // Throttled progression tracking (never writes to storage per frame)
       this._progTickAcc = (this._progTickAcc || 0) + dt;
@@ -1709,6 +1778,7 @@ export class Game {
           beatId: this.playerBeat,
         });
         this.progression?.handleEvent('SPEED_UPDATED', { speed: runner.speed });
+        this._checkMissions();
       }
     }
 
@@ -1733,6 +1803,9 @@ export class Game {
     this._placeSurgeWall(dt, surge);
     this.ui.setSurge(surge, runner.alive && runner.chaserHotT > 0);
     this._teach(alive && !inOpening);
+    if (this._offered?.length && ((this._offerT -= dt) <= 0 || !alive)) this.ui.setOffers(this._offered = []);
+    const riding = this.power.rickshaw || this.power.cycle || this.power.jetpack;
+    this.ui.setRide(alive && !inOpening && !riding ? this.profile.bag.ride : 0, this.profile.rides.selected);
     this.ui.setPowerups(this.power.active);
     this.ui.setRush(this.power.rush, this.power.rushActive);
     this.courier.setPowerGear?.({
@@ -1748,6 +1821,7 @@ export class Game {
       rush: this.power.rushActive
     });
     this.ui.setDash({
+      trap: this._canTrap,
       charges: this.power.dash,
       ready: this.power.dashReady,
       active: this.power.boost,
@@ -1806,6 +1880,7 @@ export class Game {
       }
       const visualSpeed = (runner.effSpeed || runner.speed) * simScale;
       this.courier.update(dt, {
+        beat: this.audio.beat(),
         speed: heist ? Math.min(trueSpeed, 14) : visualSpeed,
         plant: !!waiting,
         mode: waiting ? heist.mode : runner.mode,
@@ -1830,6 +1905,7 @@ export class Game {
         sneakers: !!this.power?.sneakers,
         double: (this.power?.timers?.double || 0) > 0
       });
+      this._updateLoot(dt);
     }
     this._emitPowerVfx(runner, dt);
 
@@ -1858,13 +1934,13 @@ export class Game {
       reducedEffects: this.quality === CONFIG.quality.low
     });
 
-    const k = (runner.speed - CONFIG.run.startSpeed) / (CONFIG.run.maxSpeed - CONFIG.run.startSpeed);
-    this.audio.setIntensity(Math.max(0, Math.min(1, k)));
+    const pace = runner.alive ? (runner.effSpeed || 0) * simScale : 0;
+    this.audio.setPace((pace - CONFIG.run.startSpeed) / (CONFIG.run.maxSpeed - CONFIG.run.startSpeed), runner.alive && this.chaser.gap < 13 ? 1 : 0);
 
     this.ui.setHud({
       distance: runner.z, score: this.accumScore,
       best: this.profile.stats.bestScore, capsules: runner.stats.capsules,
-      mult: (this.power?.scoreMultiplier || 1) * (this.runWordHuntMultiplier || 1) * (this.profile.missionMultiplier || 1)
+      mult: this._multiplier
     });
 
     if (!runner.alive && this.crashAt && (this.outroT || 0) >= (this.outroDur || 2.35)) {
@@ -1945,8 +2021,11 @@ export class Game {
       return;
     }
     this.courier.root.position.set(LANE_X[1], 0, 0);
-    if (this.state === STATE.HOME) this.courier.root.rotation.y = Math.PI * 1.08;
-    this.courier.update(dt, { speed: 0, mode: 'pose', lean: 0, y: 0, groundY: 0 });
+    if (this.courier.patang) paintPatang(this.courier.patang, this.profile.kites.selected);
+    const id = this.profile.cosmetics.selected, stance = this.state === STATE.HOME ? STANCE[id] : null;
+    if (this.state === STATE.HOME) this.courier.root.rotation.y = Math.PI * 1.05 + (stance?.yaw || 0);
+    const pose = stance && livingPose(id, performance.now() * 0.001);
+    this.courier.update(dt, { speed: 0, mode: pose ? 'idle' : 'pose', pose, kiteHand: stance?.kiteHand || 0, lean: 0, y: 0, groundY: 0 });
     this.vfx?.update(dt);
     this.env.update(dt, { playerZ: 0, speed: 0, reducedEffects: true });
     if (this.state === STATE.HOME || this.state === STATE.TUTORIAL) {
@@ -2516,9 +2595,92 @@ export class Game {
     this.vfx?.dustPuff(at.x, 0, at.z, 9);
   }
 
+  /** An officer is a threat on the road ahead and there is a kite to throw at him. */
+  get _canTrap() { return !!this.flankState?.block && this.power.patang > 0 && !this.power.jetpack && !this.power.boost && this.flankState.block.z - this.runner.z > 3; }
+
+  /** Kite Trap: the string takes the officer, a giant patang takes him off over the rooftops. */
+  _throwKite() {
+    const fs = this.flankState, r = this.runner;
+    this.power.patang--;
+    this.runTraps++;
+    this.runBlocks++;
+    this.runCoins += 25;
+    fs.from = { ahead: fs.curZ - r.z, side: fs.latX, out: Math.sign(fs.latX) || fs.side };
+    fs.block = null;
+    fs.passedShoutDone = true;
+    fs.phase = 'kite';
+    fs.t = 0;
+    this._blockMark.visible = false;
+    this._kiteTrap ??= new KiteTrap(this.scene);
+    this.bus.emit('sfx', 'rustle');
+    this._haptic([16, 30, 40]);
+    return true;
+  }
+
+  /** Stolen goods fly to the hand that grabbed them, ride along a moment, then go in the bag. */
+  _updateLoot(dt) {
+    const l = this._loot;
+    if (!l) return;
+    l.t += dt;
+    if (l.t > 1.3 || !this.courier.getHandWorldPos) return this._dropLoot();
+    const p = this.courier.getHandWorldPos(l.hand, l.obj.position);
+    p.y += 0.06;
+    const k = Math.min(1, l.t / 0.14);
+    p.lerpVectors(l.from, p.clone(), k);
+    l.obj.scale.setScalar((1 - 0.35 * k) * Math.min(1, (1.3 - l.t) / 0.2));
+  }
+
+  _dropLoot() {
+    this._loot?.obj.removeFromParent();
+    this._loot = null;
+  }
+
+  _updateKiteTrap(fs, dt) {
+    const r = this.runner, o = this.flankOfficer, was = fs.t, yaw = HEADINGS[r.heading & 3].yaw;
+    fs.t += dt;
+    const hit = (at) => was < at && fs.t >= at, p = trapPath(fs.t, fs.from);
+    const at = (ahead, side, up) => { const w = localToWorld(r.segOriginX, r.segOriginZ, r.heading, r.z + ahead - r.segZStart, side); return new THREE.Vector3(w.x, up, w.z); };
+    const man = at(p.ahead, p.side, p.up), caught = fs.t >= TRAP.hit;
+    o.update(dt, { speed: caught ? 9 : 0, mode: caught ? 'run' : 'alert', lean: caught ? Math.sin(fs.t * 7) * 1.2 : 0, alertActive: !caught, y: p.up, groundY: 0 });
+    o.root.position.copy(man);
+    o.root.rotation.y = yaw + Math.PI + (caught ? Math.sin(fs.t * 3.1) * 0.7 : 0);
+    o.root.visible = true;
+    if (caught) {
+      // Both arms up, clinging to the string
+      o.root.updateMatrixWorld(true);
+      for (const [S, k] of [['Left', 1], ['Right', -1]]) {
+        const [arm, fore, hand] = ['Arm', 'ForeArm', 'Hand'].map((n) => o._getBone?.(S + n));
+        if (!arm || !fore || !hand) break;
+        const wave = Math.sin(fs.t * 13 + k) * 0.3, x = Math.cos(o.root.rotation.y) * k, z = -Math.sin(o.root.rotation.y) * k;
+        LAHORE_CROWD.aim(arm, fore, new THREE.Vector3(x * (0.5 + wave), 1, z * (0.5 + wave)).normalize(), 1);
+        LAHORE_CROWD.aim(fore, hand, new THREE.Vector3(-x * 0.35, 1, -z * 0.35).normalize(), 1);
+      }
+    }
+    const hand = at(0.3, r.x + 0.35, r.y + 1.3);
+    this._kiteTrap.update(fs.t, yaw, hand, man, at);
+    if (hit(TRAP.hit)) {
+      const pts = Math.round(500 * this._multiplier);
+      this.accumScore += pts;
+      this.chaser.push(20);
+      this.vfx?.powerBurst(man.x, 1.2, man.z, 0xe11d74);
+      this.shake = this.profile.settings.reducedShake ? 0.08 : 0.3;
+      this.bus.emit('sfx', 'whistle');
+      this.ui.arcadePop?.(`KITE TRAP! +${pts.toLocaleString()}`, 'combo');
+      this.ui.showOfficerCallout?.('OYE! OYE! NEECHAY UTARO MUJHE!!', 'PATROL WARDEN');
+    }
+    if (hit(TRAP.lift)) this.bus.emit('sfx', 'pb');
+    if (caught && Math.floor(fs.t * 9) !== Math.floor(was * 9)) this.vfx?.coinBurst(man.x, man.y + 0.4, man.z);
+    if (fs.t < TRAP.end) return;
+    this._kiteTrap.hide();
+    o.root.visible = false;
+    o.root.position.y = 0;
+    this.flankState = null;
+  }
+
   /** Say what to do the first times it matters, and stop once it has been done. */
   _teach(active) {
     const taught = this.profile.taught, r = this.runner;
+    if (active && this._canTrap) { this.ui.setHint(matchMedia('(pointer: coarse)').matches ? 'OFFICER AHEAD: TAP THE KITE!' : 'OFFICER AHEAD: PRESS E TO THROW THE KITE!'); return; }
     if (!active || (taught.jump && taught.slide && taught.lane)) { this.ui.setHint(null); return; }
     const ahead = this.track.crossings(r.z + 3, r.z + 9 + r.speed * 0.9).filter((c) => c.lane === r.targetLane).sort((a, b) => a.z - b.z)[0];
     const need = !ahead ? null : ahead.kind === 'over' ? 'slide' : ahead.kind === 'low' || ahead.kind === 'gap' ? 'jump' : 'lane';
@@ -2580,6 +2742,7 @@ export class Game {
       fs.prevZ = wz;
     };
 
+    if (fs.phase === 'kite') { this._updateKiteTrap(fs, safeDt); return; }
     if (fs.phase === 'intercept') {
       // True diagonal sprint: moves steadily forward along the street AND smoothly inward off the curb
       fs.progress = Math.min(1, fs.progress + safeDt * 1.15);
@@ -2719,6 +2882,19 @@ export class Game {
     this.camera.rotateX(0.55 * Math.atan2(hillY(look.z) - up, Math.hypot(look.x - eye.x, look.z - eye.z)));
   }
 
+  /** Height to aim at so the top of the runner's head sits just under the logo. */
+  _headBelowLogo(h) {
+    const size = `${window.innerWidth}x${h}`;
+    if (this._logoFor !== size) {
+      const box = document.getElementById('home-logo')?.getBoundingClientRect();
+      if (!box?.height) return 1.30;   // another screen is up
+      this._logoFor = size;
+      this._logoBottom = box.bottom;
+    }
+    const top = (characterMeta(this.profile.cosmetics.selected).targetHeight || 1.64) + 0.06, metre = h / 2 / 1.93;
+    return Math.max(1.0, Math.min(1.8, top - (h / 2 - this._logoBottom - 6) / metre));
+  }
+
   _aimCamera(dt, idle) {
     const c = CONFIG.camera;
     const r = this.runner;
@@ -2740,7 +2916,8 @@ export class Game {
       this.camera.position.set(0, 0, 0);
       // On wide screens the runner stands beside the logo column instead of behind it
       const h = window.innerHeight;
-      look.set(window.innerWidth > h ? 1.93 * 230 / (h / 2) : 0, 1.30, 0);
+      const wide = window.innerWidth > h;
+      look.set(wide ? 1.93 * 230 / (h / 2) : 0, wide ? 1.30 : this._headBelowLogo(h), 0);
       if (this.camera.fov !== 38) { this.camera.fov = 38; this.camera.updateProjectionMatrix(); }
       this.camera.parent.updateMatrixWorld();
       this.camera.lookAt(look);

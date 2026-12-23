@@ -1,4 +1,5 @@
 import { log } from './Log.js';
+import { KITES, RIDES } from '../game/Shop.js';
 
 export const SAVE_VERSION = 3;
 export const GHOST_VERSION = 2;
@@ -30,7 +31,9 @@ export function defaultProfile() {
   return {
     version: SAVE_VERSION,
     createdAt: Date.now(),
-    stats: { bestScore: 0, farthest: 0, runs: 0, capsules: 0, distance: 0, crashes: 0, forksRisk: 0, forksSafe: 0 },
+    stats: { bestScore: 0, farthest: 0, runs: 0, capsules: 0, distance: 0, crashes: 0, forksRisk: 0, forksSafe: 0,
+      // Counted for missions and runner unlocks
+      sets: 0, jumps: 0, rolls: 0, blocks: 0, traps: 0, nearMisses: 0, mysteryBoxes: 0, snatches: 0, letters: 0, words: 0, bestClean: 0 },
     settings: {
       music: 55, sfx: 80, mute: false,
       sensitivity: 34, tapZones: false, haptics: true,
@@ -41,10 +44,15 @@ export function defaultProfile() {
     goals: { dailyKey: null, weeklyKey: null, daily: [], weekly: [] },
     coins: 250,
     revives: 2,
+    bag: { ride: 3, score: 1, head: 1, shield: 1, trap: 0 },   // boosts in stock; a few to try first
+    kites: { owned: ['shahi'], selected: 'shahi' },
+    rides: { owned: ['cycle'], selected: 'cycle' },
+    dealDay: null,
     taught: { jump: false, slide: false, lane: false },   // first-run hints already learned
-    upgrades: { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1, cycle: 1 },
+    upgrades: { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1, cycle: 1, patang: 1 },
     dailyReward: { lastDay: null, streak: 0 },
-    wordHunt: { dayKey: null, collected: [] },
+    missions: [0, 0, 0],
+    player: { id: '', name: '' },   // online scores; empty until the player joins
     claimedGoals: [],
     tutorialDone: false,
     storySeen: false
@@ -110,6 +118,13 @@ export function sanitizeProfile(raw) {
   }
   p.coins = Math.max(0, num(raw.coins, 250));
   p.revives = Math.max(0, Math.min(99, num(raw.revives, 2)));
+  if (raw.bag && typeof raw.bag === 'object') for (const k of Object.keys(base.bag)) p.bag[k] = Math.max(0, Math.min(99, Math.floor(num(raw.bag[k], 0))));
+  for (const [k, all] of [['kites', KITES], ['rides', RIDES]]) {
+    if (!Array.isArray(raw[k]?.owned)) continue;
+    p[k].owned = [...new Set([...p[k].owned, ...raw[k].owned.filter((id) => Object.hasOwn(all, id))])];
+    if (p[k].owned.includes(raw[k].selected)) p[k].selected = raw[k].selected;
+  }
+  p.dealDay = typeof raw.dealDay === 'string' ? raw.dealDay : null;
   if (raw.taught && typeof raw.taught === 'object') for (const k of Object.keys(base.taught)) p.taught[k] = !!raw.taught[k];
   if (raw.upgrades && typeof raw.upgrades === 'object') {
     for (const k of Object.keys(base.upgrades)) {
@@ -120,10 +135,8 @@ export function sanitizeProfile(raw) {
     p.dailyReward.lastDay = typeof raw.dailyReward.lastDay === 'string' ? raw.dailyReward.lastDay : null;
     p.dailyReward.streak = Math.max(0, Math.min(7, Math.floor(num(raw.dailyReward.streak, 0))));
   }
-  if (raw.wordHunt && typeof raw.wordHunt === 'object') {
-    p.wordHunt.dayKey = typeof raw.wordHunt.dayKey === 'string' ? raw.wordHunt.dayKey : null;
-    p.wordHunt.collected = Array.isArray(raw.wordHunt.collected) ? raw.wordHunt.collected.filter((x) => typeof x === 'string').slice(0, 6) : [];
-  }
+  if (Array.isArray(raw.missions)) p.missions = p.missions.map((_, i) => Math.max(0, num(raw.missions[i], 0)));
+  if (/^[0-9a-f]{32}$/.test(raw.player?.id) && typeof raw.player.name === 'string') p.player = { id: raw.player.id, name: raw.player.name.slice(0, 16) };
   if (Array.isArray(raw.claimedGoals)) {
     p.claimedGoals = [...new Set(raw.claimedGoals.filter((x) => typeof x === 'string'))].slice(-40);
   }
