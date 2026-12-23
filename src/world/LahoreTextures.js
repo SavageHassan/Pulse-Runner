@@ -447,12 +447,12 @@ export function getLahoreAssets() {
   if (railTrackTex) { railTrackTex.wrapS = THREE.RepeatWrapping; railTrackTex.wrapT = THREE.RepeatWrapping; railTrackTex.repeat.set(1, 2); }
   const anarkaliArtTex = ART_ASSETS.anarkaliArt ? loadDataTex(ART_ASSETS.anarkaliArt) : null;
   const mallGpoArtTex = ART_ASSETS.mallGpoArt ? loadDataTex(ART_ASSETS.mallGpoArt) : null;
-  const coinArtTex = ART_ASSETS.coinArt ? loadDataTex(ART_ASSETS.coinArt) : null;
+  const coinArtTex = loadDataTex('./images/icons/coin-face.webp');
 
   const railTrack = railTrackTex ? new THREE.MeshStandardMaterial({ map: railTrackTex, roughness: 0.72, metalness: 0.12 }) : null;
   const anarkaliArt = anarkaliArtTex ? new THREE.MeshStandardMaterial({ map: anarkaliArtTex, roughness: 0.62 }) : null;
   const mallGpoArt = mallGpoArtTex ? new THREE.MeshStandardMaterial({ map: mallGpoArtTex, roughness: 0.65 }) : null;
-  const coinFace = coinArtTex ? new THREE.MeshStandardMaterial({ map: coinArtTex, emissive: 0xffb800, emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.55 }) : null;
+  const coinFace = new THREE.MeshStandardMaterial({ map: coinArtTex, emissive: 0xffffff, emissiveMap: coinArtTex, emissiveIntensity: 0.45, roughness: 0.3, metalness: 0.3 });
 
   const haveliArt = [0xffffff, 0xffe4cc, 0xffe8f0, 0xe8fff5].map((tint) =>
     new THREE.MeshStandardMaterial({ map: haveliArtTex, color: tint, roughness: 0.65, metalness: 0.05 })

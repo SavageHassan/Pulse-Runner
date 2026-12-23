@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from './Materials.js';
-import { bakeStatic } from './StaticBake.js';
+import { bakeStatic, mergeByMaterial } from './StaticBake.js';
+import { buildGoody } from './Goodies.js';
 import { broadleafGeometry, palmGeometry } from './Foliage.js';
 import { getLahoreAssets } from './LahoreTextures.js';
-import { buildPatang } from './Patang.js';
 import { buildParkedVehicle, VEHICLE_TYPES } from './RailKit.js';
 
 /**
@@ -719,19 +719,7 @@ function getPowerupGlowTex() {
   return puGlowTex;
 }
 
-function extrudeCached(key, buildShape, opts) {
-  if (!geoCache.has(key)) {
-    const g = new THREE.ExtrudeGeometry(buildShape(), opts);
-    g.center();
-    geoCache.set(key, g);
-  }
-  return geoCache.get(key);
-}
-
-/**
- * Power-up pickup. Each of the 7 power-ups is a distinct multi-part sculpted
- * 3D icon with metallic/glossy PBR contrast and clean additive glow FX.
- */
+/** Power-up pickup: the model from the menus, in a ring of light. */
 export function buildPowerup(M, kind = 'magnet') {
   const g = new THREE.Group();
   const core = new THREE.Group();
@@ -742,304 +730,14 @@ export function buildPowerup(M, kind = 'magnet') {
   };
   const col = colors[kind] || 0xffd400;
 
-  const paint = (hex, { metal = 0.25, rough = 0.28, em = 0.28, emHex = hex } = {}) =>
-    new THREE.MeshStandardMaterial({
-      color: hex, metalness: metal, roughness: rough,
-      emissive: emHex, emissiveIntensity: em, envMapIntensity: 1.15
-    });
-  const chrome = (hex = 0xe2e8f0) =>
-    new THREE.MeshStandardMaterial({
-      color: hex, metalness: 0.88, roughness: 0.16, envMapIntensity: 1.35
-    });
-  const glow = (hex, intensity = 1.6, opacity = 1) => {
-    const m = new THREE.MeshStandardMaterial({
-      color: hex, emissive: hex, emissiveIntensity: intensity,
-      roughness: 0.2, metalness: 0.1,
-      transparent: opacity < 1, opacity
-    });
-    return m;
-  };
   const fxPart = (geo, mat, opts = {}) => {
     const m = mesh(geo, mat, { cast: false, receive: false, ...opts });
     m.userData.noOutline = true;
     return m;
   };
 
-  let flames = null;
-  let tassels = null;
-
-  if (kind === 'magnet') {
-    // Sculpted Candy-Red & Brushed-Chrome Horseshoe Magnet with pulsing cyan field arcs
-    const redMat = paint(0xef4444, { metal: 0.35, rough: 0.22, em: 0.32 });
-    const silverMat = chrome(0xf1f5f9);
-    const goldMat = chrome(0xfbbf24);
-
-    const arch = mesh(new THREE.TorusGeometry(0.32, 0.115, 14, 24, Math.PI), redMat, { y: 0.08, cast: false });
-    const legGeo = cyl(0.115, 0.115, 0.28, 14);
-    const tipGeo = cyl(0.122, 0.118, 0.16, 14);
-    const collarGeo = new THREE.TorusGeometry(0.12, 0.024, 8, 16);
-
-    for (const sx of [-0.32, 0.32]) {
-      core.add(mesh(legGeo, redMat, { x: sx, y: -0.06, cast: false }));
-      core.add(mesh(tipGeo, silverMat, { x: sx, y: -0.28, cast: false }));
-      core.add(mesh(collarGeo, goldMat, { x: sx, y: -0.19, rx: Math.PI / 2, cast: false }));
-    }
-    // Electric field arcs jumping between poles
-    const arcMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false
-    });
-    core.add(fxPart(new THREE.TorusGeometry(0.24, 0.022, 8, 18, Math.PI * 0.78), arcMat, {
-      y: -0.34, rz: Math.PI * 1.11
-    }));
-    core.add(fxPart(new THREE.TorusGeometry(0.15, 0.018, 8, 16, Math.PI * 0.72), arcMat, {
-      y: -0.33, rz: Math.PI * 1.14
-    }));
-  } else if (kind === 'jetpack') {
-    // Enchanted Sheesh Mahal Flying Carpet pickup with Hall-of-Mirrors mosaic weave, gold trim & 4 swaying corner tassels
-    const assets = getLahoreAssets();
-    const goldMat = chrome(0xfacc15);
-    const rubyTrim = paint(0xbe123c, { metal: 0.25, rough: 0.35, em: 0.35 });
-    const mirrorGemMat = glow(0x38bdf8, 1.35);
-
-    const rug = new THREE.Group();
-    const stripGeo = box(0.70, 0.042, 0.22, 0.014);
-    const edgeGeo = box(0.76, 0.052, 0.055, 0.018);
-    const sideRailGeo = box(0.055, 0.048, 0.96, 0.018);
-    const zSlices = [-0.35, -0.175, 0, 0.175, 0.35];
-    const yWave = [0.045, 0.012, -0.018, 0.018, 0.055];
-    const rWave = [-0.24, -0.10, 0.04, 0.14, 0.26];
-    for (let i = 0; i < zSlices.length; i++) {
-      rug.add(mesh(stripGeo, assets.flyingCarpet, { y: yWave[i], z: zSlices[i], rx: rWave[i], cast: false }));
-    }
-    rug.add(mesh(edgeGeo, goldMat, { y: 0.06, z: -0.46, rx: -0.22, cast: false }));
-    rug.add(mesh(edgeGeo, goldMat, { y: 0.07, z: 0.46, rx: 0.24, cast: false }));
-    for (const sx of [-0.36, 0.36]) {
-      rug.add(mesh(sideRailGeo, rubyTrim, { x: sx, y: 0.02, cast: false }));
-    }
-    // Luminous mirror jewel at carpet heart
-    rug.add(fxPart(new THREE.OctahedronGeometry(0.085, 0), mirrorGemMat, { y: 0.055, sx: 1.0, sy: 0.45, sz: 1.0 }));
-
-    // 4 dangling corner golden tassels
-    tassels = [];
-    const cordGeo = cyl(0.016, 0.028, 0.15, 8);
-    const beadGeo = sphere(0.032, 8);
-    for (const [tx, ty, tz] of [[-0.36, 0.04, -0.45], [0.36, 0.04, -0.45], [-0.36, 0.05, 0.45], [0.36, 0.05, 0.45]]) {
-      const tp = new THREE.Group();
-      tp.position.set(tx, ty, tz);
-      tp.add(mesh(beadGeo, rubyTrim, { cast: false }));
-      tp.add(mesh(cordGeo, goldMat, { y: -0.085, cast: false }));
-      rug.add(tp);
-      tassels.push(tp);
-    }
-    rug.rotation.set(0.32, 0.42, -0.14);
-    core.add(rug);
-  } else if (kind === 'sneakers') {
-    // Sculpted Winged High-Top Super Sneaker
-    const upperMat = paint(0x65a30d, { metal: 0.18, rough: 0.34, em: 0.28 });
-    const collarMat = paint(0xa3e635, { metal: 0.2, rough: 0.3, em: 0.38 });
-    const soleMat = paint(0xf8fafc, { metal: 0.1, rough: 0.28, em: 0.18 });
-    const airPodMat = glow(0x22d3ee, 1.5);
-    const wingMat = chrome(0xfde047);
-
-    // Sculpted sole + cyan air-cushion heel
-    core.add(mesh(box(0.32, 0.10, 0.66, 0.045), soleMat, { y: -0.18, cast: false }));
-    core.add(mesh(box(0.33, 0.055, 0.22, 0.02), airPodMat, { y: -0.18, z: 0.16, cast: false }));
-    // Tapered shoe body & rounded toe cap
-    core.add(mesh(box(0.28, 0.20, 0.44, 0.06), upperMat, { y: -0.04, z: 0.06, cast: false }));
-    core.add(mesh(sphere(0.14, 14), soleMat, { y: -0.08, z: -0.20, cast: false }));
-    core.add(mesh(box(0.27, 0.12, 0.20, 0.06), upperMat, { y: -0.06, z: -0.14, cast: false }));
-    // High-top ankle cuff + tongue
-    core.add(mesh(cyl(0.135, 0.145, 0.24, 14), collarMat, { y: 0.14, z: 0.14, cast: false }));
-    core.add(mesh(box(0.18, 0.18, 0.08, 0.03), soleMat, { y: 0.14, z: 0.02, rx: -0.22, cast: false }));
-
-    // Swept extruded golden speed wings on both sides!
-    const wingGeo = extrudeCached('pu_wing', () => {
-      const s = new THREE.Shape();
-      s.moveTo(0, 0);
-      s.lineTo(0.34, 0.18);
-      s.lineTo(0.24, 0.04);
-      s.lineTo(0.32, 0.01);
-      s.lineTo(0.18, -0.07);
-      s.lineTo(0.24, -0.11);
-      s.lineTo(0, -0.09);
-      s.closePath();
-      return s;
-    }, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 });
-
-    for (const sx of [-1, 1]) {
-      const w = mesh(wingGeo, wingMat, { x: sx * 0.18, y: 0.14, z: 0.14, ry: sx > 0 ? -0.45 : Math.PI + 0.45, rz: 0.22, cast: false });
-      core.add(w);
-    }
-    core.rotation.y = 0.45;
-  } else if (kind === 'rickshaw') {
-    // Iconic Miniature Pakistani Truck-Art Auto-Rickshaw!
-    const greenBody = paint(0x16a34a, { metal: 0.35, rough: 0.24, em: 0.25 });
-    const goldCanopy = paint(0xfacc15, { metal: 0.3, rough: 0.28, em: 0.32 });
-    const magentaTrim = paint(0xec4899, { metal: 0.25, rough: 0.28, em: 0.4 });
-    const tireMat = paint(0x1e293b, { metal: 0.1, rough: 0.7, em: 0 });
-    const rimMat = chrome(0xf1f5f9);
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.12, metalness: 0.4, transparent: true, opacity: 0.78 });
-
-    // Lower chassis & front cowling
-    core.add(mesh(box(0.56, 0.24, 0.76, 0.06), greenBody, { y: -0.08, cast: false }));
-    core.add(mesh(box(0.38, 0.26, 0.26, 0.06), greenBody, { y: 0.04, z: -0.34, rx: -0.22, cast: false }));
-    // Magenta + Gold Truck-Art side panels
-    core.add(mesh(box(0.59, 0.09, 0.56, 0.02), magentaTrim, { y: -0.06, z: 0.08, cast: false }));
-    core.add(mesh(box(0.58, 0.06, 0.62, 0.02), goldCanopy, { y: 0.04, z: 0.05, cast: false }));
-    // Arched Canopy Roof & Pillars
-    core.add(mesh(cyl(0.29, 0.29, 0.62, 16), goldCanopy, { y: 0.26, z: 0.04, rx: Math.PI / 2, cast: false }));
-    for (const sx of [-0.24, 0.24]) {
-      core.add(mesh(cyl(0.022, 0.022, 0.32, 8), rimMat, { x: sx, y: 0.14, z: -0.20, cast: false }));
-      core.add(mesh(cyl(0.022, 0.022, 0.32, 8), rimMat, { x: sx, y: 0.14, z: 0.30, cast: false }));
-    }
-    // Windshield + Glowing Headlight + Handlebars
-    core.add(mesh(box(0.36, 0.20, 0.03, 0.01), glassMat, { y: 0.20, z: -0.28, rx: -0.24, cast: false }));
-    core.add(fxPart(sphere(0.075, 10), glow(0xfff3b0, 2.2), { y: -0.02, z: -0.47 }));
-    core.add(mesh(box(0.38, 0.035, 0.035, 0.015), rimMat, { y: 0.16, z: -0.24, cast: false }));
-    // 3 Wheels (1 front, 2 rear)
-    const wheelPositions = [[0, -0.24, -0.34], [-0.28, -0.24, 0.22], [0.28, -0.24, 0.22]];
-    for (const [wx, wy, wz] of wheelPositions) {
-      core.add(mesh(cyl(0.13, 0.13, 0.08, 14), tireMat, { x: wx, y: wy, z: wz, rz: Math.PI / 2, cast: false }));
-      core.add(mesh(cyl(0.07, 0.07, 0.09, 10), rimMat, { x: wx, y: wy, z: wz, rz: Math.PI / 2, cast: false }));
-    }
-    core.rotation.y = 0.38;
-  } else if (kind === 'cycle') {
-    // Sculpted Crimson & Gold Lahore BMX / Street Parkour Cycle pickup!
-    const frameMat = paint(0xf43f5e, { metal: 0.45, rough: 0.22, em: 0.35 });
-    const goldMat = chrome(0xfacc15);
-    const tireMat = paint(0x1e293b, { metal: 0.1, rough: 0.72, em: 0 });
-    const rimMat = chrome(0xf1f5f9);
-    const wheelGeo = new THREE.TorusGeometry(0.22, 0.042, 10, 22);
-    const rimGeo = new THREE.TorusGeometry(0.16, 0.016, 8, 18);
-
-    // Front & Rear Spoked Wheels
-    for (const wx of [-0.34, 0.34]) {
-      core.add(mesh(wheelGeo, tireMat, { x: wx, y: -0.14, cast: false }));
-      core.add(mesh(rimGeo, rimMat, { x: wx, y: -0.14, cast: false }));
-      core.add(mesh(cyl(0.035, 0.035, 0.07, 10), goldMat, { x: wx, y: -0.14, rx: Math.PI / 2, cast: false }));
-      core.add(mesh(box(0.025, 0.32, 0.02), rimMat, { x: wx, y: -0.14, cast: false }));
-      core.add(mesh(box(0.32, 0.025, 0.02), rimMat, { x: wx, y: -0.14, cast: false }));
-    }
-    // Diamond Frame Tubes + Fork + Handlebars + Saddle
-    core.add(mesh(cyl(0.028, 0.028, 0.48, 8), frameMat, { x: 0.02, y: 0.10, rz: 1.44, cast: false })); // top tube
-    core.add(mesh(cyl(0.030, 0.030, 0.48, 8), frameMat, { x: 0.10, y: -0.02, rz: -0.78, cast: false })); // down tube
-    core.add(mesh(cyl(0.028, 0.028, 0.42, 8), frameMat, { x: -0.14, y: 0.02, rz: 0.25, cast: false })); // seat tube
-    core.add(mesh(cyl(0.028, 0.028, 0.44, 8), goldMat, { x: 0.28, y: 0.06, rz: 0.34, cast: false })); // front fork
-    core.add(mesh(box(0.18, 0.055, 0.10, 0.02), tireMat, { x: -0.19, y: 0.24, cast: false })); // saddle
-    core.add(mesh(cyl(0.024, 0.024, 0.34, 8), rimMat, { x: 0.21, y: 0.27, rx: Math.PI / 2, cast: false })); // handlebars
-    core.add(fxPart(sphere(0.065, 10), glow(0xfff3b0, 2.0), { x: 0.34, y: 0.18 })); // headlamp
-    core.rotation.y = 0.42;
-  } else if (kind === 'shield') {
-    // Sculpted Heater Shield Crest with silver rim & glowing cyan energy chevron
-    const armorMat = paint(0x1d4ed8, { metal: 0.65, rough: 0.22, em: 0.28 });
-    const rimMat = chrome(0xe0f2fe);
-    const coreGlowMat = glow(0x38bdf8, 1.8);
-
-    const shieldGeo = extrudeCached('pu_shield_crest', () => {
-      const s = new THREE.Shape();
-      s.moveTo(0, 0.44);
-      s.lineTo(0.34, 0.34);
-      s.quadraticCurveTo(0.36, -0.08, 0, -0.46);
-      s.quadraticCurveTo(-0.36, -0.08, -0.34, 0.34);
-      s.closePath();
-      return s;
-    }, { depth: 0.09, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 3 });
-
-    const rimGeo = extrudeCached('pu_shield_rim', () => {
-      const s = new THREE.Shape();
-      s.moveTo(0, 0.49);
-      s.lineTo(0.39, 0.38);
-      s.quadraticCurveTo(0.41, -0.09, 0, -0.52);
-      s.quadraticCurveTo(-0.41, -0.09, -0.39, 0.38);
-      s.closePath();
-      return s;
-    }, { depth: 0.055, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.015, bevelSegments: 2 });
-
-    core.add(mesh(rimGeo, rimMat, { cast: false }));
-    core.add(mesh(shieldGeo, armorMat, { cast: false }));
-    core.add(mesh(new THREE.OctahedronGeometry(0.16, 0), coreGlowMat, { z: 0.08, cast: false }));
-    core.add(mesh(new THREE.OctahedronGeometry(0.16, 0), coreGlowMat, { z: -0.08, cast: false }));
-  } else if (kind === 'boost') {
-    // Sculpted 3D Beveled Lightning Bolt inside a glowing turbo ring
-    const boltMat = paint(0xf59e0b, { metal: 0.5, rough: 0.18, em: 0.85, emHex: 0xffb24d });
-    const boltEdgeMat = chrome(0xfef08a);
-
-    const boltGeo = extrudeCached('pu_bolt', () => {
-      const s = new THREE.Shape();
-      s.moveTo(0.08, 0.48);
-      s.lineTo(-0.24, 0.02);
-      s.lineTo(-0.02, 0.02);
-      s.lineTo(-0.14, -0.48);
-      s.lineTo(0.24, -0.02);
-      s.lineTo(0.02, -0.02);
-      s.closePath();
-      return s;
-    }, { depth: 0.11, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.02, bevelSegments: 2 });
-
-    core.add(mesh(boltGeo, boltMat, { cast: false }));
-    core.add(mesh(new THREE.TorusGeometry(0.46, 0.036, 10, 24), boltEdgeMat, { rx: 0.25, cast: false }));
-  } else if (kind === 'patang') {
-    // Kite Trap: a rani-pink patang over its wound string
-    const kite = buildPatang(0.44, 'rani');
-    kite.position.y = 0.08;
-    core.add(kite, mesh(cyl(0.11, 0.11, 0.3, 14), glow(0xffe27a, 0.6), { y: -0.44, rz: Math.PI / 2, cast: false }));
-    for (const x of [-0.17, 0.17]) core.add(mesh(cyl(0.16, 0.16, 0.04, 14), paint(0x7c2d12), { x, y: -0.44, rz: Math.PI / 2, cast: false }));
-  } else if (kind === 'hyper') {
-    // Sculpted Character Signature Core: Neon violet-cyan plasma crystal inside gyroscopic gold rings
-    const crystalMat = paint(0xa855f7, { metal: 0.35, rough: 0.16, em: 0.95, emHex: 0xc084fc });
-    const innerMat = glow(0x38bdf8, 1.9);
-    const gyroMat = chrome(0xfde047);
-    core.add(mesh(new THREE.OctahedronGeometry(0.32, 0), crystalMat, { sy: 1.35, cast: false }));
-    core.add(mesh(new THREE.OctahedronGeometry(0.18, 0), innerMat, { cast: false }));
-    core.add(mesh(new THREE.TorusGeometry(0.42, 0.026, 8, 24), gyroMat, { rx: 0.65, ry: 0.3, cast: false }));
-    core.add(mesh(new THREE.TorusGeometry(0.42, 0.026, 8, 24), gyroMat, { rx: -0.65, ry: 0.9, cast: false }));
-  } else {
-    // Gleaming Gold 2X Multiplier Medallion with extruded 3D "2X" emblem!
-    const goldMat = chrome(0xfacc15);
-    const faceMat = paint(0xd97706, { metal: 0.7, rough: 0.2, em: 0.35, emHex: 0xffb24d });
-    const textMat = glow(0xfffbeb, 1.5);
-
-    core.add(mesh(cyl(0.44, 0.44, 0.11, 24), goldMat, { rx: Math.PI / 2, cast: false }));
-    core.add(mesh(cyl(0.36, 0.36, 0.125, 24), faceMat, { rx: Math.PI / 2, cast: false }));
-
-    const twoGeo = extrudeCached('pu_two', () => {
-      const s = new THREE.Shape();
-      // Stylized bold "2"
-      s.moveTo(-0.16, 0.12);
-      s.lineTo(-0.10, 0.20);
-      s.lineTo(0.12, 0.20);
-      s.lineTo(0.17, 0.11);
-      s.lineTo(0.17, 0.02);
-      s.lineTo(-0.04, -0.12);
-      s.lineTo(0.17, -0.12);
-      s.lineTo(0.17, -0.20);
-      s.lineTo(-0.17, -0.20);
-      s.lineTo(-0.17, -0.11);
-      s.lineTo(0.05, 0.04);
-      s.lineTo(0.05, 0.11);
-      s.lineTo(-0.07, 0.11);
-      s.lineTo(-0.10, 0.06);
-      s.closePath();
-      return s;
-    }, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 2 });
-
-    const xGeo = extrudeCached('pu_x', () => {
-      const s = new THREE.Shape();
-      s.moveTo(-0.13, 0.12); s.lineTo(-0.06, 0.12); s.lineTo(0, 0.04);
-      s.lineTo(0.06, 0.12); s.lineTo(0.13, 0.12); s.lineTo(0.05, 0);
-      s.lineTo(0.13, -0.12); s.lineTo(0.06, -0.12); s.lineTo(0, -0.04);
-      s.lineTo(-0.06, -0.12); s.lineTo(-0.13, -0.12); s.lineTo(-0.05, 0);
-      s.closePath();
-      return s;
-    }, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 2 });
-
-    for (const sz of [-0.075, 0.075]) {
-      const dir = sz > 0 ? 1 : -1;
-      core.add(mesh(twoGeo, textMat, { x: dir * -0.11, y: 0, z: sz, ry: dir > 0 ? 0 : Math.PI, cast: false }));
-      core.add(mesh(xGeo, textMat, { x: dir * 0.13, y: -0.02, z: sz, ry: dir > 0 ? 0 : Math.PI, cast: false }));
-    }
-  }
-
+  core.add(...buildGoody(kind).children);
+  mergeByMaterial(core);
   g.add(core);
 
   // Clean tilted orbital ring + ground pedestal ring + soft additive glow aura (all noOutline!)
@@ -1070,7 +768,7 @@ export function buildPowerup(M, kind = 'magnet') {
   g.add(burst);
 
   g.scale.setScalar(1.0);
-  g.userData = { kind, core, ring, orbit, beam, burst, flames, tassels, mat: ringMat };
+  g.userData = { kind, core, ring, orbit, beam, burst, mat: ringMat };
   return g;
 }
 
@@ -1196,52 +894,6 @@ export function buildCitySilhouette(rng) {
 }
 
 const _wordFaceCache = new Map();
-let _mysteryBadgeMat = null;
-
-function getMysteryBadgeMat() {
-  if (_mysteryBadgeMat) return _mysteryBadgeMat;
-  let tex = null;
-  if (typeof document !== 'undefined') {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const ctx = c.getContext('2d');
-    const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
-    grad.addColorStop(0, '#ec4899');
-    grad.addColorStop(0.75, '#9d174d');
-    grad.addColorStop(1, '#701a75');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 128, 128);
-    // Truck-art diamond frame
-    ctx.strokeStyle = '#facc15';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(8, 8, 112, 112);
-    ctx.strokeStyle = '#22d3ee';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(64, 14); ctx.lineTo(114, 64); ctx.lineTo(64, 114); ctx.lineTo(14, 64); ctx.closePath();
-    ctx.stroke();
-    ctx.font = '900 76px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = '#451a03';
-    ctx.strokeText('?', 64, 68);
-    ctx.fillStyle = '#fde047';
-    ctx.fillText('?', 64, 68);
-    tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-  }
-  _mysteryBadgeMat = new THREE.MeshStandardMaterial({
-    map: tex,
-    color: 0xffffff,
-    emissive: 0xf59e0b,
-    emissiveIntensity: 0.25,
-    roughness: 0.28,
-    metalness: 0.15
-  });
-  return _mysteryBadgeMat;
-}
-
 function getWordLetterFaceMat(letter = 'L') {
   const key = String(letter || 'L').toUpperCase();
   if (_wordFaceCache.has(key)) return _wordFaceCache.get(key);
@@ -1301,38 +953,11 @@ function getWordLetterFaceMat(letter = 'L') {
 
 export function buildMysteryBox() {
   const g = new THREE.Group();
-  const bodyMat = flatMat(0x06b6d4, { roughness: 0.34, metalness: 0.15, emissive: 0.14, emissiveColor: 0x0891b2 });
-  const ribbonMat = flatMat(0xfacc15, { roughness: 0.25, metalness: 0.55, emissive: 0.32, emissiveColor: 0xf59e0b });
-  const trimMat = flatMat(0xe11d48, { roughness: 0.32, emissive: 0.18, emissiveColor: 0xbe123c });
-  const badgeMat = getMysteryBadgeMat();
-
-  const crate = mesh(box(0.92, 0.92, 0.92, 0.08), bodyMat, { y: 0.46, cast: true });
-  g.add(crate);
-  // Truck-art magenta lid & corner bands
-  g.add(mesh(box(0.98, 0.14, 0.98, 0.04), trimMat, { y: 0.88, cast: false }));
-  g.add(mesh(box(0.96, 0.16, 0.24, 0.03), ribbonMat, { y: 0.46, cast: false }));
-  g.add(mesh(box(0.24, 0.16, 0.96, 0.03), ribbonMat, { y: 0.46, cast: false }));
-  g.add(mesh(box(0.26, 0.96, 0.26, 0.04), ribbonMat, { y: 0.48, cast: false }));
-  // Glowing '?' emblem decals on all 4 vertical sides
-  const emblemGeo = new THREE.PlaneGeometry(0.58, 0.58);
-  for (const [x, z, ry] of [[0, 0.47, 0], [0, -0.47, Math.PI], [0.47, 0, Math.PI / 2], [-0.47, 0, -Math.PI / 2]]) {
-    const face = new THREE.Mesh(emblemGeo, badgeMat);
-    face.position.set(x, 0.46, z);
-    face.rotation.y = ry;
-    face.userData.noOutline = true;
-    g.add(face);
-  }
-  // Ornate brass front lockplate & corner rivets
-  const brassMat = flatMat(0xfde047, { roughness: 0.18, metalness: 0.85, emissive: 0.25, emissiveColor: 0xf59e0b });
-  const lockPlate = mesh(box(0.24, 0.20, 0.06, 0.02), brassMat, { y: 0.72, z: 0.48, cast: false });
-  const lockKey = mesh(cyl(0.03, 0.03, 0.08, 10), flatMat(0x0f172a, { roughness: 0.3 }), { y: 0.71, z: 0.50, rx: Math.PI / 2, cast: false });
-  g.add(lockPlate, lockKey);
-  for (const sx of [-0.44, 0.44]) {
-    for (const sz of [-0.44, 0.44]) {
-      g.add(mesh(cyl(0.045, 0.045, 0.05, 8), brassMat, { x: sx, y: 0.96, z: sz, cast: false }));
-    }
-  }
-  // Dual glowing Aura: base golden halo + elevated cyan energy ring + soft glow column
+  const trunk = buildGoody('boxtruck');
+  trunk.userData.loot.removeFromParent();
+  mergeByMaterial(trunk);
+  trunk.position.y = 0.5;
+  g.add(trunk);
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.76, 0.045, 10, 32),
     new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.80, blending: THREE.AdditiveBlending, depthWrite: false })
@@ -1341,15 +966,6 @@ export function buildMysteryBox() {
   ring.position.y = 0.06;
   ring.userData.noOutline = true;
   g.add(ring);
-
-  const auraRing2 = new THREE.Mesh(
-    new THREE.TorusGeometry(0.68, 0.028, 8, 28),
-    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.65, blending: THREE.AdditiveBlending, depthWrite: false })
-  );
-  auraRing2.position.y = 0.52;
-  auraRing2.rotation.x = 0.42;
-  auraRing2.userData.noOutline = true;
-  g.add(auraRing2);
 
   const glowCol = new THREE.Mesh(
     new THREE.CylinderGeometry(0.54, 0.78, 1.55, 20, 1, true),
@@ -1360,7 +976,6 @@ export function buildMysteryBox() {
   g.add(glowCol);
 
   g.userData.ring = ring;
-  g.userData.auraRing2 = auraRing2;
   g.userData.glowCol = glowCol;
   g.userData.isMysteryBox = true;
   return g;

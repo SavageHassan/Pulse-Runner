@@ -7,23 +7,23 @@ import { multiplierOf } from './Missions.js';
  * no server is needed and the same device shows the same goals all day.
  */
 const DEFS = [
-  { id: 'distance', verb: 'Run {v} m in a single run', field: 'distance', tiers: [400, 700, 1100, 1600] },
-  { id: 'capsules', verb: 'Collect {v} coins in a single run', field: 'capsules', tiers: [50, 100, 180, 300] },
-  { id: 'score', verb: 'Score {v} in a single run', field: 'score', tiers: [800, 1800, 3500, 6000] },
-  { id: 'block', verb: 'Get past {v} police road blocks', field: 'blocks', tiers: [2, 4, 7, 12], cumulative: true },
-  { id: 'nearmiss', verb: 'Earn {v} near misses in a single run', field: 'nearMisses', tiers: [6, 12, 20, 30] },
-  { id: 'roll', verb: 'Roll under barriers {v} times', field: 'rolls', tiers: [5, 12, 25, 45], cumulative: true },
-  { id: 'jump', verb: 'Jump over obstacles {v} times', field: 'jumps', tiers: [8, 20, 40, 75], cumulative: true },
-  { id: 'chest', verb: 'Open {v} Truck-Art Mystery Chests', field: 'mysteryBoxes', tiers: [1, 3, 5, 8], cumulative: true },
-  { id: 'coins', verb: 'Collect {v} coins total', field: 'coins', tiers: [250, 600, 1500, 4000], cumulative: true },
-  { id: 'noStumble', verb: 'Run {v} m without a single stumble', field: 'cleanDistance', tiers: [250, 450, 700, 1000] },
-  { id: 'ghost', verb: 'Finish {v} m ahead of your ghost', field: 'ghostLead', tiers: [50, 120, 220, 350] },
-  { id: 'runs', verb: 'Finish {v} runs', field: 'runsDelta', tiers: [3, 5, 8, 12], cumulative: true },
-  { id: 'sprint', verb: 'Cover {v} m total across Lahore', field: 'distance', tiers: [1200, 2800, 5000, 9000], cumulative: true },
-  { id: 'coinStreak', verb: 'Grab {v} coins in one run', field: 'capsules', tiers: [70, 130, 200, 350] },
-  { id: 'vaults', verb: 'Leap over {v} barriers cleanly', field: 'jumps', tiers: [10, 25, 50, 90], cumulative: true },
-  { id: 'slides', verb: 'Duck under {v} signs cleanly', field: 'rolls', tiers: [8, 18, 35, 65], cumulative: true },
-  { id: 'treasure', verb: 'Claim {v} Mystery Chests for bonus loot', field: 'mysteryBoxes', tiers: [2, 4, 7, 12], cumulative: true }
+  { id: 'distance', verb: 'Run {v} m in a single run', field: 'distance', tiers: [700, 1200, 1850, 2700] },
+  { id: 'capsules', verb: 'Collect {v} coins in a single run', field: 'capsules', tiers: [85, 170, 305, 500] },
+  { id: 'score', verb: 'Score {v} in a single run', field: 'score', tiers: [1350, 3050, 5950, 10200] },
+  { id: 'block', verb: 'Get past {v} police road blocks', field: 'blocks', tiers: [3, 7, 12, 20], cumulative: true },
+  { id: 'nearmiss', verb: 'Earn {v} near misses in a single run', field: 'nearMisses', tiers: [10, 20, 35, 50] },
+  { id: 'roll', verb: 'Roll under barriers {v} times', field: 'rolls', tiers: [8, 20, 40, 75], cumulative: true },
+  { id: 'jump', verb: 'Jump over obstacles {v} times', field: 'jumps', tiers: [14, 35, 70, 130], cumulative: true },
+  { id: 'chest', verb: 'Open {v} Truck-Art Mystery Chests', field: 'mysteryBoxes', tiers: [2, 5, 8, 14], cumulative: true },
+  { id: 'coins', verb: 'Collect {v} coins total', field: 'coins', tiers: [400, 1000, 2550, 6800], cumulative: true },
+  { id: 'noStumble', verb: 'Run {v} m without a single stumble', field: 'cleanDistance', tiers: [400, 750, 1200, 1700] },
+  { id: 'ghost', verb: 'Finish {v} m ahead of your ghost', field: 'ghostLead', tiers: [85, 205, 350, 600] },
+  { id: 'runs', verb: 'Finish {v} runs', field: 'runsDelta', tiers: [5, 8, 14, 20], cumulative: true },
+  { id: 'sprint', verb: 'Cover {v} m total across Lahore', field: 'distance', tiers: [2050, 4750, 8500, 15300], cumulative: true },
+  { id: 'coinStreak', verb: 'Grab {v} coins in one run', field: 'capsules', tiers: [120, 220, 350, 600] },
+  { id: 'vaults', verb: 'Leap over {v} barriers cleanly', field: 'jumps', tiers: [17, 40, 85, 155], cumulative: true },
+  { id: 'slides', verb: 'Duck under {v} signs cleanly', field: 'rolls', tiers: [14, 31, 60, 110], cumulative: true },
+  { id: 'treasure', verb: 'Claim {v} Mystery Chests for bonus loot', field: 'mysteryBoxes', tiers: [3, 7, 12, 20], cumulative: true }
 ];
 
 export function dayKey(d = new Date()) {

@@ -814,7 +814,9 @@ const LOOKS = {
   patrol: (f) => {
     f.uniform({ cloth: 0x5c633e, tabs: 0x23271c });
     f.vest();
+    const before = f.made.length;
     f.beret(0x5d1320);
+    for (const m of f.made.slice(before)) m.name = 'policeCap';   // can be stolen
     f.fringe(0x17120f, f.eye + 0.036);
     f.moustache(0x17120f);
   }

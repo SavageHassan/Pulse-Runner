@@ -20,8 +20,14 @@ function city() {
   const back = `${minaret(108, 60)}${minaret(292, 60)}M130 300V190h140V300z${dome(200, 190, 34)}${dome(151, 190, 18)}${dome(249, 190, 18)}`;
   const roofs = [[0, 232, 46], [44, 212, 40], [84, 244, 52], [136, 226, 38], [172, 250, 60], [232, 230, 42], [272, 246, 48], [318, 214, 40], [356, 236, 48]]
     .map(([x, y, w]) => `M${x} 300V${y}h${w}V300zM${x + 6} ${y}v-9h${w * 0.32}v9z`).join('');
-  return `<svg class="city" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax slice"><circle cx="200" cy="150" r="78" fill="#ffd976" opacity=".75"/><path d="${back}" fill="#8b2a63"/><path d="${roofs}" fill="#43163f"/></svg>`;
+  return `<svg class="city" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax meet"><path d="${back}" fill="#148f8c"/><g id="roofs"><path d="${roofs}" fill="#0b5f66"/><g fill="#ffd976">${[[12, 252], [60, 232], [104, 264], [190, 268], [246, 250], [292, 264], [334, 236], [374, 256]].map(([x, y]) => `<path d="M${x} ${y + 16}v-10q5-8 10 0v10z"/>`).join('')}</g></g>${[-1200, -800, -400, 400, 800, 1200].map((x) => `<use href="#roofs" x="${x}"/>`).join('')}</svg>`;
 }
+
+/** A string of paper flags across the top, as on the street. */
+const flags = () => {
+  const y = (x) => 6 + 26 * (1 - ((x - 200) / 200) ** 2), c = ['#e11d74', '#ffd23f', '#7c3aed', '#fff6df', '#ff6a2b'];
+  return `<svg class="flags" viewBox="0 0 400 64" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6Q200 58 400 6" fill="none" stroke="#4a1031" stroke-width="2"/>${Array.from({ length: 13 }, (_, i) => { const x = 14 + i * 31; return `<path d="M${x - 11} ${y(x - 11)}L${x + 11} ${y(x + 11)}L${x} ${y(x) + 25}z" fill="${c[i % 5]}"/>`; }).join('')}</svg>`;
+};
 
 /**
  * Studio card, then a loading screen you can play with. Shown at once; the game
@@ -32,9 +38,9 @@ export function runBoot() {
   $('boot-studio').innerHTML = `<svg class="mark" viewBox="0 0 100 100" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M50 4L90 50L50 96L10 50Z" fill="#ff2f7d"/><path class="bolt" pathLength="100" d="M70 30Q50 18 38 32T50 50T62 68T30 70" stroke="#fff3d6" stroke-width="11"/></svg>
     <b aria-label="${STUDIO}">${[...STUDIO].map((c, i) => `<span class="${i < 6 ? '' : 'hot'}" style="--i:${i}">${c}</span>`).join('')}</b><small>presents</small>`;
   $('boot-logo').innerHTML = logoSvg();
-  $('boot-kite').innerHTML = kite();
+  $('boot-kite').innerHTML = '<img src="./images/icons/rickshaw.webp" alt="">';
   const sky = $('boot-sky');
-  sky.innerHTML = city();
+  sky.innerHTML = `<i class="boot-sun"></i>${city()}${flags()}`;
 
   // Real progress: files fetched against files known about. It never runs backwards.
   let shown = 0, ready = false, game = null, done = false;

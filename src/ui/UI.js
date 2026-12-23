@@ -11,12 +11,22 @@ import { MENU_ART } from '../world/MenuArt.js';
 import { logoSvg } from './Brand.js';
 import { STORY_PANELS } from '../world/StoryArt.js';
 import { LAHORE_NODES, LAHORE_NODE_LIST, renderLahoreMiniMap, renderFullLahoreMap } from '../world/LahoreMap.js';
-import { svgIcon } from './Icons.js';
+import { picture, svgIcon } from './Icons.js';
 import { ProgressionUI } from './ProgressionUI.js';
 
 const $ = (id) => document.getElementById(id);
 
-const boxSvg = (c, size) => `<svg width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true"><g stroke="#3a1024" stroke-width="3" stroke-linejoin="round"><path d="M14 44h72v42a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5z" fill="${c}"/><path d="M42 44h16v47H42z" fill="#fbd13d"/><g class="box-lid"><path d="M9 28h82v18H9z" fill="${c}"/><path d="M41 28h18v18H41z" fill="#ffe680"/><path d="M50 27C40 8 22 10 25 20c2 7 15 8 25 7 10 1 23 0 25-7 3-10-15-12-25 7z" fill="#fbd13d"/></g></g><g fill="#fff3cf"><circle cx="28" cy="67" r="7"/><circle cx="72" cy="67" r="7"/></g><g fill="#0f7a5a"><circle cx="28" cy="67" r="3"/><circle cx="72" cy="67" r="3"/></g></svg>`;
+const boxPic = (kind, size) => `<span class="box-pic">${picture(`box${kind}`, size, 'shut')}${picture(`box${kind}-open`, size, 'open')}</span>`;
+
+/** Which sound a tap makes. Null where the action has its own (buying, boosts) or nothing was pressed. */
+export function tapSound(target) {
+  const b = target.closest('button, a[href], select, summary, input, [role="button"]');
+  if (!b || b.disabled || b.matches('#btn-dash, #btn-ride, [data-boost], #shop-body .sh-buy, input[type=text], .boot *')) return null;
+  if (b.matches('[aria-label="Close"], .btn-quiet, .cs-skip, #btn-skip-intro') || /back|close|quit|home/.test(b.id)) return 'uiBack';
+  if (b.matches('.btn-primary, .ss-play-hero, .ss-tap-zone, #rm-pick, .pz-out .sh-buy') || /again|revive|claim|run$/.test(b.id)) return 'uiGo';
+  if (b.matches('[data-tab], .prog-tab, [role=tab], select, input')) return 'uiTab';
+  return 'ui';
+}
 
 /**
  * Screen and HUD controller. Pure DOM: large touch targets, safe-area padding
@@ -51,11 +61,14 @@ export class UI {
   }
 
   _wire() {
+    for (const el of document.querySelectorAll('[data-ico]')) el.innerHTML = svgIcon(el.dataset.ico, 30);
     const click = (id, fn) => {
       const el = $(id);
       if (!el) return;
-      el.addEventListener('click', (e) => { e.preventDefault(); this.bus.emit('sfx', 'ui'); fn(); });
+      el.addEventListener('click', (e) => { e.preventDefault(); fn(); });
     };
+    // Every control makes a sound, from here and nowhere else
+    document.addEventListener('click', (e) => { const s = tapSound(e.target); if (s) this.bus.emit('sfx', s); }, true);
     click('btn-play', () => this.bus.emit('ui:play'));
     click('btn-story', () => this.show('story'));
     click('btn-home-heist', () => this.show('story'));
@@ -100,7 +113,6 @@ export class UI {
       const b = e.target.closest('[data-tab]');
       if (!b) return;
       this._shopTab = b.dataset.tab;
-      this.bus.emit('sfx', 'ui');
       this.renderShop(...this._shopArgs);
       this.screens.shop.querySelector('.scroll').scrollTop = 0;
     });
@@ -287,7 +299,7 @@ export class UI {
     // With an officer ahead the same button throws the kite
     b.classList.toggle('trap', !!s.trap);
     b.setAttribute('aria-label', s.trap ? 'Throw the Kite Trap' : 'Fire Turbo Dash');
-    b.querySelector('.dash-glyph').innerHTML = s.trap ? svgIcon('patang', 34) : '&#10219;';
+    b.querySelector('.dash-glyph').innerHTML = picture(s.trap ? 'patang' : 'boost', 50);
     b.querySelector('.dash-label').textContent = s.trap ? 'KITE' : t('hud.dash');
     this.el.dashCount.textContent = s.trap ? '!' : s.charges;
     b.classList.toggle('empty', s.charges === 0 && !s.active && !s.trap);
@@ -300,36 +312,23 @@ export class UI {
   /** Active power-up chips with live countdowns. */
   setPowerups(list) {
     const row = this.el.puRow;
-    const sig = list.map((p) => `${p.id}:${p.charges ?? Math.ceil(p.seconds * 5)}`).join('|');
-    if (sig === this._puSig) return;      // avoid rebuilding the DOM every frame
-    this._puSig = sig;
-    row.textContent = '';
+    for (const el of [...row.children]) if (!list.some((p) => p.id === el.dataset.pu)) el.remove();
     for (const p of list) {
-      const el = document.createElement('div');
-      el.className = `pu pu-${p.id}`;
-      const g = document.createElement('b');
-      g.innerHTML = svgIcon(p.id, 15);
-      el.appendChild(g);
-      if (p.charges != null) {
-        const s = document.createElement('small');
-        s.textContent = `x${p.charges}`;
-        el.appendChild(s);
-      } else {
-        const bar = document.createElement('div');
-        bar.className = 'pu-bar';
-        const i = document.createElement('i');
-        i.style.width = `${Math.max(0, Math.min(100, (p.seconds / p.total) * 100))}%`;
-        bar.appendChild(i);
-        const s = document.createElement('small');
-        s.textContent = `${Math.ceil(p.seconds)}s`;
-        el.append(bar, s);
+      let el = row.querySelector(`[data-pu="${p.id}"]`);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'pu';
+        el.dataset.pu = p.id;
+        el.innerHTML = `<span>${picture(p.id, 40)}</span><small></small>`;
+        row.appendChild(el);
       }
-      row.appendChild(el);
+      const timed = p.charges == null, left = Math.ceil(p.seconds), text = timed ? `${left}` : `×${p.charges}`;
+      if (timed) el.style.setProperty('--left', Math.max(0, Math.min(1, p.seconds / p.total)).toFixed(2));
+      el.classList.toggle('low', timed && p.seconds < 3);
+      const s = el.lastElementChild;
+      if (s.textContent !== text) s.textContent = text;
     }
   }
-
-
-
 
   showCityMap(selectedId, discovered, onPick) {
     let cur = selectedId || 'junction';
@@ -370,7 +369,7 @@ export class UI {
     d.className = `arcade-pop ${kind}`;
     d.textContent = text;
     box.appendChild(d);
-    while (box.children.length > 4) box.firstChild.remove();
+    while (box.children.length > 2) box.firstChild.remove();
     setTimeout(() => d.remove(), 950);
   }
 
@@ -379,7 +378,7 @@ export class UI {
     if (!el) return;
     if (mult > 1) {
       el.hidden = false;
-      el.innerHTML = `${svgIcon('bolt', 13)} ×${mult} (${streak})`;
+      el.innerHTML = `${svgIcon('star', 13)} ×${mult} (${streak})`;
     } else {
       el.hidden = true;
     }
@@ -472,7 +471,6 @@ export class UI {
       if (barEl) barEl.style.width = `${pct}%`;
       if (subEl) subEl.textContent = `${c.unlock.label}: ${Math.floor(prog.have).toLocaleString()} / ${prog.need.toLocaleString()}`;
       card.onclick = () => {
-        this.bus.emit('sfx', 'ui');
         this.cosReturn = 'results';
         this.show('cosmetics');
       };
@@ -495,7 +493,6 @@ export class UI {
       if (barEl) barEl.style.width = `${pct}%`;
       if (subEl) subEl.textContent = `${Math.floor(profile.coins || 0).toLocaleString()} / ${nextPu.cost.toLocaleString()} coins for next upgrade.`;
       card.onclick = () => {
-        this.bus.emit('sfx', 'ui');
         this.shopReturn = 'results';
         this.bus.emit('ui:openShop');
         this.show('shop');
@@ -675,8 +672,8 @@ export class UI {
     };
     const skip = $('btn-cs-skip');
     const next = $('btn-cs-next');
-    if (skip) skip.onclick = () => { this.bus.emit('sfx', 'ui'); finish(); };
-    if (next) next.onclick = () => { this.bus.emit('sfx', 'ui'); idx++; render(); };
+    if (skip) skip.onclick = () => { finish(); };
+    if (next) next.onclick = () => { idx++; render(); };
     this.show('cutscene');
     render();
   }
@@ -715,8 +712,8 @@ export class UI {
     if (!el) return;
     el.classList.toggle('active', !!active);
     el.innerHTML = active
-      ? `${svgIcon('flame', 13)} LAHORE RUSH 2X!`
-      : `${svgIcon('flame', 13)} RUSH ${Math.floor(pct)}%`;
+      ? `${svgIcon('rush', 14)} LAHORE RUSH 2X!`
+      : `${svgIcon('rush', 14)} ${Math.floor(pct)}%`;
   }
 
   // --------------------------------------------------------- cosmetics -----
@@ -734,12 +731,12 @@ export class UI {
       tile.classList.toggle('lock', locked);
       tile.setAttribute('aria-label', `${c.name}${locked ? `, locked. ${c.unlock.label}` : ''}`);
       tile.innerHTML = `<img src="./images/runners/${c.id}.webp" alt="" width="560" height="840" decoding="async"><i>${svgIcon(locked ? 'lock' : 'check', 15)}</i><b>${c.name.split(' - ')[0]}</b>`;
-      tile.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); this._viewRunner(c.id); });
+      tile.addEventListener('click', () => { this._viewRunner(c.id); });
       return tile;
     }));
     $('rm-count').textContent = `${COSMETICS.filter((c) => profile.cosmetics.owned.includes(c.id)).length}/${COSMETICS.length}`;
     this._profile = profile;
-    $('rm-pick').onclick = () => { this.bus.emit('sfx', 'ui'); onSelect(this._viewed); };
+    $('rm-pick').onclick = () => { onSelect(this._viewed); };
     this._wornRunner = profile.cosmetics.selected;
     this._viewRunner(this._wornRunner);
     if (hadFocus) grid.querySelector('.view')?.focus();
@@ -777,11 +774,11 @@ export class UI {
     const cost = (n) => `${svgIcon('coin', 15)} ${n.toLocaleString()}`;
     const btn = (act, label, price, cls = '') => `<button type="button" class="sh-buy ${cls}" data-act='${JSON.stringify(act)}' ${price > profile.coins ? 'aria-disabled="true"' : ''}>${label}</button>`;
     const card = (color, art, name, text, foot, tag = '') => `<article class="sh-card"><div class="sh-art" style="--c:${color}">${art}${tag}</div><h3>${name}</h3>${text ? `<p>${text}</p>` : ''}<div class="sh-foot">${foot}</div></article>`;
-    const have = (n) => `<span class="sh-have">You have ${n}</span>`;
+    const have = (n) => `<span class="sh-have">×${n}</span>`;
     const boost = (id) => {
       const d = BOOSTS[id], n = id === 'revive' ? profile.revives : profile.bag[id], one = boostPrice(profile, id), five = boostPrice(profile, id, PACK);
       const was = deal === id ? `<s>${d.price}</s> ` : '';
-      return card(d.color, svgIcon(d.icon, 58), d.name, d.text,
+      return card(d.color, picture(d.icon, 88), d.name, d.text,
         btn(['buyBoost', { id, n: 1 }], `${was}${cost(one)}`, one) + btn(['buyBoost', { id, n: PACK }], `<small>${PACK} for</small> ${cost(five)}`, five, 'alt'),
         have(n) + (deal === id ? '<span class="sh-deal">40% off today</span>' : ''));
     };
@@ -794,20 +791,20 @@ export class UI {
     const pages = {
       boosts: () => {
         const m = skippable(profile), price = skipPrice(profile), order = Object.keys(BOOSTS).sort((a, b) => (b === deal) - (a === deal));
-        return `<div class="sh-grid">${order.map(boost).join('')}${m ? card('#7c3aed', svgIcon('skip', 58), 'Mission Skip', `Finishes this one now: ${m.text}.`, btn(['skipMission'], cost(price), price)) : ''}</div>
+        return `<div class="sh-grid">${order.map(boost).join('')}${m ? card('#7c3aed', picture('skip', 88), 'Mission Skip', `Finishes this one now: ${m.text}.`, btn(['skipMission'], cost(price), price)) : ''}</div>
           <p class="footnote">Start boosts appear as buttons in the first seconds of a run. Tap the ones you want to use.</p>`;
       },
       style: () => `<h3 class="sh-h">Kites</h3><div class="sh-grid">${Object.entries(KITES).map(([id, d]) => wear('kites', id, d, `<img class="sh-kite" src="${kitePicture(id)}" alt="">`, '#7cc7ef')).join('')}</div>
           <p class="footnote">Your runner steals it and carries it all the way. Mehki, the Cyber-Bot and Rex don't wear one on their backs.</p>
-          <h3 class="sh-h">Rides</h3><div class="sh-grid">${Object.entries(RIDES).map(([id, d]) => wear('rides', id, d, svgIcon(d.icon, 64), d.color, d.text)).join('')}</div>
+          <h3 class="sh-h">Rides</h3><div class="sh-grid">${Object.entries(RIDES).map(([id, d]) => wear('rides', id, d, picture(d.icon, 88), d.color, d.text)).join('')}</div>
           <p class="footnote">This is what a Ride Pass gives you.</p>`,
       upgrades: () => `<div class="sh-grid">${POWERUP_IDS.map((id) => {
         const d = POWERUPS[id], lv = profile.upgrades[id] || 1, price = upgradeCost(lv);
-        return card(`#${d.color.toString(16).padStart(6, '0')}`, svgIcon(id, 58), d.name, d.blurb,
+        return card(`#${d.color.toString(16).padStart(6, '0')}`, picture(id, 88), d.name, d.blurb,
           `<span class="lv-pips" role="img" aria-label="Level ${lv} of 5">${[1, 2, 3, 4, 5].map((n) => `<i${n <= lv ? ' class="on"' : ''}></i>`).join('')}</span>`
           + (lv >= 5 ? `<span class="sh-on">${svgIcon('check', 16)} Top level</span>` : btn(['upgrade', id], cost(price), price)));
       }).join('')}</div><p class="footnote">Each level makes the power-up last longer, or lets you carry one more.</p>`,
-      boxes: () => `<div class="sh-grid sh-wide">${Object.entries(BOXES).map(([id, b]) => card(b.color, boxSvg(b.color, 104), b.name,
+      boxes: () => `<div class="sh-grid sh-wide">${Object.entries(BOXES).map(([id, b]) => card(b.color, picture(`box${id}`, 132), b.name,
         `<span class="sh-odds">${b.prizes.map((p) => `<span>${p.text}</span><b>${p.odds}%</b>`).join('')}</span>`, btn(['openBox', id], `Open ${cost(b.price)}`, b.price))).join('')}</div>`
     };
     body.innerHTML = pages[tab]();
@@ -815,7 +812,7 @@ export class UI {
 
   showPrize(kind, prize, kitePicture) {
     const el = $('prize'), color = BOXES[kind].color;
-    el.innerHTML = `<div class="pz-box">${boxSvg(color, 190)}</div><div class="pz-out" role="status"><div class="pz-art">${prize.kite ? `<img class="sh-kite" src="${kitePicture(prize.kite)}" alt="">` : svgIcon(prize.icon, 110)}</div><b>${prize.text}</b><button type="button" class="sh-buy">Collect</button></div>`;
+    el.innerHTML = `<i class="pz-rays" style="--c:${color}"></i><div class="pz-box">${boxPic(kind, 230)}</div><div class="pz-coins">${Array.from({ length: 16 }, (_, i) => `<i style="--a:${(i * 137) % 100 - 50};--d:${(i % 5) * 0.05}s">${picture('coin', 34)}</i>`).join('')}</div><div class="pz-out" role="status"><div class="pz-art">${prize.kite ? `<img class="sh-kite" src="${kitePicture(prize.kite)}" alt="">` : svgIcon(prize.icon, 110)}</div><b>${prize.text}</b><button type="button" class="sh-buy">Collect</button></div>`;
     el.hidden = false;
     this.bus.emit('sfx', 'rustle');
     const show = () => { if (el.classList.contains('open')) return; el.classList.add('open'); this.bus.emit('sfx', 'rewardUnlock'); el.querySelector('button').focus(); };
@@ -826,10 +823,12 @@ export class UI {
   }
 
   /** Boosts from the bag that can still be used at the start of this run. */
-  setOffers(ids, bag) {
+  setOffers(ids, bag, left = 6) {
     const row = $('start-boosts');
+    row.classList.toggle('in', row.hidden);
     row.hidden = !ids.length;
-    row.innerHTML = ids.map((id, i) => `<button type="button" data-boost="${id}" style="--c:${BOOSTS[id].color}" aria-label="Use ${BOOSTS[id].name}">${svgIcon(BOOSTS[id].icon, 30)}<i>${bag[id]}</i><kbd>${i + 1}</kbd></button>`).join('');
+    row.style.setProperty('--gone', `${left - 6}s`);
+    row.innerHTML = ids.map((id, i) => `<button type="button" data-boost="${id}" style="--c:${BOOSTS[id].color}" aria-label="Use ${BOOSTS[id].name}">${picture(BOOSTS[id].icon, 48)}<i>${bag[id]}</i><b>${BOOSTS[id].name.replace(/ (Start|Booster|Trap Start)$/, '')}</b><kbd>${i + 1}</kbd></button>`).join('');
   }
 
   setRide(n, ride) {
@@ -837,7 +836,7 @@ export class UI {
     if (sig === this._rideSig) return;
     this._rideSig = sig;
     b.hidden = !n;
-    if (n) b.innerHTML = `${svgIcon(ride, 32)}<i>${n}</i><kbd>R</kbd>`;
+    if (n) b.innerHTML = `${picture(ride, 50)}<i>${n}</i><b>Ride</b><kbd>R</kbd>`;
   }
 
   // ------------------------------------------------------------- daily -----
@@ -989,7 +988,7 @@ export class UI {
           btn.style.fontSize = '12px';
           btn.style.marginTop = '6px';
           btn.innerHTML = `Claim ${svgIcon('coin', 13)} +${g.reward} Coins`;
-          btn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onClaim(g); });
+          btn.addEventListener('click', () => { onClaim(g); });
           li.appendChild(btn);
         } else if (g.claimed) {
           const tag = document.createElement('small');

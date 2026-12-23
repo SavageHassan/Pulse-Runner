@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findBlock, BLOCK } from '../src/game/RoadBlock.js';
+import { FALL_TIME, STANCES, beatPace, findBlock, BLOCK, meetOfficer, officerFall } from '../src/game/RoadBlock.js';
 import { Goals } from '../src/game/Goals.js';
 import { Runner } from '../src/game/Runner.js';
 import { Rng } from '../src/core/Rng.js';
@@ -36,4 +36,28 @@ test('jumping over and sliding under count as dodges, once each', () => {
   const low = {}, sign = {}, hit = { _hit: true };
   r._dodge(low, 'over'); r._dodge(low, 'over'); r._dodge(sign, 'under'); r._dodge(hit, 'over'); r._dodge({});
   assert.deepEqual(r.stats, { dodges: 3, over: 1, under: 1 });
+});
+
+test('each stance is beaten by its own move, and by a lane change', () => {
+  const at = (o) => meetOfficer({ stance: 'tall', inLane: true, sliding: false, y: 0, ...o });
+  assert.equal(at({ sliding: true }), 'slide');
+  assert.equal(at({ y: 1.4 }), 'caught');
+  assert.equal(at({ stance: 'low', y: 1.4 }), 'jump');
+  assert.equal(at({ stance: 'low', sliding: true }), 'caught');
+  for (const stance of STANCES) {
+    assert.equal(at({ stance }), 'caught');
+    assert.equal(at({ stance, safe: true }), 'dodge');
+    assert.equal(at({ stance, inLane: false }), 'dodge');
+    assert.equal(at({ stance, inLane: false, changedFrom: 6 }), 'late');
+    assert.equal(at({ stance, smashing: true }), 'smash');
+    assert.equal(at({ stance, flying: true }), null);
+  }
+});
+
+test('a beaten officer starts on his feet and never sinks into the road', () => {
+  for (const kind of ['slide', 'jump', 'late', 'smash']) {
+    const first = officerFall(kind, 0);
+    assert.ok(Math.abs(first.up - 0.8) < 0.01 && Math.abs(first.pitch) < 0.01, kind);
+    for (let t = 0; t <= FALL_TIME; t += 0.05) assert.ok(officerFall(kind, t).up > 0.14 && beatPace(t) > 0.3 && beatPace(t) <= 1, `${kind} ${t}`);
+  }
 });

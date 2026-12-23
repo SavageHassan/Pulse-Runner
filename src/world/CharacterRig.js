@@ -2483,6 +2483,8 @@ export class CharacterRig {
     this.current = next;
   }
 
+  setCap(on) { for (const m of this._fitted || []) if (m.name === 'policeCap') m.visible = on; }
+
   setState(state) {
     if (this.state === state) return;
     this.state = state;

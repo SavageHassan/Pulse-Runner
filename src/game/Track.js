@@ -1402,11 +1402,6 @@ export class Track {
         u.burst.rotation.z -= dt * 0.9;
       }
       if (u.beam) u.beam.material.opacity = 0.13 + Math.sin(this.time * 4.0 + p.z) * 0.05;
-      if (u.tassels) {
-        for (let ti = 0; ti < u.tassels.length; ti++) {
-          u.tassels[ti].rotation.z = Math.sin(this.time * 7.5 + ti * 1.4 + p.z) * 0.25;
-        }
-      }
     }
     for (const mb of this.activeMysteryBoxes) {
       const o = mb.obj;
@@ -1425,11 +1420,6 @@ export class Track {
       o.position.y = 0.78 + Math.sin(this.time * 2.8 + mb.z) * 0.12;
       if (o.userData.ring) {
         o.userData.ring.scale.setScalar(1 + Math.sin(this.time * 4.5 + mb.z) * 0.12);
-      }
-      if (o.userData.auraRing2) {
-        o.userData.auraRing2.rotation.z += dt * 2.4;
-        o.userData.auraRing2.rotation.y -= dt * 1.9;
-        o.userData.auraRing2.scale.setScalar(1 + Math.cos(this.time * 4.0 + mb.z) * 0.10);
       }
       if (o.userData.glowCol) {
         o.userData.glowCol.material.opacity = 0.12 + Math.sin(this.time * 5.0 + mb.z) * 0.06;

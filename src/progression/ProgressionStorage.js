@@ -113,8 +113,8 @@ export function sanitizeProgressionState(raw, seed = null) {
   s.totalXP = Math.floor(finiteNonNeg(raw.totalXP, 0));
   const validRankIds = new Set(RANKS.map((r) => r.id));
   s.currentRank = validRankIds.has(raw.currentRank) ? raw.currentRank : 'rookie';
-  // Ranks cost more from version 2 on: nobody loses one they already held
-  if (!(raw.version >= 2)) s.totalXP = Math.max(s.totalXP, RANKS.find((r) => r.id === s.currentRank).minXp);
+  // Ranks have been made dearer since: nobody loses one they already held
+  if (!(raw.version >= PROGRESSION_VERSION)) s.totalXP = Math.max(s.totalXP, RANKS.find((r) => r.id === s.currentRank).minXp);
 
   s.totalDistance = finiteNonNeg(raw.totalDistance, empty.totalDistance);
   s.totalCoinsCollected = Math.floor(finiteNonNeg(raw.totalCoinsCollected, empty.totalCoinsCollected));

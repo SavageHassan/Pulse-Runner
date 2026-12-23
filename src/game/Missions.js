@@ -7,26 +7,26 @@ export const MAX_MULTIPLIER = 30;
 // One mission is drawn from each row. `total` adds up over runs; the rest must be done in one run.
 const POOL = [
   [
-    { text: 'Run {v} m in one run', field: 'distance', from: 500, to: 5000 },
-    { text: 'Score {v} in one run', field: 'score', from: 1500, to: 500000 },
-    { text: 'Run {v} m without a stumble', field: 'cleanDistance', from: 300, to: 2500 },
-    { text: 'Run {v} m in total', field: 'distance', from: 2000, to: 60000, total: true }
+    { text: 'Run {v} m in one run', field: 'distance', from: 900, to: 9000 },
+    { text: 'Score {v} in one run', field: 'score', from: 5000, to: 1500000 },
+    { text: 'Run {v} m without a stumble', field: 'cleanDistance', from: 700, to: 4500 },
+    { text: 'Run {v} m in total', field: 'distance', from: 6000, to: 200000, total: true }
   ],
   [
-    { text: 'Collect {v} coins in one run', field: 'capsules', from: 60, to: 600 },
-    { text: 'Open {v} truck-art boxes', field: 'mysteryBoxes', from: 2, to: 25, total: true },
-    { text: 'Snatch {v} snacks from stalls', field: 'snatches', from: 4, to: 60, total: true },
-    { text: 'Find {v} word letters', field: 'letters', from: 5, to: 80, total: true },
-    { text: 'Collect {v} coins in total', field: 'capsules', from: 300, to: 12000, total: true }
+    { text: 'Collect {v} coins in one run', field: 'capsules', from: 130, to: 1000 },
+    { text: 'Open {v} truck-art boxes', field: 'mysteryBoxes', from: 5, to: 50, total: true },
+    { text: 'Snatch {v} snacks from stalls', field: 'snatches', from: 10, to: 150, total: true },
+    { text: 'Find {v} word letters', field: 'letters', from: 12, to: 200, total: true },
+    { text: 'Collect {v} coins in total', field: 'capsules', from: 1000, to: 40000, total: true }
   ],
   [
-    { text: 'Get past {v} police road blocks', field: 'blocks', from: 3, to: 60, total: true },
-    { text: 'Jump over {v} obstacles', field: 'jumps', from: 15, to: 300, total: true },
-    { text: 'Get {v} near misses in one run', field: 'nearMisses', from: 5, to: 60 },
-    { text: 'Send {v} officers up with a Kite Trap', field: 'traps', from: 1, to: 20, total: true },
-    { text: 'Roll under {v} barriers', field: 'rolls', from: 12, to: 250, total: true },
-    { text: 'Pick up {v} power-ups in one run', field: 'powerups', from: 3, to: 16 },
-    { text: 'Spell {v} words', field: 'words', from: 1, to: 12, total: true }
+    { text: 'Get past {v} police road blocks', field: 'blocks', from: 6, to: 150, total: true },
+    { text: 'Jump over {v} obstacles', field: 'jumps', from: 50, to: 900, total: true },
+    { text: 'Get {v} near misses in one run', field: 'nearMisses', from: 14, to: 80 },
+    { text: 'Send {v} officers up with a Kite Trap', field: 'traps', from: 3, to: 50, total: true },
+    { text: 'Roll under {v} barriers', field: 'rolls', from: 40, to: 700, total: true },
+    { text: 'Pick up {v} power-ups in one run', field: 'powerups', from: 6, to: 20 },
+    { text: 'Spell {v} words', field: 'words', from: 2, to: 30, total: true }
   ]
 ];
 

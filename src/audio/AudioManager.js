@@ -191,6 +191,13 @@ function tone(ctx, bus, t, { type = 'sine', f0, f1, dur, gain = 0.3, attack = 0.
   o.start(t); o.stop(t + dur + 0.05);
 }
 
+let tapNote = 0;
+/** A short sitar-like string. */
+function pluck(c, b, t, f, gain) {
+  tone(c, b, t, { type: 'triangle', f0: f * 1.02, f1: f, dur: 0.2, gain, attack: 0.002 });
+  tone(c, b, t, { type: 'sine', f0: f * 3, dur: 0.07, gain: gain * 0.35, attack: 0.002 });
+}
+
 function noise(ctx, bus, t, { dur = 0.25, gain = 0.25, freq = 1200, type = 'bandpass', sweepTo }) {
   const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
   const buf = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -223,8 +230,11 @@ const SFX = {
   warning: (c, b, t) => { tone(c, b, t, { type: 'square', f0: 440, f1: 440, dur: 0.1, gain: 0.12, filter: { freq: 900 } }); tone(c, b, t + 0.16, { type: 'square', f0: 440, f1: 440, dur: 0.1, gain: 0.12, filter: { freq: 900 } }); },
   stumble: (c, b, t) => { noise(c, b, t, { dur: 0.22, gain: 0.22, freq: 700, type: 'lowpass' }); tone(c, b, t, { type: 'sawtooth', f0: 180, f1: 90, dur: 0.2, gain: 0.14 }); },
   crash: (c, b, t) => { noise(c, b, t, { dur: 0.6, gain: 0.3, freq: 900, sweepTo: 120, type: 'lowpass' }); tone(c, b, t, { type: 'sawtooth', f0: 160, f1: 50, dur: 0.5, gain: 0.2 }); },
-  ui: (c, b, t) => { tone(c, b, t, { type: 'sine', f0: 660, f1: 880, dur: 0.07, gain: 0.14 }); },
-  uiBack: (c, b, t) => { tone(c, b, t, { type: 'sine', f0: 560, f1: 400, dur: 0.08, gain: 0.12 }); },
+  // Wooden tap plus a plucked note; the note changes so a row of taps plays a little tune
+  ui: (c, b, t) => { const f = [523, 587, 659, 784, 880][tapNote++ % 5]; noise(c, b, t, { dur: 0.025, gain: 0.16, freq: 2100 }); pluck(c, b, t, f, 0.16); },
+  uiTab: (c, b, t) => { noise(c, b, t, { dur: 0.02, gain: 0.12, freq: 3200 }); pluck(c, b, t, 784, 0.1); pluck(c, b, t + 0.05, 988, 0.1); },
+  uiBack: (c, b, t) => { noise(c, b, t, { dur: 0.03, gain: 0.14, freq: 900 }); pluck(c, b, t, 587, 0.13); pluck(c, b, t + 0.07, 392, 0.13); },
+  uiGo: (c, b, t) => { tone(c, b, t, { type: 'sine', f0: 190, f1: 70, dur: 0.16, gain: 0.3 }); [523, 659, 784, 1047].forEach((f, i) => pluck(c, b, t + i * 0.055, f, 0.15)); },
   pb: (c, b, t) => { [660, 880, 1100].forEach((f, i) => tone(c, b, t + i * 0.1, { type: 'triangle', f0: f, f1: f * 1.2, dur: 0.18, gain: 0.2 })); },
   fork: (c, b, t) => { tone(c, b, t, { type: 'sine', f0: 400, f1: 700, dur: 0.14, gain: 0.16 }); },
   ghost: (c, b, t) => { tone(c, b, t, { type: 'sine', f0: 1200, f1: 700, dur: 0.3, gain: 0.08 }); },
@@ -268,6 +278,7 @@ const SFX = {
     tone(c, b, t + 0.42, { type: 'sine', f0: 1318.5, f1: 1318.5, dur: 0.55, gain: 0.14 });
     noise(c, b, t + 0.35, { dur: 0.35, gain: 0.08, freq: 3400, sweepTo: 1800, type: 'bandpass' });
   },
+  bonk: (c, b, t) => { tone(c, b, t, { type: 'triangle', f0: 260, f1: 620, dur: 0.12, gain: 0.3 }); tone(c, b, t + 0.1, { type: 'sine', f0: 720, f1: 180, dur: 0.3, gain: 0.2 }); noise(c, b, t, { dur: 0.09, gain: 0.2, freq: 700, type: 'lowpass' }); },
   purchase: (c, b, t) => { tone(c, b, t, { type: 'square', f0: 988, dur: 0.08, gain: 0.07 }); tone(c, b, t + 0.07, { type: 'square', f0: 1319, dur: 0.24, gain: 0.07 }); },
   rewardUnlock: (c, b, t) => {
     tone(c, b, t, { type: 'triangle', f0: 740, f1: 1108.73, dur: 0.2, gain: 0.17 });

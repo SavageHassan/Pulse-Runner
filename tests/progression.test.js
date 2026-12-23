@@ -28,13 +28,13 @@ test('All 8 ranks exist with their XP thresholds and descriptions', () => {
     RANKS.map((r) => [r.title, r.minXp]),
     [
       ['Rookie', 0],
-      ['Street Runner', 2000],
-      ['Hustler', 6000],
-      ['Road Warrior', 14000],
-      ['Elite Runner', 28000],
-      ['Lahore Legend', 50000],
-      ['Grandmaster', 85000],
-      ['King of Lahore', 140000],
+      ['Street Runner', 5000],
+      ['Hustler', 15000],
+      ['Road Warrior', 36000],
+      ['Elite Runner', 75000],
+      ['Lahore Legend', 140000],
+      ['Grandmaster', 240000],
+      ['King of Lahore', 400000],
     ]
   );
   for (const r of RANKS) {
@@ -48,7 +48,8 @@ test('All 15 medals exist with 3 distinct tiers (bronze, silver, gold)', () => {
   for (const m of MEDALS) {
     assert.equal(m.tiers.length, 3, `${m.id} must have 3 tiers`);
     assert.deepEqual(m.tiers.map((t) => t.tier), ['bronze', 'silver', 'gold']);
-    assert.ok(m.tiers[0].target < m.tiers[1].target || m.id === 'last_man_running');
+    assert.ok(m.tiers[0].target < m.tiers[1].target && m.tiers[1].target < m.tiers[2].target, m.id);
+    for (const t of m.tiers) if (t.target >= 1000) assert.ok(t.label.includes(t.target.toLocaleString('en-US')), t.label);
   }
 });
 
@@ -62,11 +63,11 @@ test('XP calculation, rank progress display, and duplicate prevention work', () 
   const raw = createMemoryStorage();
   const pm = new ProgressionManager({ rawStorage: raw });
 
-  pm.state.totalXP = 8000;
+  pm.state.totalXP = 16000;
   const snap = pm.ranks.getProgressSnapshot(pm.state.totalXP);
   assert.equal(snap.current.title, 'Hustler');
   assert.equal(snap.next.title, 'Road Warrior');
-  assert.equal(snap.remainingXP, 6000);
+  assert.equal(snap.remainingXP, 20000);
 
   // Duplicate award prevention
   const first = pm.xp.awardOnce(pm.state, 'medal:untouchable:bronze', 50);
@@ -85,7 +86,7 @@ test('Multiple rank-ups in a single run are detected and unlock rewards', () => 
     pm.handleEvent('OBSTACLE_DODGED', { timeSec: i * 0.4 });
   }
   const res = pm.handleEvent('RUN_COMPLETED', {
-    distance: 50000,
+    distance: 150000,
     coins: 550,
     dodges: 105,
     durationSec: 610,
@@ -257,7 +258,7 @@ test('Forged badge claims and worn badges are dropped on load', () => {
 test('Every rank purse is paid exactly once', () => {
   const pm = new ProgressionManager({ rawStorage: createMemoryStorage() });
   assert.deepEqual(pm.takeRankPurse(), { coins: 0, revives: 0 });
-  pm.state.totalXP = 7000;   // two ranks at once
+  pm.state.totalXP = 16000;   // two ranks at once
   assert.deepEqual(pm.takeRankPurse(), { coins: 800, revives: 1 });
   assert.deepEqual(pm.takeRankPurse(), { coins: 0, revives: 0 });
 });

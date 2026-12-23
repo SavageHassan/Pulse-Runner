@@ -32,7 +32,8 @@ import { bankMissions, missionView, multiplierOf } from './Missions.js';
 import { lettersLeft, newHunt, takeLetter } from './WordHunt.js';
 import { KiteTrap, TRAP, trapPace, trapPath } from '../world/KiteTrap.js';
 import { submitScore } from '../core/Scores.js';
-import { findBlock } from './RoadBlock.js';
+import { FALL_TIME, STANCES, beatPace, findBlock, meetOfficer, officerFall } from './RoadBlock.js';
+import { buildGoody } from '../world/Goodies.js';
 import { Chaser } from './Chaser.js';
 import { PowerupState, POWERUPS, upgradeCost } from './Powerups.js';
 import { KIT } from '../world/WorldKit.js';
@@ -290,7 +291,8 @@ export class Game {
     this.flankOfficer.root.visible = false;
     this.scene.add(this.flankOfficer.root);
     this.flankState = null;
-    this._nextFlankDistance = 340;
+    this._standOfficer();
+    this._nextFlankDistance = 260;
     this.vfx = new VFX(this.scene);
 
     this._buildOpeningStall();
@@ -938,7 +940,7 @@ export class Game {
       this._offered = this._offered.filter((x) => x !== id);
       if (id === 'score') { this.runBoost = 5; this.ui.arcadePop?.('SCORE BOOSTER +5!', 'combo'); this.bus.emit('sfx', 'powerup'); }
       else p.grant({ head: 'jetpack', shield: 'shield', trap: 'patang' }[id]);
-      this.ui.setOffers(this._offered, bag);
+      this.ui.setOffers(this._offered, bag, this._offerT);
     }
     if (id !== 'score') p.collected--;   // bought, so it does not count as picked up for missions
     bag[id]--;
@@ -1226,7 +1228,8 @@ export class Game {
       this.flankOfficer.setState('idle');
     }
     this.flankState = null;
-    this._nextFlankDistance = 340;
+    this._standOfficer();
+    this._nextFlankDistance = 260;
     if (this.openingStall) {
       this.openingStall.visible = true;
       this.openingStall.position.set(STALL.x, 0, STALL.z);
@@ -1639,7 +1642,8 @@ export class Game {
     if (this.hitStop > 0) {
       this.hitStop = Math.max(0, this.hitStop - dtRaw);
     } else if (this.state === STATE.RUN) {
-      this._updateRun(dt * (this.flankState?.phase === 'kite' ? trapPace(this.flankState.t) : 1));
+      const fs = this.flankState;
+      this._updateRun(dt * (fs?.phase === 'kite' ? trapPace(fs.t) : fs?.phase === 'beaten' ? beatPace(fs.t) : 1));
     } else {
       this._updateIdle(dt);
     }
@@ -1788,10 +1792,10 @@ export class Game {
     if (this.input.take((a) => a === ACTIONS.DASH)) this._fireDash();
 
     // Periodic dynamic flank intercept from side alleyways / corners!
-    if (alive && runner.z > (this._nextFlankDistance || 340) && !this.flankState && !inOpening) {
+    if (alive && runner.z > (this._nextFlankDistance || 260) && !this.flankState && !inOpening) {
       const block = findBlock((a, b) => this.track.crossings(a, b), runner.z, runner.targetLane);
       // Nowhere fair to stand yet: look again a few strides on
-      this._nextFlankDistance = runner.z + (block ? 240 + Math.random() * 160 : 12);
+      this._nextFlankDistance = runner.z + (block ? 170 + Math.random() * 130 : 12);
       if (block) this._triggerFlankOfficer('periodic', Math.sign(LANE_X[block.lane]) || (Math.random() > 0.5 ? 1 : -1), 'STOP RIGHT THERE!', block);
     }
 
@@ -1939,7 +1943,7 @@ export class Game {
 
     this.ui.setHud({
       distance: runner.z, score: this.accumScore,
-      best: this.profile.stats.bestScore, capsules: runner.stats.capsules,
+      best: this.profile.stats.bestScore, capsules: runner.stats.capsules + this.runCoins,
       mult: this._multiplier
     });
 
@@ -2489,6 +2493,8 @@ export class Game {
     if (this.state !== STATE.RUN || !this.runner.alive) return;
     if (this.flankState && this.flankState.phase !== 'retire') return;
     if (!this.flankOfficer) return;
+    this._standOfficer();
+    block ||= findBlock((a, b) => this.track.crossings(a, b), this.runner.z, this.runner.targetLane);
 
     const side = sideSign || (Math.random() > 0.5 ? 1 : -1);
     const runner = this.runner;
@@ -2548,6 +2554,12 @@ export class Game {
         this._blockMark.rotation.order = 'YXZ';
         this.scene.add(this._blockMark);
       }
+      block.stance = STANCES[(this._stanceN = (this._stanceN ?? 1) + (Math.random() < 0.7 ? 1 : 2)) % 2];
+      const low = block.stance === 'low';
+      this._blockArrow ??= this._buildBlockArrow();
+      this._blockArrow.userData.turn = low ? 0 : Math.PI;
+      this._blockArrow.children[0].material.color.set(low ? 0x7dff5a : 0x3fe0ff);
+      this._blockMark.material.color.set(low ? 0x3fb52a : 0x1593c4);
       const m = localToWorld(originX, originZ, heading, block.z - 2 - zStart, targetLatX);
       this._blockMark.position.set(m.x, 0.03, m.z);
       this._blockMark.rotation.set(-Math.PI / 2, HEADINGS[heading & 3].yaw, 0);
@@ -2560,7 +2572,20 @@ export class Game {
     this.flankOfficer.update(0.016, { speed: 6.2, mode: 'run', alertActive: true, y: 0, groundY: 0 });
   }
 
-  /** Facing the runner, arms spread across the lane. */
+  /** Bobs over his head: up means jump, down means slide. */
+  _buildBlockArrow() {
+    const s = new THREE.Shape();
+    for (const [i, [x, y]] of [[0, 0.5], [0.5, 0], [0.22, 0], [0.22, -0.45], [-0.22, -0.45], [-0.22, 0], [-0.5, 0]].entries()) s[i ? 'lineTo' : 'moveTo'](x, y);
+    const geo = new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3 });
+    const g = new THREE.Group(), back = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x35091f }));
+    back.scale.set(1.28, 1.28, 1); back.position.z = -0.12;
+    g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff })), back);
+    g.visible = false;
+    this.scene.add(g);
+    return g;
+  }
+
+  /** Facing the runner, arms up and spread across the lane. */
   _bracedArms(headingYaw) {
     const o = this.flankOfficer, bone = (n) => o._getBone?.(n);
     o.root.rotation.y = headingYaw + Math.PI;
@@ -2569,30 +2594,78 @@ export class Game {
     for (const [S, k] of [['Left', 1], ['Right', -1]]) {
       const arm = bone(`${S}Arm`), fore = bone(`${S}ForeArm`), hand = bone(`${S}Hand`);
       if (!arm || !fore || !hand) return;
-      const dir = new THREE.Vector3(lx * k, 0.10, lz * k).normalize();
+      const dir = new THREE.Vector3(lx * k, 0.55, lz * k).normalize();
       LAHORE_CROWD.aim(arm, fore, dir, 1);
       LAHORE_CROWD.aim(fore, hand, dir, 1);
     }
   }
 
-  /** The runner has reached the officer's line: tackled, or past him. */
+  /** The runner has reached the officer's line. */
   _meetRoadBlock(fs, at) {
-    const r = this.runner, { lane, out } = fs.block;
+    const r = this.runner, p = this.power, { lane, out, stance } = fs.block;
     fs.block = null;
     fs.passedShoutDone = true;
-    if (this._blockMark) this._blockMark.visible = false;
-    const inLane = Math.abs(r.x - LANE_X[lane]) < 0.95;
-    if (inLane && !r.sliding && r.y < 1.9 && !this.power.boost && !this.power.jetpack && r.invulnT <= 0) {
-      r.hitOfficer(out);
-      return;
-    }
+    this._blockMark.visible = this._blockArrow.visible = false;
+    const how = meetOfficer({
+      stance, inLane: Math.abs(r.x - LANE_X[lane]) < 0.95, sliding: r.sliding, y: r.y,
+      smashing: p.boost || p.rickshaw || p.cycle, flying: p.jetpack, safe: r.invulnT > 0, changedFrom: fs.dodgedAt
+    });
+    if (how === 'caught') { r.hitOfficer(out); return; }
+    if (!how) return;
     this.runBlocks++;
-    const bonus = inLane ? 250 : 150;
-    this.accumScore += bonus;
+    const [word, bonus] = { slide: ['THROUGH HIS LEGS!', 300], jump: ['CAP STOLEN!', 300], late: ['OLÉ! HE MISSED!', 200], smash: ['BOWLED HIM OVER!', 200], dodge: ['ROAD BLOCK BEATEN!', 100] }[how];
+    this.accumScore += bonus * this.runMultiplier;
     this.chaser.push(CONFIG.chaser.blockPush);
-    this.ui.arcadePop?.(inLane && r.sliding ? `UNDER HIS ARM! +${bonus}` : `BLOCK BEATEN! +${bonus}`, 'combo');
-    this.bus.emit('sfx', 'whistle');
-    this.vfx?.dustPuff(at.x, 0, at.z, 9);
+    this.ui.arcadePop?.(`${word} +${(bonus * this.runMultiplier).toLocaleString()}`, 'combo');
+    if (how === 'dodge') { this.bus.emit('sfx', 'whistle'); return; }
+    fs.phase = 'beaten';
+    fs.how = how;
+    fs.t = 0;
+    fs.fwd = 0;
+    // He goes for the side the runner went to, and is thrown to the other
+    fs.towards = Math.sign(r.x - LANE_X[lane]) || (LANE_X[out] > LANE_X[lane] ? 1 : -1);
+    this.shake = Math.max(this.shake, this.profile.settings.reducedShake ? 0.05 : 0.2);
+    this._haptic([18, 30, 24]);
+    this.bus.emit('sfx', how === 'smash' ? 'stumble' : 'bonk');
+    this.vfx?.powerBurst(at.x, 1.1, at.z, 0xffd23f);
+    this.vfx?.dustPuff(at.x, 0, at.z, 12);
+    if (how === 'jump') {
+      r.vy = Math.max(r.vy, 11);   // sprung off his back
+      this.runCoins += 15;
+      this._dropLoot();
+      this._cap ??= buildGoody('cap');
+      this._cap.position.copy(this.flankOfficer.root.position).setY(1.5);
+      this._cap.visible = true;
+      this.scene.add(this._cap);
+      this._loot = { obj: this._cap, from: this._cap.position.clone(), hand: 'R', t: 0, size: 0.4 };
+      this.flankOfficer.setCap?.(false);
+    }
+  }
+
+  /** Head over heels, or flat on his face: the officer after a good move. */
+  _updateBeaten(fs, dt) {
+    const o = this.flankOfficer, r = this.runner, f = officerFall(fs.how, fs.t += dt);
+    fs.fwd += f.carry * (r.effSpeed || r.speed) * dt;
+    const yaw = HEADINGS[fs.heading & 3].yaw, dive = fs.how === 'late' ? fs.towards * 0.9 : 0;
+    const face = fs.how === 'late' ? yaw + dive : yaw + Math.PI;
+    const at = localToWorld(fs.originX, fs.originZ, fs.heading, fs.curZ + fs.fwd - fs.zStart, fs.latX + f.side * fs.towards);
+    // Turned about his middle, so the feet go round it
+    const reach = 0.8 * Math.sin(f.pitch);
+    o.root.rotation.set(f.pitch, face, 0, 'YXZ');
+    o.root.position.set(at.x - Math.sin(face) * reach, f.up - 0.8 * Math.cos(f.pitch), at.z - Math.cos(face) * reach);
+    const arms = fs.how === 'late' ? { L: { at: [0.2, 1.75, 0.45], k: 1 }, R: { at: [-0.2, 1.75, 0.45], k: 1 } } : { L: { at: [0.62, 1.35, 0.1], k: 1 }, R: { at: [-0.62, 1.35, 0.1], k: 1 } };
+    o.update(dt, { speed: 0, mode: 'idle', y: 0, groundY: 0, pose: { ...arms, sit: f.sit, legL: [-0.35, 0.5, 0.25], legR: [0.3, 0.6, -0.25] } });
+    if (fs.t > 0.2 && fs.t < 0.9 && fs.how !== 'smash' && Math.random() < dt * 24) this.vfx?.dustPuff(at.x, 0, at.z, 3);
+    if (fs.t < FALL_TIME) return;
+    this._standOfficer();
+    o.root.visible = false;
+    fs.active = false;
+    this.flankState = null;
+  }
+
+  _standOfficer() {
+    this.flankOfficer?.root.rotation.set(0, 0, 0, 'YXZ');
+    this.flankOfficer?.setCap?.(true);
   }
 
   /** An officer is a threat on the road ahead and there is a kite to throw at him. */
@@ -2610,7 +2683,7 @@ export class Game {
     fs.passedShoutDone = true;
     fs.phase = 'kite';
     fs.t = 0;
-    this._blockMark.visible = false;
+    this._blockMark.visible = this._blockArrow.visible = false;
     this._kiteTrap ??= new KiteTrap(this.scene);
     this.bus.emit('sfx', 'rustle');
     this._haptic([16, 30, 40]);
@@ -2627,7 +2700,7 @@ export class Game {
     p.y += 0.06;
     const k = Math.min(1, l.t / 0.14);
     p.lerpVectors(l.from, p.clone(), k);
-    l.obj.scale.setScalar((1 - 0.35 * k) * Math.min(1, (1.3 - l.t) / 0.2));
+    l.obj.scale.setScalar((l.size || 1) * (1 - 0.35 * k) * Math.min(1, (1.3 - l.t) / 0.2));
   }
 
   _dropLoot() {
@@ -2697,7 +2770,7 @@ export class Game {
   _updateFlankOfficer(dt) {
     if (!this.flankState || !this.flankState.active || !this.flankOfficer) {
       if (this.flankOfficer) this.flankOfficer.root.visible = false;
-      if (this._blockMark) this._blockMark.visible = false;
+      if (this._blockMark) this._blockMark.visible = this._blockArrow.visible = false;
       return;
     }
 
@@ -2743,6 +2816,7 @@ export class Game {
     };
 
     if (fs.phase === 'kite') { this._updateKiteTrap(fs, safeDt); return; }
+    if (fs.phase === 'beaten') { this._updateBeaten(fs, safeDt); return; }
     if (fs.phase === 'intercept') {
       // True diagonal sprint: moves steadily forward along the street AND smoothly inward off the curb
       fs.progress = Math.min(1, fs.progress + safeDt * 1.15);
@@ -2755,8 +2829,22 @@ export class Game {
       const hYaw = HEADINGS[fs.heading & 3].yaw;
       steerAndAnimate(wp.x, wp.z, hYaw, true);
 
-      if (fs.block && fs.progress >= 1) this._bracedArms(hYaw);
-      if (fs.block && r.z >= fs.curZ - 0.5) this._meetRoadBlock(fs, wp);
+      if (fs.block) {
+        const low = fs.block.stance === 'low';
+        if (fs.progress >= 0.85) {
+          if (low) {
+            this.flankOfficer.root.rotation.y = hYaw + Math.PI;
+            this.flankOfficer.update(0.0001, { speed: 0, mode: 'idle', y: 0, groundY: 0, pose: { crouch: 0.75, chest: [0.55, 0, 0], head: [-0.4, 0, 0], L: { at: [0.62, 0.62, 0.42], k: 1 }, R: { at: [-0.62, 0.62, 0.42], k: 1 } } });
+          } else this._bracedArms(hYaw);
+        }
+        const arrow = this._blockArrow, bob = Math.sin(r.time * 11) * 0.14;
+        arrow.visible = !this.power.jetpack;
+        arrow.position.set(wp.x, (low ? 2.15 : 2.75) + bob, wp.z);
+        arrow.rotation.set(0, hYaw + Math.PI, arrow.userData.turn);
+        // Where they were when they last left his lane
+        if (Math.abs(r.targetLane - fs.block.lane) > 0) fs.dodgedAt ??= fs.curZ - r.z; else fs.dodgedAt = undefined;
+      }
+      if (fs.block && r.z >= fs.curZ - 0.5) { this._meetRoadBlock(fs, wp); if (fs.phase === 'beaten') return; }
 
       // When runner closes on the intercept line, plant & pivot into chase with a dust skid
       if (r.z >= fs.curZ - 0.6) {
@@ -3081,7 +3169,6 @@ export class Game {
           // The game is flatter but completely playable.
           this.post.enabled = false;
           log.warn(`frame pacing still low (${avg.toFixed(0)} fps) — post-processing disabled`);
-          this.ui.toast('EFFECTS OFF', 'warn');
         } else if (i >= 0 && i < order.length - 1) {
           this.quality = order[i + 1];
           this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, this.quality.pixelRatioCap));

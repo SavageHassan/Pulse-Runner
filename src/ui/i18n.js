@@ -27,7 +27,7 @@ const EN = {
   'tut.jumpT': 'Swipe up', 'tut.jumpB': 'Jump over Lahore road barriers, chai crates, and road excavations.',
   'tut.slideT': 'Swipe down', 'tut.slideB': 'Slide under bazaar awnings and glowing festival arches.',
   'tut.capT': 'Street coins', 'tut.capB': 'Every coin is banked when the run ends. Spend them on power-ups and revives.',
-  'tut.blockT': 'Police road blocks', 'tut.blockB': 'An officer guards the red lane. Change lane, or slide under his arm for +250. Hit him and you trip. With a Kite Trap in hand, press the kite button and he flies off instead.',
+  'tut.blockT': 'Police road blocks', 'tut.blockB': 'Watch the arrow over the officer. Blue, pointing down: slide through his legs. Green, pointing up: jump on his back and steal his cap. Or change lane at the last moment and he dives and misses. Run into him and you trip. With a Kite Trap in hand, press the kite button and he flies off instead.',
   'tut.keys': 'Desktop: arrow keys / WASD, or a gamepad. P pauses, E fires Dash or throws a Kite Trap.', 'tut.start': 'Start the run',
   'pause.title': 'Paused', 'pause.resume': 'Resume', 'pause.quit': 'End run',
   'res.title': 'Busted!', 'res.caps': 'COINS', 'res.retry': 'Run again', 'res.home': 'Home',

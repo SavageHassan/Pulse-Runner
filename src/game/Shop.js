@@ -48,7 +48,7 @@ export function boostPrice(profile, id, n = 1, now) {
   return n === 1 && dealOf(profile, now) === id ? Math.round(full * 0.6 / 10) * 10 : full;
 }
 
-export const skipPrice = (profile) => Math.min(6000, 1000 + 250 * profile.stats.sets);
+export const skipPrice = (profile) => Math.min(9000, 1500 + 400 * profile.stats.sets);
 /** The mission a skip would finish: the one furthest from done. */
 export function skippable(profile) {
   const open = missionView(profile).map((m, i) => ({ ...m, i })).filter((m) => !m.done);

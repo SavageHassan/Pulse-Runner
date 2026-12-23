@@ -11,7 +11,7 @@ export const CONFIG = {
   run: {
     startSpeed: 15.5,
     maxSpeed: 34,
-    accelPerSecond: 0.34,     // brisk Subway Surfers speed curve
+    accelPerSecond: 0.42,     // brisk Subway Surfers speed curve
     speedPerDistance: 0.0062, // extra ramp tied to distance
     scorePerMetre: 0.45,      // ~7-15 pts/s base @ 1x before multipliers
     capsuleScore: 5,          // coins fund the shop + modest score kick
@@ -53,10 +53,10 @@ export const CONFIG = {
     difficultyBands: [
       // distance (m) at which each band becomes eligible
       { from: 0,    band: 0 },
-      { from: 96,   band: 1 },
-      { from: 240,  band: 2 },
-      { from: 480,  band: 3 },
-      { from: 820,  band: 4 }
+      { from: 80,   band: 1 },
+      { from: 190,  band: 2 },
+      { from: 380,  band: 3 },
+      { from: 640,  band: 4 }
     ]
   },
   /**
@@ -79,8 +79,8 @@ export const CONFIG = {
     // peaked at 3.4 m/s and caught every player at ~1,100 m no matter how well
     // they played, which made skill irrelevant.
     basePressure: 0.50,    // metres per second it gains, at distance 0
-    pressurePer100m: 0.048,// extra metres per second for every 100 m run
-    maxPressure: 1.25,     // balanced tension without becoming impossible
+    pressurePer100m: 0.050,// extra metres per second for every 100 m run
+    maxPressure: 1.27,     // balanced tension without becoming impossible
     capsulePush: 0.45,     // metres of cushion per capsule
     nearMissPush: 0.8,
     blockPush: 4,          // getting past a police road block

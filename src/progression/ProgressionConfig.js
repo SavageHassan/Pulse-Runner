@@ -2,7 +2,7 @@
 // All thresholds, XP values, medal tiers, achievements, daily challenges,
 // speed milestones, and rewards live here so balancing never requires UI edits.
 
-export const PROGRESSION_VERSION = 2;
+export const PROGRESSION_VERSION = 3;
 
 export const XP_RULES = {
   distanceBlockMeters: 100,
@@ -48,7 +48,7 @@ export const RANKS = [
     id: 'street_runner',
     order: 2,
     title: 'Street Runner',
-    minXp: 2000,
+    minXp: 5000,
     accent: '#cbd5e1',
     palette: ['#f1f5f9', '#94a3b8', '#334155'],
     description: 'You are finding your rhythm and learning to survive the streets.',
@@ -59,7 +59,7 @@ export const RANKS = [
     id: 'hustler',
     order: 3,
     title: 'Hustler',
-    minXp: 6000,
+    minXp: 15000,
     accent: '#f5b935',
     palette: ['#ffe680', '#d99616', '#5a3806'],
     description: 'You are becoming faster, sharper and more determined.',
@@ -70,7 +70,7 @@ export const RANKS = [
     id: 'road_warrior',
     order: 4,
     title: 'Road Warrior',
-    minXp: 14000,
+    minXp: 36000,
     accent: '#d8e4f2',
     palette: ['#f8fafc', '#9eb2c9', '#3b495c'],
     description: 'The streets are no longer unfamiliar. You know how to survive.',
@@ -81,7 +81,7 @@ export const RANKS = [
     id: 'elite_runner',
     order: 5,
     title: 'Elite Runner',
-    minXp: 28000,
+    minXp: 75000,
     accent: '#5cc8ff',
     palette: ['#d6f3ff', '#38a6e8', '#14446b'],
     description: 'Your skills separate you from ordinary runners.',
@@ -92,7 +92,7 @@ export const RANKS = [
     id: 'lahore_legend',
     order: 6,
     title: 'Lahore Legend',
-    minXp: 50000,
+    minXp: 140000,
     accent: '#b77dff',
     palette: ['#f2c94c', '#8b5cf6', '#331559'],
     description: 'You are becoming a legend across the streets of Lahore.',
@@ -103,7 +103,7 @@ export const RANKS = [
     id: 'grandmaster',
     order: 7,
     title: 'Grandmaster',
-    minXp: 85000,
+    minXp: 240000,
     accent: '#ff4d63',
     palette: ['#ff8a95', '#be123c', '#262933'],
     description: 'Only the most dedicated runners reach this level.',
@@ -114,7 +114,7 @@ export const RANKS = [
     id: 'king_of_lahore',
     order: 8,
     title: 'King of Lahore',
-    minXp: 140000,
+    minXp: 400000,
     accent: '#ffd147',
     palette: ['#fff0a8', '#d4a017', '#111318'],
     description: 'The ultimate title. You have conquered the streets and become the King of Lahore.',
@@ -172,9 +172,9 @@ export const MEDALS = [
     stat: 'totalRuns',
     mode: 'lifetime',
     tiers: [
-      { tier: 'bronze', target: 5, label: 'Complete 5 runs' },
-      { tier: 'silver', target: 50, label: 'Complete 50 runs' },
-      { tier: 'gold', target: 200, label: 'Complete 200 runs' },
+      { tier: 'bronze', target: 15, label: 'Complete 15 runs' },
+      { tier: 'silver', target: 120, label: 'Complete 120 runs' },
+      { tier: 'gold', target: 500, label: 'Complete 500 runs' },
     ],
   },
   {
@@ -186,9 +186,9 @@ export const MEDALS = [
     stat: 'bestDistance',
     mode: 'best_run',
     tiers: [
-      { tier: 'bronze', target: 1000, label: '1,000 m in one run' },
-      { tier: 'silver', target: 3000, label: '3,000 m in one run' },
-      { tier: 'gold', target: 5000, label: '5,000 m in one run' },
+      { tier: 'bronze', target: 2000, label: '2,000 m in one run' },
+      { tier: 'silver', target: 4500, label: '4,500 m in one run' },
+      { tier: 'gold', target: 8000, label: '8,000 m in one run' },
     ],
   },
   {
@@ -200,9 +200,9 @@ export const MEDALS = [
     stat: 'bestDistance',
     mode: 'best_run',
     tiers: [
-      { tier: 'bronze', target: 5000, label: '5,000 m in one run' },
-      { tier: 'silver', target: 7500, label: '7,500 m in one run' },
-      { tier: 'gold', target: 10000, label: '10,000 m in one run' },
+      { tier: 'bronze', target: 7500, label: '7,500 m in one run' },
+      { tier: 'silver', target: 11000, label: '11,000 m in one run' },
+      { tier: 'gold', target: 16000, label: '16,000 m in one run' },
     ],
   },
   {
@@ -214,9 +214,9 @@ export const MEDALS = [
     stat: 'totalDistance',
     mode: 'lifetime',
     tiers: [
-      { tier: 'bronze', target: 25000, label: '25,000 m total' },
-      { tier: 'silver', target: 100000, label: '100,000 m total' },
-      { tier: 'gold', target: 400000, label: '400,000 m total' },
+      { tier: 'bronze', target: 60000, label: '60,000 m total' },
+      { tier: 'silver', target: 300000, label: '300,000 m total' },
+      { tier: 'gold', target: 1000000, label: '1,000,000 m total' },
     ],
   },
   // B. Survival
@@ -229,9 +229,9 @@ export const MEDALS = [
     stat: 'bestDodgesInRun',
     mode: 'best_run',
     tiers: [
-      { tier: 'bronze', target: 50, label: 'Dodge 50 obstacles in one run' },
-      { tier: 'silver', target: 110, label: 'Dodge 110 obstacles in one run' },
-      { tier: 'gold', target: 200, label: 'Dodge 200 obstacles in one run' },
+      { tier: 'bronze', target: 90, label: 'Dodge 90 obstacles in one run' },
+      { tier: 'silver', target: 200, label: 'Dodge 200 obstacles in one run' },
+      { tier: 'gold', target: 350, label: 'Dodge 350 obstacles in one run' },
     ],
   },
   {
@@ -257,9 +257,9 @@ export const MEDALS = [
     stat: 'bestCleanDistance',
     mode: 'best_run',
     tiers: [
-      { tier: 'bronze', target: 800, label: '800 m without crash or stumble' },
-      { tier: 'silver', target: 2000, label: '2,000 m without crash or stumble' },
-      { tier: 'gold', target: 4000, label: '4,000 m without crash or stumble' },
+      { tier: 'bronze', target: 1200, label: '1,200 m without crash or stumble' },
+      { tier: 'silver', target: 3000, label: '3,000 m without crash or stumble' },
+      { tier: 'gold', target: 6000, label: '6,000 m without crash or stumble' },
     ],
   },
   {
@@ -271,9 +271,9 @@ export const MEDALS = [
     stat: 'lastManProgress',
     mode: 'custom',
     tiers: [
-      { tier: 'bronze', target: 5, label: '5 runs over 1 min', stat: 'runsOver1Min' },
-      { tier: 'silver', target: 10, label: '10 runs over 2 min', stat: 'runsOver2Min' },
-      { tier: 'gold', target: 25, label: '25 runs over 2 min', stat: 'runsOver2Min' },
+      { tier: 'bronze', target: 15, label: '15 runs over 1 min', stat: 'runsOver1Min' },
+      { tier: 'silver', target: 30, label: '30 runs over 2 min', stat: 'runsOver2Min' },
+      { tier: 'gold', target: 75, label: '75 runs over 2 min', stat: 'runsOver2Min' },
     ],
   },
   // C. Collection
@@ -286,9 +286,9 @@ export const MEDALS = [
     stat: 'totalCoinsCollected',
     mode: 'lifetime',
     tiers: [
-      { tier: 'bronze', target: 1000, label: '1,000 coins total' },
-      { tier: 'silver', target: 5000, label: '5,000 coins total' },
-      { tier: 'gold', target: 20000, label: '20,000 coins total' },
+      { tier: 'bronze', target: 4000, label: '4,000 coins total' },
+      { tier: 'silver', target: 25000, label: '25,000 coins total' },
+      { tier: 'gold', target: 100000, label: '100,000 coins total' },
     ],
   },
   {
@@ -300,9 +300,9 @@ export const MEDALS = [
     stat: 'totalSpecialCollectibles',
     mode: 'lifetime',
     tiers: [
-      { tier: 'bronze', target: 15, label: '15 special collectibles' },
-      { tier: 'silver', target: 75, label: '75 special collectibles' },
-      { tier: 'gold', target: 250, label: '250 special collectibles' },
+      { tier: 'bronze', target: 40, label: '40 special collectibles' },
+      { tier: 'silver', target: 200, label: '200 special collectibles' },
+      { tier: 'gold', target: 800, label: '800 special collectibles' },
     ],
   },
   {
@@ -314,9 +314,9 @@ export const MEDALS = [
     stat: 'bestCoinsInRun',
     mode: 'best_run',
     tiers: [
-      { tier: 'bronze', target: 200, label: '200 coins in one run' },
-      { tier: 'silver', target: 450, label: '450 coins in one run' },
-      { tier: 'gold', target: 900, label: '900 coins in one run' },
+      { tier: 'bronze', target: 300, label: '300 coins in one run' },
+      { tier: 'silver', target: 700, label: '700 coins in one run' },
+      { tier: 'gold', target: 1400, label: '1,400 coins in one run' },
     ],
   },
   // D. Skill
@@ -357,9 +357,9 @@ export const MEDALS = [
     stat: 'totalPowerUpsUsed',
     mode: 'lifetime',
     tiers: [
-      { tier: 'bronze', target: 20, label: 'Use 20 power-ups' },
-      { tier: 'silver', target: 100, label: 'Use 100 power-ups' },
-      { tier: 'gold', target: 400, label: 'Use 400 power-ups' },
+      { tier: 'bronze', target: 60, label: 'Use 60 power-ups' },
+      { tier: 'silver', target: 300, label: 'Use 300 power-ups' },
+      { tier: 'gold', target: 1200, label: 'Use 1,200 power-ups' },
     ],
   },
   {

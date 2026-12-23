@@ -23,3 +23,41 @@ export function findBlock(crossings, z, lane) {
   }
   return null;
 }
+
+/**
+ * He stands tall with his arms up (slide between his legs) or crouches to
+ * tackle (leapfrog him). Changing lanes always works; the arrow over his head
+ * shows the move that pays best.
+ */
+export const STANCES = ['tall', 'low'];
+export const LATE = 13;   // metres: a lane change this close makes him dive for you
+
+/** What happens when the runner reaches him. Null means they were never near each other. */
+export function meetOfficer({ stance, inLane, sliding, y, smashing, flying, safe, changedFrom = Infinity }) {
+  if (flying || y > 3) return null;
+  if (!inLane) return changedFrom <= LATE ? 'late' : 'dodge';
+  if (smashing) return 'smash';
+  if (stance === 'tall' && sliding) return 'slide';
+  if (stance === 'low' && y > 0.7) return 'jump';
+  return safe ? 'dodge' : 'caught';
+}
+
+export const FALL_TIME = 1.7;
+/** The world slows for a moment so the move can be seen. */
+export const beatPace = (t) => (t < 0.3 ? 0.34 : Math.min(1, 0.34 + (t - 0.3) * 1.9));
+
+const ease = (t, a, b) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+/**
+ * His tumble. `up` is the height of his middle, `pitch` turns him head over heels,
+ * `carry` is the share of the runner's speed he is swept along with, `side` metres towards them.
+ */
+export function officerFall(kind, t) {
+  if (kind === 'slide') {   // flipped right over the runner, down on his seat
+    const land = ease(t, 0.5, 0.75);
+    return { pitch: -2 * Math.PI * ease(t, 0, 0.7), up: 0.8 + 1.5 * Math.sin(Math.PI * Math.min(1, t / 0.72)) - 0.42 * land, carry: 0.92 * (1 - ease(t, 0.35, 1.1)), side: 0, sit: land };
+  }
+  if (kind === 'jump') return { pitch: 1.5 * ease(t, 0.02, 0.28), up: 0.8 - 0.6 * ease(t, 0.05, 0.3), carry: 0.8 * (1 - ease(t, 0.1, 0.9)), side: 0, sit: 0 };
+  if (kind === 'late') return { pitch: 1.45 * ease(t, 0, 0.2), up: 0.8 + 0.45 * Math.sin(Math.PI * Math.min(1, t / 0.42)) - 0.6 * ease(t, 0.2, 0.45), carry: 0.95 * (1 - ease(t, 0.3, 1.2)), side: 1.5 * ease(t, 0, 0.5), sit: 0 };
+  // Bowled over: up and away
+  return { pitch: -9 * t, up: 0.8 + Math.max(-0.6, 9 * t - 7.5 * t * t), carry: 1.25, side: -3.4 * t, sit: 0 };
+}

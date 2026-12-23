@@ -44,7 +44,6 @@ export class ProgressionUI {
     tabs.forEach((btn) => {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
-        this.bus.emit('sfx', 'ui');
         this.activeTab = btn.getAttribute('data-prog-tab') || 'rank';
         this.render();
       });
@@ -54,7 +53,6 @@ export class ProgressionUI {
     if (detailClose) {
       detailClose.addEventListener('click', (e) => {
         e.preventDefault();
-        this.bus.emit('sfx', 'uiBack');
         this.closeMedalDetail();
       });
     }
@@ -70,7 +68,6 @@ export class ProgressionUI {
     if (rankContinue) {
       rankContinue.addEventListener('click', (e) => {
         e.preventDefault();
-        this.bus.emit('sfx', 'ui');
         this._advanceRankUpQueue();
       });
     }
@@ -138,7 +135,6 @@ export class ProgressionUI {
   _wireMedals(host) {
     host.querySelectorAll('[data-open-medal]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.bus.emit('sfx', 'ui');
         this.openMedalDetail(btn.getAttribute('data-open-medal'));
       });
     });
@@ -319,7 +315,6 @@ export class ProgressionUI {
 
     host.querySelectorAll('[data-medal-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.bus.emit('sfx', 'ui');
         this.medalFilter = btn.getAttribute('data-medal-filter') || 'all';
         this.render();
       });
@@ -423,7 +418,6 @@ export class ProgressionUI {
 
     host.querySelectorAll('[data-ach-filter]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.bus.emit('sfx', 'ui');
         this.achFilter = btn.getAttribute('data-ach-filter') || 'all';
         this.render();
       });
