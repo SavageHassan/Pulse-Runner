@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceDetail } from './SurfaceDetail.js';
 import { ART_ASSETS } from './ArtAssets.js';
 
 /**
@@ -211,8 +212,18 @@ function buildAwningTex(colA, colB) {
 function buildLahoreRoadTex(crosswalk = false) {
   return makeCanvas(256, 512, (ctx, w, h) => {
     // Rich dark slate asphalt (crisp contrast with gold coins, cars & shadows)
-    ctx.fillStyle = '#2d3440';
+    ctx.fillStyle = '#54565c';
     ctx.fillRect(0, 0, w, h);
+    // Broad stains and repair patches, so the lane is not one flat tone
+    for (let i = 0; i < 9; i++) {
+      const px = (i * 97) % w;
+      const py = (i * 211) % h;
+      const pg = ctx.createRadialGradient(px, py, 4, px, py, 90);
+      pg.addColorStop(0, i % 2 ? 'rgba(20,22,28,0.16)' : 'rgba(190,180,165,0.10)');
+      pg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = pg;
+      ctx.fillRect(0, 0, w, h);
+    }
 
     // Subtle tonal depth + worn twin tire tracks running down each lane
     const sheen = ctx.createLinearGradient(0, 0, w, 0);
@@ -230,9 +241,11 @@ function buildLahoreRoadTex(crosswalk = false) {
     ctx.fillRect(w * 0.67, 0, w * 0.14, h);
 
     // Fine aggregate mineral grain
-    for (let i = 0; i < 1800; i++) {
+    for (let i = 0; i < 5200; i++) {
       ctx.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.045)' : 'rgba(8,12,18,0.16)';
-      ctx.fillRect((i * 73) % w, (i * 137) % h, 2, 2);
+      const gx = Math.sin(i * 12.9898) * 43758.5453;
+      const gy = Math.sin(i * 78.233) * 24634.6345;
+      ctx.fillRect((gx - Math.floor(gx)) * w, (gy - Math.floor(gy)) * h, 1.5, 1.5);
     }
 
     // Subtle hairline weathered tar seam
@@ -257,21 +270,19 @@ function buildLahoreRoadTex(crosswalk = false) {
 
     // Crisp reflective dashed lane markings along lane borders
     ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(4, h * 0.10, 9, h * 0.34);
-    ctx.fillRect(4, h * 0.60, 9, h * 0.30);
-    ctx.fillRect(w - 13, h * 0.10, 9, h * 0.34);
-    ctx.fillRect(w - 13, h * 0.60, 9, h * 0.30);
+    // Flush to the tile edge, so neighbouring lanes join into one line
+    for (const lx of [0, w - 6]) ctx.fillRect(lx, h * 0.22, 6, h * 0.56);
     // Subtle amber cat-eye reflector stud hint between dashes
     ctx.fillStyle = 'rgba(251, 191, 36, 0.72)';
-    ctx.fillRect(5, h * 0.51, 6, 8);
-    ctx.fillRect(w - 11, h * 0.51, 6, 8);
+    ctx.fillRect(0, h * 0.06, 5, 9);
+    ctx.fillRect(w - 5, h * 0.06, 5, 9);
   });
 }
 
 /** 6. Detailed architectural interlocking concrete paver sidewalk texture */
 function buildBrickSidewalkTex() {
   return makeCanvas(256, 256, (ctx, w, h) => {
-    ctx.fillStyle = '#bcc6d4';
+    ctx.fillStyle = '#a99d8a';
     ctx.fillRect(0, 0, w, h);
     const sz = 64;
     for (let row = 0; row < h / sz; row++) {
@@ -279,11 +290,11 @@ function buildBrickSidewalkTex() {
       for (let col = -1; col < w / sz + 1; col++) {
         const px = col * sz + off;
         const py = row * sz;
-        const shade = (row + col) % 2 === 0 ? '#dce3ec' : '#cfd8e3';
+        const shade = (row + col) % 2 === 0 ? '#c9bda8' : '#bbae98';
         ctx.fillStyle = shade;
         ctx.fillRect(px + 2, py + 2, sz - 4, sz - 4);
         // Subtle sunlit top/left bevel highlight & bottom/right joint AO
-        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
         ctx.fillRect(px + 2, py + 2, sz - 4, 2);
         ctx.fillStyle = 'rgba(71,85,105,0.16)';
         ctx.fillRect(px + 2, py + sz - 4, sz - 4, 2);
@@ -493,20 +504,11 @@ export function getLahoreAssets() {
     return tex;
   };
 
-  const road = new THREE.MeshStandardMaterial({
-    map: buildLahoreRoadTex(false),
-    roughness: 0.78, metalness: 0.06, envMapIntensity: 0.58
-  });
+  const road = surfaceDetail(new THREE.MeshStandardMaterial({ map: buildLahoreRoadTex(false), roughness: 0.82 }), 'road');
 
-  const roadCrosswalk = new THREE.MeshStandardMaterial({
-    map: buildLahoreRoadTex(true),
-    roughness: 0.78, metalness: 0.06, envMapIntensity: 0.58
-  });
+  const roadCrosswalk = surfaceDetail(new THREE.MeshStandardMaterial({ map: buildLahoreRoadTex(true), roughness: 0.82 }), 'road');
 
-  const sidewalk = new THREE.MeshStandardMaterial({
-    map: buildBrickSidewalkTex(),
-    roughness: 0.85, metalness: 0.03, envMapIntensity: 0.42
-  });
+  const sidewalk = surfaceDetail(new THREE.MeshStandardMaterial({ map: buildBrickSidewalkTex(), roughness: 0.9 }), 'road');
 
   const goldCoin = new THREE.MeshStandardMaterial({
     color: 0xffd43b, emissive: 0xffa800, emissiveIntensity: 0.58, roughness: 0.18, metalness: 0.86, envMapIntensity: 1.45

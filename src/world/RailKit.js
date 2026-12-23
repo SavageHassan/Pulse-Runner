@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeByMaterial } from './StaticBake.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { getLahoreAssets } from './LahoreTextures.js';
 import { cloneDropInProp } from './ModelRegistry.js';
@@ -113,7 +114,7 @@ function carLoftGeo(key, sections) {
 }
 
 function box(w, h, d, x = 0, y = 0, z = 0) {
-  const g = new THREE.BoxGeometry(w, h, d);
+  const g = new THREE.BoxGeometry(w, h, d, 1, 1, Math.ceil(d / 4));
   g.translate(x, y, z);
   return g;
 }
@@ -472,21 +473,6 @@ function addPakPlate(parent, y, z, code = 'LEA-13') {
 }
 
 let railDeckGeo = null;
-export function buildRailTile(M) {
-  const assets = getLahoreAssets();
-  if (!railDeckGeo) {
-    railDeckGeo = new THREE.BoxGeometry(2.34, 0.32, 6.02);
-    railDeckGeo.translate(0, -0.16, 0);
-  }
-  const mat = assets.railTrack || new THREE.MeshStandardMaterial({ color: 0x7d7263, roughness: 0.78 });
-  const mesh = new THREE.Mesh(railDeckGeo, mat);
-  mesh.receiveShadow = false;
-  mesh.castShadow = false;
-  mesh.userData.noOutline = true;
-  return mesh;
-}
-
-/** Ornate Lahore streetlamp + graceful sagging overhead fairy-light & Basant bunting garland. */
 export function buildCatenaryMast(M, { side = 1, height = 6.2 } = {}) {
   const g = new THREE.Group();
 
@@ -1014,7 +1000,8 @@ export function buildParkedVehicle(M, vehicleType = 'mehran', colorIdx = 0) {
   const g = new THREE.Group();
   const wheels = [];
   const res = populateVehicleBody(g, wheels, vehicleType, colorIdx, null, null);
-  if (res.beamMesh) res.beamMesh.visible = false;
+  res.beamMesh?.removeFromParent();
+  mergeByMaterial(g);   // parked, so the wheels never turn
   g.userData.clearHeight = res.clearHeight;
   g.userData.roofY = res.roofY;
   g.userData.jumpable = res.jumpable;
@@ -1079,4 +1066,4 @@ export function buildPlatform(M, { length = 24, side = 1 } = {}) {
   return g;
 }
 
-export const RAIL = { buildRailTile, buildCatenaryMast, buildSignal, buildTrainCar, buildParkedVehicle, buildPlatform };
+export const RAIL = { buildCatenaryMast, buildSignal, buildTrainCar, buildParkedVehicle, buildPlatform };

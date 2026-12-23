@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { getLahoreAssets } from './LahoreTextures.js';
+import { bakeStatic, hash3 } from './StaticBake.js';
+import { broadleafGeometry, columnTreeGeometry } from './Foliage.js';
 
 /**
  * City Set - Proto Series Architectural Scenery Kit for Lahore Streets.
@@ -16,12 +17,16 @@ import { getLahoreAssets } from './LahoreTextures.js';
 const geoCache = new Map();
 const matCache = new Map();
 
-function box(w, h, d, r = 0.03) {
-  const k = `b_${w}_${h}_${d}_${r}`;
+/**
+ * Buildings use plain boxes: a bevelled box is 300 triangles against 12, and at
+ * street distance the bevel is under a pixel. Only hedges keep a soft edge.
+ */
+function box(w, h, d, r = 0) {
+  const k = `b_${w}_${h}_${d}_${r >= 0.08}`;
   if (!geoCache.has(k)) {
-    geoCache.set(k, r > 0.005
-      ? new RoundedBoxGeometry(w, h, d, 2, Math.min(r, Math.min(w, h, d) * 0.32))
-      : new THREE.BoxGeometry(w, h, d));
+    geoCache.set(k, r >= 0.08
+      ? new RoundedBoxGeometry(w, h, d, 1, Math.min(r, Math.min(w, h, d) * 0.32))
+      : new THREE.BoxGeometry(w, h, d, w > 8 ? Math.ceil(w / 4) : 1, 1, d > 8 ? Math.ceil(d / 4) : 1));   // long pieces bend with the hills
   }
   return geoCache.get(k);
 }
@@ -69,75 +74,6 @@ function add(parent, geo, material, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 
 
 function addWarmLightPool() {
   // Intentionally disabled: clean City Set - Proto Series sunlit surfaces without yellow ground blobs
-}
-
-let sharedMatteMat = null;
-let sharedGlassMat = null;
-function getSharedCompactMats() {
-  if (!sharedMatteMat) {
-    sharedMatteMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.05 });
-  }
-  if (!sharedGlassMat) {
-    sharedGlassMat = new THREE.MeshStandardMaterial({
-      vertexColors: true, roughness: 0.16, metalness: 0.30, emissive: 0x4ca8e8, emissiveIntensity: 0.20
-    });
-  }
-  return { matte: sharedMatteMat, glass: sharedGlassMat };
-}
-
-function compactStaticGroup(root) {
-  root.updateMatrixWorld(true);
-  const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const relMat = new THREE.Matrix4();
-  const matteParts = [];
-  const glassParts = [];
-  const kept = [];
-
-  root.traverse((obj) => {
-    if (!obj.isMesh || !obj.geometry || !obj.material) return;
-    const m = obj.material;
-    if (m.map || (m.emissiveIntensity || 0) > 0.4 || (m.opacity !== undefined && m.opacity < 1)) {
-      relMat.multiplyMatrices(invRoot, obj.matrixWorld);
-      const clone = obj.clone();
-      clone.position.set(0, 0, 0);
-      clone.rotation.set(0, 0, 0);
-      clone.scale.set(1, 1, 1);
-      clone.applyMatrix4(relMat);
-      kept.push(clone);
-      return;
-    }
-    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
-    if (geo.hasAttribute('uv')) geo.deleteAttribute('uv');
-    relMat.multiplyMatrices(invRoot, obj.matrixWorld);
-    geo.applyMatrix4(relMat);
-
-    const c = m.color || new THREE.Color(0xffffff);
-    const n = geo.getAttribute('position').count;
-    const cols = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
-    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-
-    const isGlass = (m.metalness || 0) >= 0.2 || (m.emissiveIntensity || 0) > 0.05;
-    if (isGlass) glassParts.push(geo);
-    else matteParts.push(geo);
-  });
-
-  root.clear();
-  const { matte, glass } = getSharedCompactMats();
-  if (matteParts.length) {
-    const mesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(matteParts, false), matte);
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    root.add(mesh);
-  }
-  if (glassParts.length) {
-    const mesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(glassParts, false), glass);
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    root.add(mesh);
-  }
-  for (const k of kept) root.add(k);
-  return root;
 }
 
 /** Crisp glazed Mughal tile mosaic accent panel */
@@ -204,6 +140,8 @@ function getClockMat() {
   return clockMat;
 }
 
+const SHUTTERS = [0x2f6f62, 0x8a4b2a, 0x2b5f8a, 0x7a3b3b];
+
 /** Proto-Series clean recessed window row with light sill, crisp frame, cool dark-slate/sky glass & muntins */
 function addProtoWindowRow(g, {
   width, y, zFront, cols = 3, winW = 1.25, winH = 1.45,
@@ -212,6 +150,12 @@ function addProtoWindowRow(g, {
   for (let c = 0; c < cols; c++) {
     const wx = ((c + 0.5) / cols - 0.5) * (width * 0.78);
     add(g, box(winW + 0.18, winH + 0.16, 0.16, 0.02), frameM, { x: wx, y, z: zFront + 0.03 });
+    // Wooden shutters folded back against the wall, and a chajja shading the pane
+    if (sillM) {
+      const shutterM = mat(SHUTTERS[Math.floor(hash3(width, y, 1) * SHUTTERS.length)], { roughness: 0.74 });
+      for (const sx of [-1, 1]) add(g, box(0.26, winH, 0.08), shutterM, { x: wx + sx * (winW / 2 + 0.24), y, z: zFront + 0.07 });
+      add(g, box(winW + 0.62, 0.07, 0.46), sillM, { x: wx, y: y + winH / 2 + 0.20, z: zFront + 0.22, rx: 0.22 });
+    }
     add(g, box(winW - 0.06, winH - 0.08, 0.19, 0.015), glassM, { x: wx, y, z: zFront + 0.04 });
     add(g, box(0.08, winH - 0.04, 0.22, 0.01), frameM, { x: wx, y, z: zFront + 0.05 });
     add(g, box(winW, 0.07, 0.22, 0.01), frameM, { x: wx, y: y + 0.16, z: zFront + 0.05 });
@@ -261,25 +205,11 @@ function addProtoPlanter(g, x, z, width = 1.6) {
 }
 
 /** Stylized BitGem Proto-Series low-poly tree */
+const foliageMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
 function addProtoTree(g, x, z, scale = 1, style = 0) {
-  const trunkM = mat(0x6e472b, { roughness: 0.86 });
-  const leafA = mat(0x3ba64e, { roughness: 0.76 });
-  const leafB = mat(0x56c25b, { roughness: 0.74 });
-  const leafDark = mat(0x277d3d, { roughness: 0.78 });
-
-  const th = 2.1 * scale;
-  add(g, cyl(0.18 * scale, 0.26 * scale, th, 7), trunkM, { x, y: 0.22 + th / 2, z });
-  if (style % 2 === 0) {
-    // Rounded chunky low-poly canopy cluster
-    add(g, sph(1.25 * scale, 8), leafA, { x, y: 0.22 + th + 0.85 * scale, z });
-    add(g, sph(0.90 * scale, 7), leafB, { x: x + 0.55 * scale, y: 0.22 + th + 0.55 * scale, z: z + 0.35 * scale });
-    add(g, sph(0.82 * scale, 7), leafDark, { x: x - 0.52 * scale, y: 0.22 + th + 0.65 * scale, z: z - 0.30 * scale });
-  } else {
-    // Layered Proto-Series tiered evergreen cypress
-    add(g, cone(1.25 * scale, 2.0 * scale, 7), leafDark, { x, y: 0.22 + th + 0.75 * scale, z });
-    add(g, cone(0.95 * scale, 1.7 * scale, 7), leafA, { x, y: 0.22 + th + 1.65 * scale, z });
-    add(g, cone(0.62 * scale, 1.3 * scale, 7), leafB, { x, y: 0.22 + th + 2.40 * scale, z });
-  }
+  const k = `tree_${style % 2}`;
+  if (!geoCache.has(k)) geoCache.set(k, style % 2 === 0 ? broadleafGeometry(2.0, 1.3) : columnTreeGeometry(1.3, 1.0));
+  add(g, geoCache.get(k), foliageMat, { x, y: 0.22, z, ry: x * 1.7 + z }).scale.setScalar(scale);
 }
 
 // =========================================================================
@@ -321,7 +251,7 @@ export function buildDelhiGateArch(M) {
     add(g, cyl(0.03, 0.03, 0.8, 6), mat(0x2a241e), { x, y: 5.8 });
     add(g, sph(0.22, 8), lamp, { x, y: 5.35 });
   }
-  return g;
+  return bakeStatic(g);
 }
 
 /** Clean Proto-Series Lahore Canal Road Pedestrian Footbridge */
@@ -344,7 +274,7 @@ export function buildCanalBridge(M) {
     add(g, box(0.12, 1.4, 0.12), trim, { x: i * 1.15, y: 6.75, z: -1.1, rz: i % 2 ? 0.35 : -0.35 });
     add(g, sph(0.14, 7), glow, { x: i * 1.15, y: 5.5, z: -1.2 });
   }
-  return g;
+  return bakeStatic(g);
 }
 
 /** Gulberg / MM Alam Modern Neon Portal Arch */
@@ -362,7 +292,7 @@ export function buildLibertyNeonArch(M) {
   add(g, box(span + 1.0, 0.9, 1.3, 0.04), dark, { y: 7.4 });
   add(g, box(span + 0.6, 0.20, 1.4), cyan, { y: 7.95 });
   add(g, box(span - 0.6, 0.16, 1.4), pink, { y: 6.9 });
-  return g;
+  return bakeStatic(g);
 }
 
 // =========================================================================
@@ -370,10 +300,10 @@ export function buildLibertyNeonArch(M) {
 // =========================================================================
 
 const PROTO_PALETTES = [
-  { wall: 0xf4e3c8, base: 0xc26d4a, trim: 0xffffff, accent: 0x334155, frame: 0xf8fafc, glass: 0x2c5273, canopy: 0xdc5e42 },
-  { wall: 0xe6eff6, base: 0x3b6e8c, trim: 0xffffff, accent: 0x0f766e, frame: 0xf1f5f9, glass: 0x244966, canopy: 0x2a809c },
-  { wall: 0xf5dcd2, base: 0xa44a3f, trim: 0xfff8f0, accent: 0x475569, frame: 0xffffff, glass: 0x2c4a66, canopy: 0xc44b4f },
-  { wall: 0xdcece6, base: 0x2f6f62, trim: 0xfdfcf7, accent: 0xd97706, frame: 0xf8fafc, glass: 0x254b63, canopy: 0x2f856d }
+  { wall: 0xeccf9c, base: 0xc26d4a, trim: 0xfaf3e6, accent: 0x334155, frame: 0xf8fafc, glass: 0x2c5273, canopy: 0xdc5e42 },
+  { wall: 0xbfd3d6, base: 0x3b6e8c, trim: 0xfaf3e6, accent: 0x0f766e, frame: 0xf1f5f9, glass: 0x244966, canopy: 0x2a809c },
+  { wall: 0xe3ab92, base: 0xa44a3f, trim: 0xfff8f0, accent: 0x475569, frame: 0xffffff, glass: 0x2c4a66, canopy: 0xc44b4f },
+  { wall: 0xb7d0ba, base: 0x2f6f62, trim: 0xfdfcf7, accent: 0xd97706, frame: 0xf8fafc, glass: 0x254b63, canopy: 0x2f856d }
 ];
 
 /** A) City Set - Proto Series Modular Apartment & Ground Shop Block */
@@ -449,17 +379,17 @@ export function buildFoodStreetHaveli(M, rng, colorIdx = 0) {
   addProtoRooftop(g, w, h, d, trimM, accentM, colorIdx);
   addProtoPlanter(g, -w * 0.34, d / 2 + 0.48, 1.8);
   addProtoPlanter(g, w * 0.34, d / 2 + 0.48, 1.8);
-  return compactStaticGroup(g);
+  return bakeStatic(g);
 }
 
 /** B) City Set - Proto Series Multi-Story Commercial Office Skyscraper (with Curtain Glass + Helipad/HVAC) */
 export function buildProtoOfficeTower(M, variant = 0) {
   const g = new THREE.Group();
-  const bodyColors = [0xdbe4ee, 0xe2e8f0, 0xd4e2ec, 0xe8e2da];
+  const bodyColors = [0xd9c3a0, 0xc48a68, 0xe3d6bd, 0xaebfb8];
   const glassColors = [0x265c87, 0x165e5e, 0x22498a, 0x2f5373];
-  const trimM = mat(0xffffff, { roughness: 0.52 });
+  const trimM = mat(0xf1e7d4, { roughness: 0.52 });
   const bodyM = mat(bodyColors[variant % bodyColors.length], { roughness: 0.70 });
-  const lobbyM = mat(0x334155, { roughness: 0.62 });
+  const lobbyM = mat(0x6a4a3a, { roughness: 0.62 });
   const glassM = mat(glassColors[variant % glassColors.length], {
     roughness: 0.16, metalness: 0.34, emissive: 0.12, emissiveColor: 0x38bdf8
   });
@@ -517,7 +447,7 @@ export function buildProtoOfficeTower(M, variant = 0) {
 
   addProtoPlanter(g, -w * 0.36, d / 2 + 0.55, 2.0);
   addProtoPlanter(g, w * 0.36, d / 2 + 0.55, 2.0);
-  return compactStaticGroup(g);
+  return bakeStatic(g);
 }
 
 /** C) City Set - Proto Series Urban Green Pocket Park (Manicured Lawn, Stone Walkways, Stylized Trees, Hedges & Benches) */
@@ -578,16 +508,16 @@ export function buildProtoParkBlock(M, rng) {
   bgTower.scale.setScalar(0.85);
   bgTower.position.set(0, 0, -14.5);
   g.add(bgTower);
-  return compactStaticGroup(g);
+  return bakeStatic(g);
 }
 
 /** D) City Set - Proto Series Real Perpendicular 2-Lane Cross-Street with Zebra Crosswalk, Side-Street Buildings & Pakistani Road Gantry Signs */
 export function buildProtoCrossStreet(M, variant = 0) {
   const g = new THREE.Group();
-  const roadM = mat(0x333a47, { roughness: 0.85 });
+  const roadM = mat(0x54565c, { roughness: 0.85 });
   const stripeM = mat(0xf8fafc, { roughness: 0.5 });
-  const swM = mat(0xd4dce6, { roughness: 0.82 });
-  const curbM = mat(0xcbd5e1, { roughness: 0.75 });
+  const swM = mat(0xc2b6a1, { roughness: 0.82 });
+  const curbM = mat(0xb9ad99, { roughness: 0.75 });
   const poleM = mat(0x334155, { roughness: 0.45, metalness: 0.45 });
   const assets = getLahoreAssets();
   const pakSignM = assets.pakRoadSigns?.[variant % assets.pakRoadSigns.length];
@@ -642,7 +572,7 @@ export function buildProtoCrossStreet(M, variant = 0) {
   addProtoTree(g, 5.6, -4.5, 0.95, 1);
   addProtoTree(g, -5.6, -18.5, 1.05, 1);
   addProtoTree(g, 5.6, -19.5, 1.05, 0);
-  return compactStaticGroup(g);
+  return bakeStatic(g);
 }
 
 /** E) Wazir Khan Kashikari Pavilion & Minaret Landmark (Clean Proto-Series Proportions) */
@@ -676,7 +606,7 @@ export function buildWazirKhanMinaret(M) {
   add(g, cyl(0.05, 0.11, 0.6, 8), gold, { x: -2.2, y: 10.25, z: 0.4 });
   addProtoPlanter(g, -3.4, 3.6, 1.8);
   addProtoPlanter(g, 3.4, 3.6, 1.8);
-  return g;
+  return bakeStatic(g);
 }
 
 /** F) Proto-Series Cozy Neighborhood Cafe / Bakery Corner Building */
@@ -714,7 +644,7 @@ export function buildChaiDhaba(M) {
   addProtoRooftop(g, w, h, d, trim, teal, 2);
   addProtoPlanter(g, -3.6, d / 2 + 0.48, 1.8);
   addProtoPlanter(g, 3.6, d / 2 + 0.48, 1.8);
-  return compactStaticGroup(g);
+  return bakeStatic(g);
 }
 
 /** G) Clean Proto-Series Mall Road Clock Tower / Municipal Hall */
@@ -750,7 +680,7 @@ export function buildMallRoadGPO(M) {
     add(g, cyl(0.72, 0.82, 1.9, 8), redBrick, { x: sx, y: 8.5, z: 0.7 });
     add(g, sph(0.84, 10), darkBrick, { x: sx, y: 9.7, z: 0.7 });
   }
-  return compactStaticGroup(g);
+  return bakeStatic(g);
 }
 
 /** H) Proto-Series Boutique Storefront / Anarkali Corner */
@@ -786,7 +716,7 @@ export function buildAnarkaliBazaar(M) {
   addProtoRooftop(g, w, h, d, trimM, accentM, 1);
   addProtoPlanter(g, -3.5, d / 2 + 0.48, 1.8);
   addProtoPlanter(g, 3.5, d / 2 + 0.48, 1.8);
-  return compactStaticGroup(g);
+  return bakeStatic(g);
 }
 
 // =========================================================================
@@ -809,18 +739,12 @@ export function buildCanalWaterStrip(M, { length = 48 } = {}) {
     const bz = 4 + i * 5.8;
     add(g, cone(0.38, 0.48, 4), mat(col, { emissive: 1.3, roughness: 0.3 }), { x: bx, y: 0.18, z: bz });
   }
-  return g;
+  return bakeStatic(g);
 }
 
 export function buildFairyLitTree(M, rng) {
   const g = new THREE.Group();
-  const h = 3.6 + rng.next() * 1.4;
-  add(g, cyl(0.26, 0.42, h, 8), mat(0x6e472b, { roughness: 0.9 }), { y: h / 2 });
-  const c1 = mat(0x28994f, { roughness: 0.80 });
-  const c2 = mat(0x47c263, { roughness: 0.80 });
-  add(g, sph(2.1, 10), c1, { y: h + 1.2 });
-  add(g, sph(1.5, 9), c2, { x: 1.1, y: h + 0.7, z: 0.5 });
-  add(g, sph(1.4, 9), c1, { x: -1.0, y: h + 0.9, z: -0.4 });
+  add(g, broadleafGeometry(2.9 + rng.next() * 1.2, 1.9, rng.chance(0.5) ? 0x28994f : 0x3aa552), foliageMat);
   return g;
 }
 

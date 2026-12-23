@@ -88,6 +88,7 @@ export class InputManager {
     // Only the first active pointer drives the runner; extra fingers are ignored
     // so a two-finger grab cannot produce two lane changes.
     if (this.touch) return;
+    this.heldJump = false;
     this.touch = { id, x0: x, y0: y, x, y, t0: performance.now() / 1000, fired: false };
   }
   _move(id, x, y) {
@@ -107,7 +108,6 @@ export class InputManager {
     const t = this.touch;
     if (!t || t.id !== id) { return; }
     this.touch = null;
-    this.heldJump = false;
     const dt = performance.now() / 1000 - t.t0;
     if (t.fired) return;
     const dx = x - t.x0, dy = y - t.y0;
@@ -164,6 +164,9 @@ export class InputManager {
     // (two fingers, synthetic + real event, key echo) counts once.
     if (now - last < CONFIG.input.repeatLockout) return;
     this.lastActionAt.set(action, now);
+    // A swipe has no key to hold, so it gets the full-height jump; without this
+    // touch players always got the clipped short hop.
+    if (action === ACTIONS.JUMP && (source === 'swipe' || source === 'tap')) this.heldJump = true;
     this.queue.push({ action, at: now, source });
     if (this.queue.length > 8) this.queue.splice(0, this.queue.length - 8);
   }

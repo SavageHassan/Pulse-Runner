@@ -1,8 +1,8 @@
 # Third-party assets
 
-## Shipped 3D models — all CC0
+## Shipped 3D models
 
-The game now ships sculpted CC0 models alongside the code-built ones. CC0 is a
+The game ships sculpted models alongside the code-built ones, CC0 except where the table says otherwise. CC0 is a
 public-domain dedication: no attribution is legally required. It is given here
 anyway, and because this file is the record of what may and may not be
 redistributed from this repository.
@@ -11,6 +11,7 @@ redistributed from this repository.
 | --- | --- | --- |
 | `public/models/characters/player.glb`, and the baked copy in `src/world/BakedPlayerGlb.js` | Quaternius hoodie character, via [Poly Pizza](https://poly.pizza/m/gKLBoRsyKe) | CC0 |
 | `public/models/characters/bystander_woman.glb`, and the baked copy in `src/world/BakedCrowdGlb.js` | Quaternius woman, via [Poly Pizza](https://poly.pizza/m/nIItLV9nxS) | CC0 |
+| `public/models/crowd/*.glb` | Reduced copies of `sherry_hero`, `bilal_hoodie`, `ustad_rpm` and `zara_rpm` in `public/models/characters/` | Same as those originals: **not verified**, confirm before a commercial release |
 | `public/models/props/*.glb`, and the baked copies in `src/world/BakedGlbs.js` | Kenney building and cart models | CC0 |
 
 Each model is stored twice on purpose: once as a file under `public/`, and once

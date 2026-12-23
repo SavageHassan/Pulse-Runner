@@ -4,83 +4,69 @@
  */
 export const CHARACTER_META = {
   'harbor-standard': {
-    portraitUrl: './images/runners/harbor-standard.jpg',
     role: 'Street Artist & Courier', modelStyle: 'rumi', modelUrl: './models/characters/bilal_hoodie.glb',
     animPack: 'rpm_m', targetHeight: 1.66, runCadence: 1.04, runTilt: 0.09, leanMul: 1.04, price: 0, favorPowerup: 'jetpack',
     specialName: 'Shahi Gudda Surge', specialBlurb: 'Flying Carpet flight + Coin Magnet aura'
   },
   'tram-works': {
-    portraitUrl: './images/runners/tram-works.jpg',
     role: 'Anarkali Parkour Runner', modelStyle: 'zara', modelUrl: './models/characters/zara_rpm.glb',
     animPack: 'rpm_f', targetHeight: 1.62, runCadence: 1.08, runTilt: 0.09, leanMul: 1.08, price: 500, favorPowerup: 'sneakers',
     specialName: 'Bazaar Parkour', specialBlurb: 'Super Sneakers + 2X Multiplier combo'
   },
   'seaglass': {
-    portraitUrl: './images/runners/seaglass.jpg',
     role: 'Canal Road Skater', modelStyle: 'bilal', modelUrl: './models/characters/bilal_hoodie.glb',
     animPack: 'rpm_m', targetHeight: 1.66, runCadence: 0.96, runTilt: 0.05, leanMul: 1.18, price: 1200, favorPowerup: 'cycle',
     specialName: 'Canal Blitz', specialBlurb: 'Lahore BMX Cycle + Coin Magnet combo'
   },
   'basant-queen': {
-    portraitUrl: './images/runners/basant-queen.jpg',
     role: 'Basant Kite Queen', modelStyle: 'mehak', modelUrl: './models/characters/mehak_basant.glb',
     animPack: 'rpm_f', targetHeight: 1.62, runCadence: 1.04, runTilt: 0.05, leanMul: 1.02, price: 1800, favorPowerup: 'double',
     specialName: 'Basant Goldrush', specialBlurb: 'Double 2X Score + Coin Magnet burst'
   },
   'neon-amina': {
-    portraitUrl: './images/runners/neon-amina.jpg',
     role: 'Liberty Neon Skater', modelStyle: 'areeba', modelUrl: './models/characters/zara_rpm.glb',
     animPack: 'rpm_f', targetHeight: 1.62, runCadence: 1.12, runTilt: 0.10, leanMul: 1.24, price: 2400, favorPowerup: 'boost',
     specialName: 'Turbo Rollers', specialBlurb: 'Super Sneakers + Banked Express Dash'
   },
   'noor-mughal': {
-    portraitUrl: './images/runners/noor-mughal.jpg',
     role: 'Shahi Fort Explorer', modelStyle: 'noor', modelUrl: './models/characters/zara_rpm.glb',
     animPack: 'rpm_f', targetHeight: 1.63, runCadence: 1.02, runTilt: 0.06, leanMul: 1.06, price: 3000, favorPowerup: 'shield',
     specialName: 'Shahi Aegis', specialBlurb: 'Street Shield + 2X Score aura'
   },
   'cyber-bot': {
-    portraitUrl: './images/runners/cyber-bot.jpg',
     role: 'Futuristic Cyber Android X-7', modelStyle: 'robot', modelUrl: './models/characters/tariq_xbot.glb',
     targetHeight: 1.66, runCadence: 1.08, runTilt: 0.08, leanMul: 1.06, price: 3500, favorPowerup: 'magnet',
     specialName: 'EMP Overdrive', specialBlurb: 'Android Core: Coin Magnet + 2X + Street Shield'
   },
   'trex-mascot': {
-    portraitUrl: './images/runners/trex-mascot.jpg',
     role: 'Lahore Zoo Dino Mascot', modelStyle: 'dino', modelUrl: './models/characters/trex.glb',
     targetHeight: 1.85, runCadence: 0.86, runTilt: 0.04, leanMul: 0.85, price: 4500, favorPowerup: 'sneakers',
     specialName: 'Dino Stomp', specialBlurb: 'Jurassic Leap: Super Sneakers + Banked Dash + 2X'
   },
   'cricket-star': {
-    portraitUrl: './images/runners/cricket-star.jpg',
     role: 'Lahore Qalandar Striker', modelStyle: 'cricket', modelUrl: './models/characters/sherry_hero.glb',
     animPack: 'rpm_m', targetHeight: 1.66, runCadence: 1.06, runTilt: 0.10, leanMul: 1.05, price: 5000, favorPowerup: 'boost',
     specialName: 'Sixer Smash', specialBlurb: 'Powerplay: Banked Dash + Super Sneakers'
   },
   'sufi-dervish': {
-    portraitUrl: './images/runners/sufi-dervish.jpg',
     role: 'Androon Sufi Mystic', modelStyle: 'dervish', modelUrl: './models/characters/ustad_rpm.glb',
     animPack: 'rpm_m', targetHeight: 1.68, runCadence: 0.95, runTilt: 0.04, leanMul: 0.95, price: 6500, favorPowerup: 'jetpack',
     specialName: 'Mystic Flight', specialBlurb: 'Enchanted Carpet + Street Shield protection'
   },
   'ustad-ji': {
-    portraitUrl: './images/runners/ustad-ji.jpg',
     role: 'Senior Kite Master', modelStyle: 'ustad', modelUrl: './models/characters/ustad_rpm.glb',
     animPack: 'rpm_m', targetHeight: 1.68, runCadence: 0.94, runTilt: 0.05, leanMul: 0.95, price: 8000, favorPowerup: 'rickshaw',
     specialName: 'Charkhi Turbo', specialBlurb: 'Auto-Rickshaw ride + 2X Multiplier'
   },
   'inspector-chacha': {
-    portraitUrl: './images/runners/inspector-chacha.jpg',
-    role: 'Off-Duty Warden Runner', modelStyle: 'warden_runner', modelUrl: './models/characters/ustad_rpm.glb', animPack: 'rpm_m', facingYaw: 0, targetHeight: 1.74, runCadence: 1.02, runTilt: 0.07, leanMul: 0.94, price: 10000, favorPowerup: 'rickshaw',
+    role: 'Off-Duty Warden Runner', modelStyle: 'warden_runner', modelUrl: './models/characters/sherry_hero.glb', animPack: 'rpm_m', facingYaw: 0, targetHeight: 1.74, runCadence: 1.02, runTilt: 0.07, leanMul: 0.94, price: 10000, favorPowerup: 'rickshaw',
     specialName: 'Patrol Interceptor', specialBlurb: 'Auto-Rickshaw + Street Shield lockdown'
   },
   'storm-courier': {
-    portraitUrl: './images/runners/storm-courier.jpg',
     role: 'Gulberg Cyber Ninja', modelStyle: 'cyber_night', modelUrl: './models/characters/tariq_xbot.glb', targetHeight: 1.66, runCadence: 1.18, runTilt: 0.16, leanMul: 1.20, price: 4000, favorPowerup: 'boost',
     specialName: 'Midnight Express', specialBlurb: 'Banked Dash + Coin Magnet overdrive'
   },
   'terracotta': {
-    portraitUrl: './images/runners/terracotta.jpg',
     role: 'Walled City Street Rebel', modelStyle: 'hira_punk', modelUrl: './models/characters/zara_rpm.glb',
     animPack: 'rpm_f', targetHeight: 1.62, runCadence: 1.10, runTilt: 0.09, leanMul: 1.12, price: 5500, favorPowerup: 'cycle',
     specialName: 'Haveli Vault', specialBlurb: 'Lahore Cycle + Street Shield combo'

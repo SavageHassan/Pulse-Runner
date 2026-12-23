@@ -41,6 +41,7 @@ export function defaultProfile() {
     goals: { dailyKey: null, weeklyKey: null, daily: [], weekly: [] },
     coins: 250,
     revives: 2,
+    taught: { jump: false, slide: false, lane: false },   // first-run hints already learned
     upgrades: { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1, cycle: 1 },
     dailyReward: { lastDay: null, streak: 0 },
     wordHunt: { dayKey: null, collected: [] },
@@ -109,6 +110,7 @@ export function sanitizeProfile(raw) {
   }
   p.coins = Math.max(0, num(raw.coins, 250));
   p.revives = Math.max(0, Math.min(99, num(raw.revives, 2)));
+  if (raw.taught && typeof raw.taught === 'object') for (const k of Object.keys(base.taught)) p.taught[k] = !!raw.taught[k];
   if (raw.upgrades && typeof raw.upgrades === 'object') {
     for (const k of Object.keys(base.upgrades)) {
       p.upgrades[k] = Math.max(1, Math.min(5, Math.floor(num(raw.upgrades[k], 1))));

@@ -121,8 +121,10 @@ export class Autopilot {
       const free = [lane - 1, lane + 1].filter((l) => l >= 0 && l <= 2).find((l) => need[l] === 'free');
       if (free != null && Math.random() < 0.5) lane = free;
     }
+    const block = g.flankState?.block;
+    if (block && block.lane === lane && block.z > r.z && block.z - r.z < r.speed * 0.9) lane = block.out;
     if (lane !== r.targetLane && now - this.lastAction > 60) {
-      g.input.push(lane < r.targetLane ? ACTIONS.LEFT : ACTIONS.RIGHT, 'autopilot');
+      g.input.push(lane < r.targetLane ? ACTIONS.RIGHT : ACTIONS.LEFT, 'autopilot');
       this.lastAction = now;
       return;
     }

@@ -1020,17 +1020,9 @@ export class Character3D {
 
     // lean into the lane change, carried on the whole body
     this.lean += ((s.lean || 0) - this.lean) * Math.min(1, dt * 12);
-    if (mode === 'captured') {
-      const capK = s.captureBlend ?? 1;
-      this.root.rotation.z = Math.sin(performance.now() * 0.004) * 0.03 * capK;
-      this.torso.rotation.y = -0.18 * capK;
-      this.head.rotation.y = -0.28 * capK;
-      this.head.rotation.x = 0.14 * capK;
-    } else {
-      this.root.rotation.z = -this.lean * 0.26;
-      this.torso.rotation.y = this.lean * 0.2;
-      this.head.rotation.y = -this.lean * 0.12;
-    }
+    this.root.rotation.z = -this.lean * 0.26;
+    this.torso.rotation.y = this.lean * 0.2;
+    this.head.rotation.y = -this.lean * 0.12;
 
     // blink on a timer, in every state — it is most of what makes a face
     // look alive rather than moulded
@@ -1046,36 +1038,6 @@ export class Character3D {
     const ridingCycle = !!merged.cycle && !merged.jetpack && !ridingRickshaw && mode !== 'crash';
 
     switch (mode) {
-      case 'opening': {
-        reset();
-        if (s.openingBeat === 'steal') {
-          this.hips.position.y = 0.88;
-          this.torso.rotation.x = 0.10;
-          this.head.rotation.y = 0.55;
-          AL.hip.rotation.x = -1.45 * (s.stealReach ?? 0.85);
-          AL.hip.rotation.z = 0.72 * (s.stealReach ?? 0.85);
-          set(L, 0.10); set(R, -0.10);
-        } else {
-          const hoist = s.hoistBlend ?? 1;
-          const stride = 1.45 + Math.min(1.5, speed * 0.05);
-          this.phase += dt * (speed / stride) * Math.PI;
-          const p = this.phase;
-          set(L, Math.sin(p) * 0.95);
-          set(R, Math.sin(p + Math.PI) * 0.95);
-          L.knee.rotation.x = -Math.max(0, Math.sin(p - 0.85)) * 1.4;
-          R.knee.rotation.x = -Math.max(0, Math.sin(p + Math.PI - 0.85)) * 1.4;
-          const swingAL = Math.sin(p + Math.PI) * 0.72;
-          AL.hip.rotation.x = swingAL * (1 - hoist) + (-2.05 + Math.sin(p) * 0.12) * hoist;
-          AL.hip.rotation.z = 0.12 * (1 - hoist) + 0.28 * hoist;
-          AR.hip.rotation.x = Math.sin(p) * 0.72;
-          AL.knee.rotation.x = -0.65 * (1 - hoist) - 0.35 * hoist;
-          AR.knee.rotation.x = -0.75 - Math.max(0, Math.sin(p + Math.PI)) * 0.45;
-          this.hips.position.y = 0.88 + Math.abs(Math.sin(p)) * 0.042;
-          this.torso.rotation.x = 0.14 * (1 - hoist) + 0.04 * hoist;
-          this.head.rotation.y = (s.openingLook ?? 0.52) * hoist;
-        }
-        break;
-      }
       case 'alert': {
         reset();
         const w = Math.sin(this.stateT * 18) * 0.28;
@@ -1215,45 +1177,6 @@ export class Character3D {
         AL.hip.rotation.x = -2.1 * t; AR.hip.rotation.x = -1.5 * t;
         break;
       }
-      case 'captured': {
-        reset();
-        const capK = s.captureBlend ?? 1;
-        const sigh = Math.sin(this.stateT * 3.4);
-        this.hips.position.y = 0.85 - 0.04 * capK;
-        this.torso.rotation.x = 0.14 * capK;
-        this.head.rotation.y = -0.34 * capK;
-        this.head.rotation.x = 0.16 * capK;
-        set(L, 0.06 * capK);
-        set(R, -0.06 * capK);
-        const tug = s.grabTug ?? 0;
-        // Right arm extends forward toward the officer's grabbing hand; left arm stays defensive near waist
-        AR.hip.rotation.x = (-1.38 + tug * 0.16 + sigh * 0.03) * capK;
-        AR.hip.rotation.z = -0.10 * capK;
-        AR.knee.rotation.x = (-0.22 + tug * 0.10) * capK;
-        AL.hip.rotation.x = -0.32 * capK;
-        AL.hip.rotation.z = 0.22 * capK;
-        AL.knee.rotation.x = -0.52 * capK;
-        this.torso.rotation.y = (-0.22 - tug * 0.10) * capK;
-        break;
-      }
-      case 'capture': {
-        reset();
-        const grab = s.grabBlend ?? 1;
-        const tug = s.grabTug ?? 0;
-        const holdPulse = Math.sin(this.stateT * 2.6) * 0.025;
-        this.torso.rotation.x = 0.12 * (1 - grab) + 0.05 * grab;
-        this.torso.rotation.y = (0.16 - tug * 0.12) * grab;
-        this.head.rotation.y = 0.12 * grab;
-        // Left arm reaches straight out and locks firmly onto runner's wrist
-        AL.hip.rotation.x = (-1.36 + tug * 0.24 + holdPulse) * grab - 0.35 * (1 - grab);
-        AL.hip.rotation.z = (0.10 + tug * 0.05) * grab;
-        AL.knee.rotation.x = (-0.24 - tug * 0.28) * grab;
-        // Right arm holds wooden lathi baton firmly across hip (steady authority)
-        AR.hip.rotation.x = -0.62 * grab;
-        AR.hip.rotation.z = -0.24 * grab;
-        AR.knee.rotation.x = -0.65 * grab;
-        break;
-      }
       case 'glance': {
         const dir = Math.sign(s.lean || 1) || 1;
         this.head.rotation.y = dir * 0.55 * Math.min(1, this.stateT * 5);
@@ -1326,19 +1249,13 @@ export class Character3D {
       this.scarf.rotation.y = wave * 0.7 - this.lean * 0.35;
     }
     if (this.shahiKite) {
-      const preGrab = mode === 'opening' && s.openingBeat === 'steal' && !s.kiteGrabbed;
-      const showBackKite = mode === 'opening';
-      this.shahiKite.visible = !preGrab && showBackKite;
+      this.shahiKite.visible = s.kiteHand > 0;
       if (this.shahiKite.visible) {
-        if (mode === 'opening' && s.openingBeat !== 'steal') {
-          const hoist = s.hoistBlend ?? 1;
-          this.shahiKite.position.set(
-            0.38 * hoist,
-            0.46 + (0.98 - 0.46) * hoist + Math.sin(now * 7) * 0.025 * hoist,
-            -0.22 + (-0.06 - (-0.22)) * hoist
-          );
-          this.shahiKite.rotation.set(-0.18 + 0.08 * hoist, -0.30 * hoist, -0.14 * hoist);
-          this.shahiKite.scale.setScalar(1.0 + 0.25 * hoist);
+        if (s.kiteHand > 0) {
+          const k = s.kiteHand;
+          this.shahiKite.position.set(0.38 * k, 0.46 + 0.52 * k, -0.22 + 0.16 * k);
+          this.shahiKite.rotation.set(-0.18 + 0.08 * k, -0.30 * k, -0.14 * k);
+          this.shahiKite.scale.setScalar(1 + 0.25 * k);
         } else if (mode === 'slide') {
           const k = Math.min(1, this.stateT * 10);
           this.shahiKite.position.set(0, 0.46 - 0.12 * k, -0.22);
@@ -1420,7 +1337,7 @@ export class Character3D {
     if (this._doubleAura?.group.visible) this._doubleAura.update(now, dt);
     if (this._sneakerAura?.group.visible) this._sneakerAura.update(now, dt, { inAir: mode === 'air', vy: merged.vy ?? 0 });
     if (this.blob) {
-      this.blob.visible = mode !== 'captured';
+      this.blob.visible = true;
       if (this.blob.visible) {
         const air = Math.max(0, (s.y || 0) - (s.groundY || 0));
         this.blob.position.y = 0.02 - (s.y || 0);

@@ -35,8 +35,7 @@ export const CONFIG = {
     hitboxStand: { w: 0.6, h: 1.56, d: 0.6 },
     hitboxSlide: { w: 0.6, h: 0.72, d: 0.9 },
     stumbleTime: 0.68,
-    recoverInvuln: 0.35,
-    openingDuration: 4.4
+    recoverInvuln: 0.35
   },
   input: {
     swipeMinPx: 34,           // overridden by settings.sensitivity
@@ -84,7 +83,7 @@ export const CONFIG = {
     maxPressure: 1.25,     // balanced tension without becoming impossible
     capsulePush: 0.45,     // metres of cushion per capsule
     nearMissPush: 0.8,
-    riskForkPush: 6,
+    blockPush: 4,          // getting past a police road block
     stumblePenalty: 6.5,
     boostPush: 16,
     graceSeconds: 3.5      // it does not start closing until the run has settled
@@ -143,9 +142,9 @@ export const CONFIG = {
     capsulePopTime: 0.16
   },
   quality: {
-    high:   { crowdFar: 150, shadows: true,  shadowMap: 1024, pixelRatioCap: 1.5,  spray: true,  envMap: true,  propDensity: 1.0,  fogFar: 215, bloom: 0.24, smaa: false, fringe: 0.0012, bloomScale: 0.32, surgeDetail: 'full', outline: 0.9 },
-    medium: { crowdFar: 125, shadows: true,  shadowMap: 512,  pixelRatioCap: 1.25, spray: true,  envMap: true,  propDensity: 0.85, fogFar: 190, bloom: 0.16, smaa: false, fringe: 0.0008, bloomScale: 0.26, surgeDetail: 'full', outline: 0.85 },
-    low:    { crowdFar: 100, shadows: false, shadowMap: 256,  pixelRatioCap: 1.0,  spray: false, envMap: false, propDensity: 0.65, fogFar: 155, bloom: 0.0,  smaa: false, fringe: 0.0,    bloomScale: 0.20, surgeDetail: 'lite', outline: 0.8 }
+    high:   { crowdFar: 150, shadows: true,  shadowMap: 1024, pixelRatioCap: 1.5,  msaa: 4, dof: 1, spray: true,  envMap: true,  propDensity: 1.0,  fogFar: 215, bloom: 0.24, smaa: false, fringe: 0.0012, bloomScale: 0.32, surgeDetail: 'full', outline: 0.9 },
+    medium: { crowdFar: 125, shadows: true,  shadowMap: 512,  pixelRatioCap: 1.25, msaa: 2, dof: 1, spray: true,  envMap: true,  propDensity: 0.85, fogFar: 190, bloom: 0.16, smaa: false, fringe: 0.0008, bloomScale: 0.26, surgeDetail: 'full', outline: 0.85 },
+    low:    { crowdFar: 100, shadows: false, shadowMap: 256,  pixelRatioCap: 1.0,  msaa: 0, dof: 0, spray: false, envMap: false, propDensity: 0.65, fogFar: 155, bloom: 0.0,  smaa: false, fringe: 0.0,    bloomScale: 0.20, surgeDetail: 'lite', outline: 0.8 }
   },
   perf: {
     lowFpsThreshold: 44,      // sustained below this -> step quality down once

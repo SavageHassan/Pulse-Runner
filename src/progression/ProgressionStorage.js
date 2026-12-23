@@ -79,6 +79,9 @@ export function createEmptyProgressionState(seed = null) {
     },
     // { [medalId]: { bronze: true/false, silver: ..., gold: ..., unlockedAt: {...} } }
     medals: {},
+    medalClaims: {},     // { 'medalId:tier': true } coins already collected
+    wornBadge: null,     // medal id whose perk is active
+    ranksPaid: 1,        // highest rank order whose purse has been handed over
     // { [achievementId]: { completed: boolean, claimed: boolean, completedAt: number|null } }
     achievements: {},
     // { date: 'YYYY-MM-DD', items: [{ id, progress, completed, claimed }] }
@@ -172,6 +175,14 @@ export function sanitizeProgressionState(raw, seed = null) {
       };
     }
   }
+
+  s.medalClaims = {};
+  for (const key of Object.keys(raw.medalClaims && typeof raw.medalClaims === 'object' ? raw.medalClaims : {})) {
+    const [id, tier] = key.split(':');
+    if (s.medals[id]?.[tier] === true) s.medalClaims[key] = true;
+  }
+  s.wornBadge = s.medals[raw.wornBadge]?.bronze || s.medals[raw.wornBadge]?.silver || s.medals[raw.wornBadge]?.gold ? raw.wornBadge : null;
+  s.ranksPaid = Math.min(RANKS.length, Math.max(1, Math.floor(finiteNonNeg(raw.ranksPaid, 1))));
 
   // Validate achievements map
   const validAchIds = new Set(ACHIEVEMENTS.map((a) => a.id));

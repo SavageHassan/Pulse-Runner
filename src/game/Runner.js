@@ -8,6 +8,17 @@ const GAP_CLEAR_Y = 0.32; // feet height that clears a deck gap edge
 const NEAR_MISS_WINDOW = 0.26;
 
 /**
+ * Distance to move this frame toward a lane `gap` metres away.
+ *
+ * Covers most of the gap at once and then settles, so the runner is clear of
+ * the old lane sooner than the constant-rate slide the validator assumes.
+ */
+export function laneStep(gap, dt) {
+  const linear = (Math.abs(LANE_X[1] - LANE_X[0]) / CONFIG.move.laneChangeTime) * dt;
+  return Math.max(linear * 0.45, gap * (1 - Math.exp(-22 * dt)));
+}
+
+/**
  * Player movement and collision resolution.
  *
  * Fairness features:
@@ -39,6 +50,7 @@ export class Runner {
     this.worldZ = 0;
     this.bufferedTurn = null;
     this.speed = CONFIG.run.startSpeed;
+    this.boostV = 0;
     this.grounded = true;
     this.sliding = false;
     this.slideT = 0;
@@ -57,7 +69,7 @@ export class Runner {
     this.crashKind = null;
     this.lean = 0;
     this.nearMissReady = new Set();
-    this.stats = { capsules: 0, nearMisses: 0, jumps: 0, slides: 0, laneChanges: 0, stumbles: 0, powerups: 0, smashed: 0, shielded: 0 };
+    this.stats = { capsules: 0, nearMisses: 0, jumps: 0, slides: 0, laneChanges: 0, stumbles: 0, powerups: 0, smashed: 0, shielded: 0, dodges: 0, over: 0, under: 0 };
   }
 
   setTurnFrame(heading, originX, originZ, zStart) {
@@ -187,7 +199,7 @@ export class Runner {
 
     // speed ramp: time + distance, capped
     const ramp = r.accelPerSecond * dt + r.speedPerDistance * this.speed * dt;
-    const penalty = this.stumbleT > 0 ? 0.55 : 1;
+    const penalty = 1 - 0.45 * Math.min(1, this.stumbleT / 0.35);   // runs back up to pace, no snap
     this.speed = Math.min(r.maxSpeed, this.speed + ramp);
     // Boost is added on top of the capped run speed rather than raising the
     // cap, so the dash is a distinct burst and the pattern validator's speed
@@ -196,13 +208,14 @@ export class Runner {
       + (this.power?.jetpack ? 11 : 0)
       + (this.power?.rickshaw ? 5.0 : 0)
       + (this.power?.cycle ? 4.5 : 0);
-    const effSpeed = (this.speed + boost) * penalty;
+    this.boostV += (boost - this.boostV) * (1 - Math.exp(-7 * dt));
+    const effSpeed = (this.speed + this.boostV) * penalty;
     this.effSpeed = effSpeed;
 
-    // lane interpolation at a constant time-to-settle
+    // Launches hard and eases into the new lane
     const targetX = LANE_X[this.targetLane];
     const dx = targetX - this.x;
-    const step = (Math.abs(LANE_X[1] - LANE_X[0]) / m.laneChangeTime) * dt;
+    const step = laneStep(Math.abs(dx), dt);
     this.x = Math.abs(dx) <= step ? targetX : this.x + Math.sign(dx) * step;
     if (this.x === targetX) this.lane = this.targetLane;
 
@@ -214,7 +227,7 @@ export class Runner {
       this.grounded = false;
       this.vy = 0;
       this._wasJetpack = true;
-      this.y += (12.6 - this.y) * Math.min(1, dt * 6.5);
+      this.y += (12.6 - this.y) * (1 - Math.exp(-6.5 * dt));
     } else {
       if (this._wasJetpack) {
         this._wasJetpack = false;
@@ -231,8 +244,10 @@ export class Runner {
       const rideCycle = !!this.power?.cycle;
       const baseG = wearSneakers ? m.gravity * 0.94 : (rideCycle ? m.gravity * 0.96 : m.gravity);
       const g = (this.vy > 0 && !input.heldJump && !wearSneakers && !rideCycle) ? m.jumpCutGravity : baseG;
+      // Average of old and new velocity: the exact arc at any frame rate
+      const v0 = this.vy;
       this.vy += g * dt;
-      this.y += this.vy * dt;
+      this.y += (v0 + this.vy) * 0.5 * dt;
       if (this.y <= groundY && this.vy <= 0) {
         const impact = Math.abs(this.vy);
         const wasDiving = !!this.diving;
@@ -307,7 +322,7 @@ export class Runner {
     this.lean = this.laneLean;
 
     this._collide(track, z0, this.z);
-    this._pickups(track);
+    this._pickups(track, dt);
     return effSpeed;
   }
 
@@ -342,11 +357,7 @@ export class Runner {
           const d = Math.abs(this.x - LANE_X[c.lane]);
           if (d < COLLIDE_X + 0.55 && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
         }
-        if (isObstacle && !c._dodged && this.alive) {
-          c._dodged = true;
-          this.stats.dodges = (this.stats.dodges || 0) + 1;
-          this.bus.emit('obstacleDodged', { z: c.z, lane: c.lane, kind: c.kind, timeSec: this.time });
-        }
+        if (isObstacle) this._dodge(c);
         continue;
       }
       if (c.kind === 'blocker' || c.kind === 'tram') {
@@ -361,6 +372,7 @@ export class Runner {
             this.vy = 0;
             this.grounded = true;
           }
+          this._dodge(c, 'over');
           if (this.y < clearH + 0.48 && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
           continue;
         }
@@ -400,27 +412,41 @@ export class Runner {
           continue;
         }
         if (this.y >= AIR_CLEAR_Y) {
+          this._dodge(c, 'over');
           if (this.y < AIR_CLEAR_Y + NEAR_MISS_WINDOW && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
         } else this._hit('barrier', c);
         continue;
       }
       if (c.kind === 'gap') {
         if (this.y >= GAP_CLEAR_Y) {
+          this._dodge(c, 'over');
           if (this.y < GAP_CLEAR_Y + NEAR_MISS_WINDOW && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
         } else this._hit('fall', c);
         continue;
       }
       if (c.kind === 'over') {
         if (this.sliding && this.y < 0.2) {
+          this._dodge(c, 'under');
           if (this.slideT < 0.12 && !c._nm) { c._nm = true; this.stats.nearMisses++; this.bus.emit('nearMiss', { z: c.z, lane: c.lane, kind: c.kind }); }
         } else this._hit('overhead', c);
       }
-      if (isObstacle && !c._dodged && !c._hit && this.alive) {
-        c._dodged = true;
-        this.stats.dodges = (this.stats.dodges || 0) + 1;
-        this.bus.emit('obstacleDodged', { z: c.z, lane: c.lane, kind: c.kind, timeSec: this.time });
-      }
     }
+  }
+
+  /** Count an obstacle beaten cleanly, once, and how: 'over', 'under' or 'round'. */
+  _dodge(c, how = 'round') {
+    if (c._dodged || c._hit || !this.alive) return;
+    c._dodged = true;
+    this.stats.dodges++;
+    if (how !== 'round') this.stats[how]++;
+    this.bus.emit('obstacleDodged', { z: c.z, lane: c.lane, kind: c.kind, how, timeSec: this.time });
+  }
+
+  /** Ran into the officer blocking the lane: costs a stumble, or the run if Chacha is already at your heels. */
+  hitOfficer(clearLane) {
+    this.prevLane = this.targetLane;
+    this.targetLane = clearLane;
+    this._hit('sidebump');
   }
 
   _hit(kind, cell) {
@@ -483,7 +509,7 @@ export class Runner {
     }
   }
 
-  _pickups(track) {
+  _pickups(track, dt) {
     const magnet = !!this.power?.magnet;
     const radius = magnet ? CONFIG.powerups.magnetRadius : 0;
 
@@ -495,7 +521,7 @@ export class Runner {
         // Home smoothly in X, Y, and Z until collected so pulled coins never stall mid-air.
         c.pulled = true;
         const distK = Math.max(0, 1 - Math.abs(dz) / Math.max(1, radius));
-        const k = Math.min(1, 0.18 + distK * 0.42);
+        const k = 1 - Math.pow(0.82 - distK * 0.42, dt * 60);
         const o = c.obj;
         const localX = this.x;
         const localY = Math.max(0.5, this.y + 0.9);

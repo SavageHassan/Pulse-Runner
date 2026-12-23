@@ -25,7 +25,7 @@ function createMicroBumpTexture(kind) {
   const img = ctx.createImageData(256, 256);
   const d = img.data;
 
-  let seed = kind === 'skin' ? 1337 : kind === 'scales' ? 7331 : 4242;
+  let seed = kind === 'skin' ? 1337 : 4242;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
@@ -44,11 +44,6 @@ function createMicroBumpTexture(kind) {
         const weft = Math.sin((x - y) * 0.9) * 16;
         const thread = (rand() - 0.5) * 14;
         v = 128 + warp + weft + thread;
-      } else if (kind === 'scales') {
-        const sx = x * 0.22 + (Math.floor(y * 0.14) % 2) * 1.5;
-        const sy = y * 0.22;
-        const cell = Math.sin(sx * Math.PI) * Math.sin(sy * Math.PI);
-        v = 128 + cell * 48 + (rand() - 0.5) * 16;
       } else if (kind === 'fur') {
         const strand = Math.sin(x * 1.4 + Math.sin(y * 0.18) * 3.0) * 24;
         v = 128 + strand + (rand() - 0.5) * 24;
@@ -73,7 +68,6 @@ export function getRealismMaps() {
   _maps = {
     skinBump: createMicroBumpTexture('skin'),
     clothBump: createMicroBumpTexture('cloth'),
-    scalesBump: createMicroBumpTexture('scales'),
     furBump: createMicroBumpTexture('fur')
   };
   return _maps;
@@ -245,7 +239,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     bottomTint: 0x1e293b,
     shoeTint: 0xf4f1ea,
     hairTint: 0x181310,
-    topRoughness: 0.72,
+    topRoughness: 0.76,
     topSheen: 0.60,
     topSheenColor: 0xffb830
   },
@@ -255,7 +249,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     bottomTint: 0x1c233a,
     shoeTint: 0x6e3b1f,
     hairTint: 0x1a120e,
-    topRoughness: 0.54,
+    topRoughness: 0.76,
     topSheen: 0.78,
     topSheenColor: 0xfacc15
   },
@@ -265,7 +259,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     bottomTint: 0x1f2937,
     shoeTint: 0xf97316,
     hairTint: 0x1c1917,
-    topRoughness: 0.72,
+    topRoughness: 0.76,
     topSheen: 0.52,
     topSheenColor: 0x1d4ed8
   },
@@ -275,7 +269,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     bottomTint: 0xbe185d,
     shoeTint: 0xfacc15,
     hairTint: 0x241610,
-    topRoughness: 0.42,
+    topRoughness: 0.76,
     topSheen: 0.88,
     topSheenColor: 0xfde047
   },
@@ -285,7 +279,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     bottomTint: 0x0f172a,
     shoeTint: 0x22d3ee,
     hairTint: 0x1b1512,
-    topRoughness: 0.46,
+    topRoughness: 0.76,
     topSheen: 0.68,
     topSheenColor: 0xf43f5e
   },
@@ -295,7 +289,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     bottomTint: 0x881337,
     shoeTint: 0x78350f,
     hairTint: 0x1a110e,
-    topRoughness: 0.44,
+    topRoughness: 0.76,
     topSheen: 0.82,
     topSheenColor: 0xfacc15
   },
@@ -305,7 +299,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     bottomTint: 0xf8fafc,
     shoeTint: 0x16a34a,
     hairTint: 0x181310,
-    topRoughness: 0.48,
+    topRoughness: 0.76,
     topSheen: 0.45,
     topSheenColor: 0xfacc15
   },
@@ -315,7 +309,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     bottomTint: 0x1e293b,
     shoeTint: 0x18181b,
     hairTint: 0x1c1412,
-    topRoughness: 0.56,
+    topRoughness: 0.76,
     topSheen: 0.55,
     topSheenColor: 0xfbbf24
   },
@@ -327,7 +321,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     hairTint: 0xf1f5f9,
     beardTint: 0xf1f5f9,
     headwearTint: 0x785233,
-    topRoughness: 0.56,
+    topRoughness: 0.76,
     topSheen: 0.80,
     topSheenColor: 0xfacc15
   },
@@ -339,7 +333,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     hairTint: 0xf1f5f9,
     beardTint: 0xf1f5f9,
     headwearTint: 0x27272a,
-    topRoughness: 0.62,
+    topRoughness: 0.76,
     topSheen: 0.48,
     topSheenColor: 0x9f1239
   },
@@ -349,10 +343,19 @@ export const REALISTIC_STYLE_OVERRIDES = {
     bottomTint: 0x0f172a,
     shoeTint: 0x111827,
     hairTint: 0x334155,
-    topRoughness: 0.42,
-    topMetalness: 0.24,
+    topRoughness: 0.76,
     topSheen: 0.48,
     topSheenColor: 0xfacc15
+  },
+  patrol: {
+    skinTint: 0xc98a62,
+    topTint: 0x59603c,
+    bottomTint: 0x23271c,
+    shoeTint: 0x111114,
+    hairTint: 0x14100d,
+    topRoughness: 0.8,
+    topSheen: 0.2,
+    topSheenColor: 0x8a9160
   },
   warden_runner: {
     skinTint: 0xd6966e,
@@ -360,8 +363,7 @@ export const REALISTIC_STYLE_OVERRIDES = {
     bottomTint: 0x0f172a,
     shoeTint: 0x111827,
     hairTint: 0x334155,
-    topRoughness: 0.42,
-    topMetalness: 0.24,
+    topRoughness: 0.76,
     topSheen: 0.48,
     topSheenColor: 0xfacc15
   },
@@ -507,8 +509,38 @@ function motifWeight(u, v, cellU, cellV, r) {
   return (Math.abs(mu) + Math.abs(mv)) < r;
 }
 
-function weaveShade(x, y, z) {
-  return 0.96 + 0.04 * Math.sin(x * 180 + y * 140) * Math.cos(z * 160);
+/**
+ * The avatars are modelled with their arms hanging out at 45 degrees, while garment
+ * designs read best along a straight sleeve. Returns a function that unrolls (x, y)
+ * so |x| runs along the arm: cuffs then ring the wrist instead of slicing across it.
+ */
+function sleeveUnroller(geometry, slot) {
+  const P = geometry?.attributes?.position;
+  if (!P || (slot !== 'top' && slot !== 'body')) return null;
+  let max = 0, sy = 0;
+  for (let i = 0; i < P.count; i++) {
+    const ax = Math.abs(P.getX(i));
+    if (ax > max) max = ax;
+    if (ax > 0.16 && ax < 0.2) sy = Math.max(sy, P.getY(i));
+  }
+  sy = slot === 'body' ? 1.36 : sy - 0.07;
+  let tx = 0, ty = 0, n = 0;
+  for (let i = 0; i < P.count; i++) {
+    const ax = Math.abs(P.getX(i));
+    if (ax > max - 0.05) { tx += ax; ty += P.getY(i); n++; }
+  }
+  const dx = tx / n - 0.165, dy = ty / n - sy, len = Math.hypot(dx, dy);
+  if (!(max > 0.3) || !(len > 0.1)) return null;
+  return (x, y, out) => {
+    const ax = Math.abs(x) - 0.165;
+    const along = (ax * dx + (y - sy) * dy) / len, across = ((y - sy) * dx - ax * dy) / len;
+    out[0] = x; out[1] = y;
+    if (ax < -0.01 || along <= 0 || Math.abs(across) > 0.095) return;
+    const t = along / len;
+    const ux = slot === 'body' ? 0.165 + t * 0.345 : (t < 0.9 ? 0.165 + (t / 0.9) * 0.225 : 0.44);
+    out[0] = Math.sign(x) * ux;
+    out[1] = 1.38 + across;
+  };
 }
 
 /**
@@ -517,14 +549,14 @@ function weaveShade(x, y, z) {
  */
 function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
   const ax = Math.abs(x);
-  const w = weaveShade(x, y, z);
+  const w = 1;
 
   // ------------------------------------------------------------------ BODY ---
   if (slot === 'body') {
     if (modelStyle === 'mehak') {
       // Mehak (mehak_basant.glb): cover exposed forearms as marigold silk sleeves + stacked bangles,
       // and cover exposed lower legs as deep magenta churidar trousers!
-      if (ax >= 0.352 && ax < 0.415 && y > 1.05) {
+      if (ax >= 0.25 && ax < 0.415 && y > 1.05) {
         // Long marigold sleeves extending down past elbows
         if (ax >= 0.400) return [219, 39, 119]; // Magenta cuff trim
         if (ax >= 0.392) return [250, 204, 21]; // Gold zari piping
@@ -583,7 +615,8 @@ function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
   if (slot === 'headwear') {
     if (modelStyle === 'ustad') {
       // Charcoal-slate fedora with dark silk ribbon matching ustad-ji.jpg
-      if (y > 1.665 && y < 1.695) return [22, 22, 26];
+      if (y < 1.765 && ax < 0.125) return [168, 164, 156]; // The hair is part of the hat mesh
+      if (y > 1.792 && y < 1.812) return [22, 22, 26];
       return [Math.round(48 * w), Math.round(48 * w), Math.round(54 * w)];
     }
     return null;
@@ -636,7 +669,7 @@ function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
       if (y < 0.025) return [38, 20, 8];
       return [Math.round(118 * w), Math.round(58 * w), Math.round(24 * w)];
     }
-    if (modelStyle === 'warden' || modelStyle === 'warden_runner') {
+    if (/^(warden|patrol)/.test(modelStyle)) {
       // Polished black Punjab Police parade dress boots with crisp dark sole & toe highlight
       if (y < 0.032) return [10, 12, 16];
       if (z > 0.08 && y < 0.085) return [42, 48, 60];
@@ -648,11 +681,9 @@ function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
   // ----------------------------------------------------------------- BOTTOM ---
   if (slot === 'bottom') {
     if (modelStyle === 'rumi') {
-      if (y > 0.52 && y < 0.66 && ax > 0.135) return [20, 128, 102]; // Subtle side tag
       return [Math.round(32 * w), Math.round(42 * w), Math.round(58 * w)];
     }
     if (modelStyle === 'bilal') {
-      if (y > 0.50 && y < 0.67 && ax > 0.13) return [29, 78, 216]; // Pocket seam accent
       return [Math.round(31 * w), Math.round(41 * w), Math.round(55 * w)];
     }
     if (modelStyle === 'zara') {
@@ -696,7 +727,7 @@ function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
       return [Math.round(30 * w), Math.round(38 * w), Math.round(52 * w)];
     }
     if (modelStyle === 'cricket') {
-      if (ax > 0.152) return [21, 128, 61];
+      if (ax > 0.13 && Math.abs(z + 0.012) < 0.012) return [21, 128, 61];
       if (y > 1.02) return [250, 204, 21];
       return [Math.round(242 * w), Math.round(246 * w), Math.round(250 * w)];
     }
@@ -706,17 +737,16 @@ function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
     if (modelStyle === 'ustad') {
       return [Math.round(42 * w), Math.round(38 * w), Math.round(36 * w)];
     }
-    if (modelStyle === 'warden' || modelStyle === 'warden_runner') {
-      // Tailored Punjab Police dark navy trousers + sky-blue uniform side stripe + pressed crease + black leather waist belt
-      if (y > 1.005) {
-        if (z > 0.05 && ax < 0.034) return [245, 200, 36]; // Brass belt buckle
-        return [38, 22, 14]; // Leather waist belt
-      }
-      if (ax > 0.146 && z > -0.025 && z < 0.030) return [56, 132, 224]; // Crisp police side stripe
-      if (z > 0.06 && Math.abs(ax - 0.095) < 0.008 && y < 0.96) {
-        return [Math.round(26 * w), Math.round(36 * w), Math.round(58 * w)]; // Pressed center crease highlight
-      }
-      return [Math.round(16 * w), Math.round(24 * w), Math.round(44 * w)];
+    if (modelStyle === 'patrol') {
+      // Combat trousers with a cargo pocket on each thigh
+      const pocket = ax > 0.12 && y > 0.62 && y < 0.78;
+      const k = pocket ? (y > 0.745 || y < 0.63 ? 0.78 : 1.12) : 1;
+      return [Math.round(44 * w * k), Math.round(49 * w * k), Math.round(35 * w * k)];
+    }
+    if (/^warden/.test(modelStyle)) {
+      if (ax > 0.13 && Math.abs(z + 0.012) < 0.009) return [120, 158, 206]; // Side stripe
+      const crease = z > 0.06 && Math.abs(ax - 0.095) < 0.006 && y < 0.96 ? 1.5 : 1;
+      return [Math.round(21 * w * crease), Math.round(28 * w * crease), Math.round(46 * w * crease)];
     }
     return null;
   }
@@ -730,10 +760,6 @@ function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
       if (z > 0.05 && ax < 0.011 && y < 1.48) return [226, 232, 240]; // Zipper
       if (z > 0.05 && ax > 0.025 && ax < 0.048 && y > 1.25 && y < 1.50) return [251, 191, 36]; // Gold drawstrings
       if (z > 0.06 && ax < 0.135 && y > 0.96 && y < 1.08 && (ax > 0.122 || y > 1.068)) return [11, 83, 69]; // Pocket seam
-      // Graffiti paint flecks on sleeve & chest pocket
-      if (x > 0.28 && x < 0.36 && y > 1.27 && y < 1.33) return [34, 211, 238];
-      if (x < -0.26 && x > -0.34 && y > 1.30 && y < 1.35) return [251, 191, 36];
-      if (x > 0.06 && x < 0.11 && y > 1.26 && y < 1.32 && z > 0.04) return [251, 191, 36];
       return [Math.round(18 * w), Math.round(124 * w), Math.round(101 * w)];
     }
 
@@ -856,12 +882,13 @@ function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
 
     if (modelStyle === 'cricket') {
       // Qaddafi Qalandar emerald & white cricket jersey (matches cricket-star.jpg!)
-      if (y > 1.41 && z > 0.02 && ax < 0.115) return [250, 204, 21]; // Gold V-collar
+      if (y > 1.565) return [21, 128, 61]; // Collar
+      if (z > 0.02 && y > 1.40 && ax < 0.016) return [21, 128, 61]; // Button placket
       if (ax > 0.165 || y > 1.46) {
-        if (ax > 0.425 || (ax > 0.165 && ax < 0.185)) return [250, 204, 21]; // Gold piping & cuff trim
+        if (ax > 0.425 || (ax > 0.165 && ax < 0.172)) return [250, 204, 21]; // Gold piping & cuff trim
         return [Math.round(21 * w), Math.round(128 * w), Math.round(61 * w)]; // Emerald raglan sleeves
       }
-      if (z > 0.04 && x > 0.055 && x < 0.125 && y > 1.25 && y < 1.33) return [21, 128, 61]; // Qalandars chest crest
+      if (z > 0.04 && Math.hypot(x - 0.09, y - 1.30) < 0.026) return Math.hypot(x - 0.096, y - 1.303) < 0.015 ? [250, 204, 21] : [21, 128, 61]; // Qalandars chest crest
       return [Math.round(248 * w), Math.round(250 * w), Math.round(252 * w)];
     }
 
@@ -883,7 +910,6 @@ function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
       if (y < 0.68) {
         return motifWeight(x, y, 0.06, 0.05, 0.25) ? [250, 204, 21] : [30, 58, 138];
       }
-      if (ax > 0.22 && y > 1.36) return [234, 179, 8]; // Gold shoulder arabesque
       return [Math.round(28 * w), Math.round(54 * w), Math.round(134 * w)];
     }
 
@@ -893,59 +919,17 @@ function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
         return [Math.round(244 * w), Math.round(234 * w), Math.round(214 * w)]; // Cream kurta
       }
       if (z > 0.02 && ax < 0.090 && y >= 0.96 && y < 1.36) {
-        if (ax < 0.012 && (Math.floor(y * 16) % 2 === 0)) return [250, 204, 21]; // Brass buttons
+        if (Math.hypot(x, ((y % 0.09) + 0.09) % 0.09 - 0.045) < 0.007) return [214, 170, 60]; // Brass buttons
         return [Math.round(127 * w), Math.round(29 * w), Math.round(29 * w)]; // Burgundy waistcoat
       }
       return [Math.round(38 * w), Math.round(36 * w), Math.round(35 * w)]; // Tailored charcoal coat
     }
 
-    if (modelStyle === 'warden' || modelStyle === 'warden_runner') {
-      // Authentic Lahore / Punjab Police Inspector uniform tunic!
-      // Crisp light-blue shirt collar & dark navy tie V at upper chest
-      if (z > 0.025 && y >= 1.38 && ax < 0.072) {
-        if (ax < 0.018 && y < 1.46) return [15, 23, 42]; // Navy tie
-        return [214, 232, 252]; // Sky-blue shirt collar
-      }
-      // Center button placket & brass buttons down front
-      if (z > 0.04 && ax < 0.014 && y >= 1.02 && y < 1.40) {
-        if (Math.abs(((y - 1.04) % 0.085) - 0.042) < 0.010) return [248, 202, 34]; // Gleaming brass button
-        return [18, 42, 82]; // Placket fold
-      }
-      // Shoulder epaulettes with inspector gold pips
-      if (y >= 1.425 && ax >= 0.105 && ax <= 0.225 && z > -0.05 && z < 0.06) {
-        if (ax > 0.165) return [245, 198, 28]; // Gold pip stripe
-        return [15, 23, 42]; // Dark navy epaulette tab
-      }
-      // White/blue Sillitoe chequered sleeve cuff bands!
-      if (ax > 0.395 && ax < 0.432) {
-        const sq = (Math.floor(ax * 48) + Math.floor(z * 48)) % 2;
-        return sq === 0 ? [242, 246, 252] : [20, 56, 118];
-      }
-      // Tailored chest pockets with flaps, seam shade & brass button
-      if (z > 0.04 && y >= 1.21 && y <= 1.34 && ax >= 0.048 && ax <= 0.135) {
-        if (y >= 1.31) {
-          if (Math.abs(ax - 0.091) < 0.010 && y < 1.326) return [248, 202, 34]; // Pocket button
-          return [34, 72, 136]; // Slightly raised flap highlight
-        }
-        if (ax < 0.054 || ax > 0.129 || y < 1.218) return [15, 34, 68]; // Pocket stitch border
-        return [Math.round(28 * w), Math.round(62 * w), Math.round(120 * w)];
-      }
-      // Golden Punjab Police crescent badge on left chest
-      if (z > 0.045 && x >= 0.065 && x <= 0.115 && y >= 1.35 && y <= 1.395) {
-        return [250, 204, 21];
-      }
-      // Diagonal Sam Browne leather cross-strap across front and back
-      if ((z > 0.03 || z < -0.03) && ax < 0.21 && Math.abs((x * 0.92) + (y - 1.24)) < 0.024) {
-        return [48, 26, 16];
-      }
-      // Dark leather waist belt hem & gleaming brass buckle
-      if (y < 1.035 && ax < 0.22) {
-        if (z > 0.04 && ax < 0.032) return [248, 202, 34];
-        return [40, 22, 14];
-      }
-      // Lower tunic seam & subtle sky-blue piping
-      if (y < 1.055 && y >= 1.035) return [46, 98, 178];
-      return [Math.round(24 * w), Math.round(54 * w), Math.round(108 * w)];
+    if (/^(warden|patrol)/.test(modelStyle)) {
+      // Pressed duty shirt; tie, pockets, tabs, belt and vest are modelled in FittedGear
+      const [r, g, b] = modelStyle === 'patrol' ? [92, 99, 62] : [142, 170, 203];
+      const seam = (z > 0.03 && Math.abs(ax - 0.016) < 0.0022 && y < 1.5) || Math.abs(ax - 0.168) < 0.002 || (ax > 0.405 && ax < 0.409) ? 0.74 : 1;
+      return [Math.round(r * w * seam), Math.round(g * w * seam), Math.round(b * w * seam)];
     }
   }
 
@@ -1002,13 +986,30 @@ function sampleSpatialGarmentRgb(x, y, z, modelStyle, slot) {
   return null;
 }
 
+function boxBlur(src, W, H, r) {
+  const run = (from, n, m, step, jump) => {
+    const to = new Float32Array(from.length);
+    for (let j = 0; j < m; j++) {
+      let sum = 0, cnt = 0;
+      for (let i = 0; i < r && i < n; i++) { sum += from[j * jump + i * step]; cnt++; }
+      for (let i = 0; i < n; i++) {
+        if (i + r < n) { sum += from[j * jump + (i + r) * step]; cnt++; }
+        if (i - r - 1 >= 0) { sum -= from[j * jump + (i - r - 1) * step]; cnt--; }
+        to[j * jump + i * step] = sum / cnt;
+      }
+    }
+    return to;
+  };
+  return run(run(src, W, H, 1, W), H, W, W, 1);
+}
+
 function paintSpatialOutfitTexture(geometry, origMap, modelStyle, slot) {
   if (typeof document === 'undefined') return null;
   const geoKey = geometry?.uuid || 'nogeo';
   const cacheKey = `${modelStyle}:${slot}:${geoKey}`;
   if (_customTexCache.has(cacheKey)) return _customTexCache.get(cacheKey);
 
-  const W = 512, H = 512;
+  const W = slot === 'top' ? 1024 : 512, H = W;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -1053,6 +1054,15 @@ function paintSpatialOutfitTexture(geometry, origMap, modelStyle, slot) {
       dst[i * 4] = dr; dst[i * 4 + 1] = dg; dst[i * 4 + 2] = db; dst[i * 4 + 3] = 255;
     }
   }
+
+  const unroll = sleeveUnroller(geometry, slot);
+  const _u = [0, 0];
+  const garment = (x, y, z) => {
+    if (!unroll) return sampleSpatialGarmentRgb(x, y, z, modelStyle, slot);
+    unroll(x, y, _u);
+    return sampleSpatialGarmentRgb(_u[0], _u[1], z, modelStyle, slot);
+  };
+  const soft = lum && slot === 'top' && (modelStyle === 'rumi' || modelStyle === 'bilal') ? boxBlur(lum, W, H, 40) : null;
 
   const posAttr = geometry?.attributes?.position;
   const uvAttr = geometry?.attributes?.uv;
@@ -1099,11 +1109,29 @@ function paintSpatialOutfitTexture(geometry, origMap, modelStyle, slot) {
           const wy = b0 * y0 + b1 * y1 + b2 * y2;
           const wz = b0 * z0 + b1 * z1 + b2 * z2;
 
-          const rgb = sampleSpatialGarmentRgb(wx, wy, wz, modelStyle, slot);
+          let rgb = garment(wx, wy, wz);
           if (!rgb) continue;
+          // Edges get eight more samples; flat areas stop after one probe
+          const sx0 = (v1 - v2) * invD, sx1 = (v2 - v0) * invD, sy0 = (u2 - u1) * invD, sy1 = (u0 - u2) * invD;
+          const at = (ox, oy) => {
+            const d0 = sx0 * ox + sy0 * oy, d1 = sx1 * ox + sy1 * oy, d2 = -d0 - d1;
+            return garment(wx + d0 * x0 + d1 * x1 + d2 * x2, wy + d0 * y0 + d1 * y1 + d2 * y2, wz + d0 * z0 + d1 * z1 + d2 * z2) || rgb;
+          };
+          const q = at(1, 1);
+          if (Math.abs(q[0] - rgb[0]) + Math.abs(q[1] - rgb[1]) + Math.abs(q[2] - rgb[2]) > 12) {
+            const sum = [0, 0, 0];
+            for (let k = 0; k < 9; k++) {
+              const e = at((k % 3 - 1) * 0.6, (Math.floor(k / 3) - 1) * 0.6);
+              sum[0] += e[0] / 9; sum[1] += e[1] / 9; sum[2] += e[2] / 9;
+            }
+            rgb = sum;
+          }
 
           const pIdx = py * W + px;
-          const k = lum ? lum[pIdx] : 1.0;
+          // The hoodie's stock map has a logo printed down one side; keep its shading, lose the print
+          const print = soft && wz > 0 && wx < 0.01 && wx > -0.2 && wy > 0.9 && wy < 1.36;
+          const grain = 0.985 + ((px * 7 + py * 13 + px * py) % 11) * 0.003;
+          const k = (print ? soft[pIdx] : lum ? lum[pIdx] : 1.0) * grain;
           dst[pIdx * 4] = Math.max(0, Math.min(255, Math.round(rgb[0] * k)));
           dst[pIdx * 4 + 1] = Math.max(0, Math.min(255, Math.round(rgb[1] * k)));
           dst[pIdx * 4 + 2] = Math.max(0, Math.min(255, Math.round(rgb[2] * k)));
@@ -1156,11 +1184,11 @@ export function upgradeCharacterMaterials(root, { modelStyle = '', warden = fals
   const styleCfg = REALISTIC_STYLE_OVERRIDES[modelStyle] || null;
   const paintedHeroStyles = new Set([
     'rumi', 'zara', 'bilal', 'mehak', 'areeba', 'noor', 'hira_punk',
-    'cricket', 'dervish', 'ustad', 'warden', 'warden_runner'
+    'cricket', 'dervish', 'ustad', 'warden', 'warden_runner', 'patrol'
   ]);
 
   root.traverse((node) => {
-    if (!node.isMesh || !node.material) return;
+    if (!node.isMesh || !node.material || node.userData.sculpted) return;
     const meshName = (node.name || '').toLowerCase();
 
     const process = (orig) => {
@@ -1193,7 +1221,7 @@ export function upgradeCharacterMaterials(root, { modelStyle = '', warden = fals
         m.envMapIntensity = 0.95;
       }
       // 3. Human Skin & Body (with modest sleeve/trouser painting on Wolf3D_Body where needed)
-      else if (/skin|head|body/.test(matName) && !/vanguard/.test(matName) && !/outfit/.test(matName)) {
+      else if (/skin|head|body/.test(matName) && !/vanguard|outfit|headwear/.test(matName)) {
         m.roughness = 0.58;
         m.metalness = 0.0;
         m.sheen = 0.28;
@@ -1218,8 +1246,8 @@ export function upgradeCharacterMaterials(root, { modelStyle = '', warden = fals
       }
       // 4. Hair & Beard: natural keratin sheen
       else if (/hair|beard|eyebrow/.test(matName)) {
-        m.roughness = 0.40;
-        m.metalness = 0.05;
+        m.roughness = 0.56;
+        m.metalness = 0;
         m.sheen = 0.58;
         m.sheenColor = new THREE.Color(/beard/.test(matName) && styleCfg?.beardTint ? styleCfg.beardTint : 0x5c4636);
         m.sheenRoughness = 0.38;
@@ -1227,7 +1255,7 @@ export function upgradeCharacterMaterials(root, { modelStyle = '', warden = fals
         if (/beard/.test(matName) && styleCfg?.beardTint) {
           m.color.lerp(new THREE.Color(styleCfg.beardTint), 0.85);
         } else if (styleCfg?.hairTint) {
-          const mix = (modelStyle === 'dervish' || modelStyle === 'ustad') ? 0.82 : 0.58;
+          const mix = (modelStyle === 'dervish' || modelStyle === 'ustad') ? 0.82 : 0.25;
           m.color.lerp(new THREE.Color(styleCfg.hairTint), mix);
         }
       }
@@ -1255,7 +1283,7 @@ export function upgradeCharacterMaterials(root, { modelStyle = '', warden = fals
       }
       // 6. Vanguard Punjab Police / Lahore Traffic Warden Uniform (chacha_soldier.glb fallback)
       else if (/vanguard/.test(matName)) {
-        const wStyle = warden ? 'warden' : (modelStyle || 'warden_runner');
+        const wStyle = modelStyle || 'warden_runner';
         const customVanguard = paintSpatialOutfitTexture(node.geometry, m.map, wStyle, 'vanguard');
         if (customVanguard) {
           m.map = customVanguard;
@@ -1279,9 +1307,9 @@ export function upgradeCharacterMaterials(root, { modelStyle = '', warden = fals
         const armor = createCyberArmorTextures('cyber_night');
         if (/joint/.test(matName)) {
           m.map = null;
-          m.color.setHex(0x22d3ee);
+          m.color.setHex(0x0b3a46);
           m.emissive = new THREE.Color(0x06b6d4);
-          m.emissiveIntensity = 1.25;
+          m.emissiveIntensity = 0.35;
           m.roughness = 0.18;
           m.metalness = 0.68;
           m.clearcoat = 0.6;
@@ -1346,7 +1374,7 @@ export function upgradeCharacterMaterials(root, { modelStyle = '', warden = fals
               if (styleCfg.topMetalness != null) m.metalness = styleCfg.topMetalness;
               if (styleCfg.topSheen != null) m.sheen = styleCfg.topSheen;
               if (styleCfg.topSheenColor != null) m.sheenColor = new THREE.Color(styleCfg.topSheenColor);
-            } else if (slot === 'bottom' && (modelStyle === 'warden' || modelStyle === 'warden_runner')) {
+            } else if (slot === 'bottom' && (/^(warden|patrol)/.test(modelStyle))) {
               m.roughness = 0.62;
               m.metalness = 0.04;
               m.sheen = 0.34;
@@ -1363,25 +1391,6 @@ export function upgradeCharacterMaterials(root, { modelStyle = '', warden = fals
           } else if (slot === 'headwear' && styleCfg.headwearTint != null) {
             m.color.lerp(new THREE.Color(styleCfg.headwearTint), 0.75);
           }
-        }
-      }
-      // 9. T-Rex Mascot
-      else if (modelStyle === 'dino') {
-        m.roughness = 0.44;
-        m.metalness = 0.04;
-        m.clearcoat = 0.18;
-        m.clearcoatRoughness = 0.45;
-        m.envMapIntensity = 1.05;
-        if (maps.scalesBump && /green/.test(matName)) {
-          m.bumpMap = maps.scalesBump;
-          m.bumpScale = 0.018;
-        }
-        if (/lightgreen/.test(matName)) m.color.lerp(new THREE.Color(0x4ade80), 0.75);
-        else if (/green/.test(matName)) m.color.lerp(new THREE.Color(0x22c55e), 0.78);
-        else if (/lightyellow|yellow/.test(matName)) m.color.lerp(new THREE.Color(0xfde047), 0.75);
-        if (/black/.test(matName)) {
-          m.roughness = 0.08;
-          m.clearcoat = 0.9;
         }
       }
       // 10. Cyber-Bot X-7 (procedural brushed titanium armor plating + warm brass-gold hydraulic joints)

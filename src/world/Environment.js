@@ -1,10 +1,14 @@
 import * as THREE from 'three';
-import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { hillY, offRoad } from './Hills.js';
+import { hash3 } from './StaticBake.js';
+import { surfaceDetail, nightGlow } from './SurfaceDetail.js';
 import { PALETTE } from './Materials.js';
 import { KIT } from './WorldKit.js';
 import { Rng } from '../core/Rng.js';
 import { log } from '../core/Log.js';
+
+/** Sun relative to the patch of road it lights: low and from the side, for long shadows. */
+const SUN_OFFSET = new THREE.Vector3(-28, 24, -17);
 
 /**
  * Lahore Sky, Lighting, Horizon Landmarks & Basant Kites.
@@ -44,7 +48,7 @@ export class Environment {
     try {
       this.pmrem = new THREE.PMREMGenerator(this.renderer);
       this.pmrem.compileEquirectangularShader?.();
-      this.envScene = new RoomEnvironment(this.renderer);
+      this.envScene = this._reflectionScene();
       this.refreshEnv();
     } catch (err) {
       log.warn('environment probe unavailable', err?.message);
@@ -52,17 +56,38 @@ export class Environment {
     }
   }
 
+  /**
+   * What shiny surfaces reflect: the live sky, a dark street, a building line on
+   * each side and a sun far brighter than white, so paint and glass get a real
+   * highlight.
+   */
+  _reflectionScene() {
+    const s = new THREE.Scene();
+    s.add(new THREE.Mesh(this.sky.geometry, this.sky.material));
+    const add = (geo, hex, x, y, z, gain = 1) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(gain), side: THREE.DoubleSide }));
+      m.position.set(x, y, z);
+      s.add(m);
+      return m;
+    };
+    add(new THREE.CircleGeometry(300, 24), 0x5b5650, 0, -2, 0).rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 9; i++) {
+      for (const side of [-1, 1]) {
+        const h = 7 + hash3(i, side, 3) * 9;
+        add(new THREE.BoxGeometry(8, h, 11), side > 0 ? 0xb58a63 : 0x8d7a66, side * 24, h / 2 - 2, (i - 4) * 14);
+      }
+    }
+    add(new THREE.SphereGeometry(9, 12, 8), 0xffe0b0, SUN_OFFSET.x * 5, SUN_OFFSET.y * 5, SUN_OFFSET.z * 5, 40);
+    return s;
+  }
+
   refreshEnv() {
     if (!this.pmrem || !this.envScene) return;
-    const next = this.pmrem.fromScene(this.envScene, 0, 0.1, 100);
+    const next = offRoad(() => this.pmrem.fromScene(this.envScene, 0, 0.1, 900));
     this.envTarget?.dispose();
     this.envTarget = next;
     this.scene.environment = next.texture;
-    this.scene.environmentIntensity = 0.96;
-    this._envAt = performance.now();
-    // Free studio helper scene after baking PMREM to reduce GPU/CPU memory
-    this.envScene.dispose?.();
-    this.envScene = null;
+    this.scene.environmentIntensity = 0.9;
   }
 
   _sky() {
@@ -120,7 +145,7 @@ export class Environment {
         float fbm(vec2 p) {
           float v = 0.0;
           float a = 0.5;
-          for (int i = 0; i < 3; i++) {
+          for (int i = 0; i < 4; i++) {
             v += a * noise2(p);
             p = p * 2.03 + vec2(17.1, 31.7);
             a *= 0.5;
@@ -144,23 +169,26 @@ export class Environment {
           sky += sunCol * halo * (1.0 - storm * 0.65);
           sky = mix(sky, vec3(1.0, 0.99, 0.94), disc * (1.0 - storm * 0.7));
 
-          // High-contrast sunlit cumulus cloud bands drifting lazily
-          if (h > 0.04) {
-            vec2 uv = d.xz / (d.y + 0.26);
-            uv = uv * 1.15 + vec2(uTime * 0.011, uTime * 0.004);
+          // Clouds lit from the sun's side: the second, offset sample tells lit edges from dark bellies
+          if (h > 0.03) {
+            vec2 uv = d.xz / (d.y + 0.20) * 1.25 + vec2(uTime * 0.008, uTime * 0.003);
             float n = fbm(uv);
-            float cMask = smoothstep(0.46, 0.67, n) * smoothstep(0.04, 0.19, h);
-            float rim = smoothstep(0.44, 0.56, n) * pow(sunDot, 2.5);
-            vec3 cLit = mix(cloudCol * 0.90, sunCol * 0.42 + cloudCol * 0.78, pow(sunDot, 3.0) * 0.65 + 0.35 + rim * 0.35);
-            sky = mix(sky, cLit, cMask * 0.80);
+            float dens = smoothstep(0.47, 0.70, n) * smoothstep(0.03, 0.16, h);
+            if (dens > 0.0) {
+              float lit = clamp(0.55 + (n - fbm(uv + normalize(sunDir.xz) * 0.16)) * 3.2, 0.0, 1.0);
+              vec3 belly = mix(mid, cloudCol, 0.42) * 0.82;
+              vec3 cLit = mix(belly, cloudCol * 0.90 + sunCol * 0.14, lit);
+              cLit += sunCol * pow(sunDot, 6.0) * (1.0 - dens) * 0.55;
+              sky = mix(sky, cLit, dens * 0.92);
+            }
           }
 
           // Subtle twinkling twilight & night stars during dusk / Gulberg Night Strip
           if (storm > 0.12 && h > 0.08) {
-            vec2 sp = floor((d.xz / (d.y + 0.35)) * 68.0);
+            vec2 sq = (d.xz / (d.y + 0.35)) * 68.0, sp = floor(sq);
             float sh = hash21(sp);
             float twinkle = 0.65 + 0.35 * sin(uTime * 2.2 + sh * 40.0);
-            float star = step(0.992, sh) * smoothstep(0.08, 0.35, h) * smoothstep(0.12, 0.34, storm);
+            float star = step(0.975, sh) * (1.0 - smoothstep(0.04, 0.16, length(fract(sq) - 0.5))) * smoothstep(0.08, 0.35, h) * smoothstep(0.12, 0.34, storm);
             sky += vec3(0.92, 0.95, 1.0) * star * twinkle * 0.9;
           }
 
@@ -169,22 +197,24 @@ export class Environment {
           float horizonFade = 1.0 - smoothstep(-0.04, 0.13, h);
           sky = mix(sky, fogCol, horizonFade);
 
+          sky += (hash21(gl_FragCoord.xy) - 0.5) / 160.0;   // breaks up colour banding
           gl_FragColor = vec4(sky, 1.0);
         }
       `
     });
     this.sky = new THREE.Mesh(geo, mat);
     this.sky.frustumCulled = false;
+    this.sky.renderOrder = 5;   // after the city, so only visible sky pixels are shaded
     this.group.add(this.sky);
 
     this.scene.fog = new THREE.Fog(0xd4ecfc, 92, 205);
   }
 
   _lights() {
-    this.hemi = new THREE.HemisphereLight(0xe4f5ff, 0xa8b8a4, 1.32);
+    this.hemi = new THREE.HemisphereLight(0xe4f5ff, 0xa8b8a4, this.q.envMap ? 0.5 : 1.2);
     this.scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight(0xfff5e0, 1.85);
+    this.sun = new THREE.DirectionalLight(0xffe3bd, 3.7);
     this.sun.position.set(-20, 34, -10);
     if (this.q.shadows) {
       this.sun.castShadow = true;
@@ -199,7 +229,7 @@ export class Environment {
     this.scene.add(this.sunTarget);
     this.sun.target = this.sunTarget;
 
-    this.fill = new THREE.DirectionalLight(0xaad8ff, 0.85);
+    this.fill = new THREE.DirectionalLight(0xaad8ff, 0.3);
     this.fill.position.set(14, 9, 14);
     this.scene.add(this.fill);
 
@@ -212,7 +242,13 @@ export class Environment {
   }
 
   _ground() {
-    const geo = new THREE.PlaneGeometry(2400, 2400);
+    // Rows every few metres where it can be seen, so the ground follows the hills
+    const geo = new THREE.PlaneGeometry(2400, 2400, 1, 102), at = geo.attributes.position;
+    for (let i = 0; i < at.count; i++) {
+      const row = i >> 1;
+      if (row > 0 && row < 102) at.setY(i, (51 - row) * 5);
+      geo.attributes.uv.setY(i, at.getY(i) / 2400 + 0.5);
+    }
     let groundTex = null;
     if (typeof document !== 'undefined') {
       const c = document.createElement('canvas');
@@ -267,36 +303,17 @@ export class Environment {
     // Floating colourful Basant Kites (Patang) bobbing in the Lahore sky
     const kiteColors = [0xff4d6d, 0xffc83d, 0x22d3ee, 0xa855f7, 0x22c55e, 0xf97316];
 
-    // Multi-puff stylized 3D clouds merged into 1 shared BufferGeometry (12 meshes instead of 48)
-    const cloudMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff, emissive: 0xfff8ec, emissiveIntensity: 0.42, roughness: 0.85
-    });
-    const puffAt = (r, x, y, z) => {
-      const g = new THREE.SphereGeometry(r, 10, 8);
-      const ng = g.index ? g.toNonIndexed() : g;
-      for (const a of Object.keys(ng.attributes)) if (a !== 'position' && a !== 'normal') ng.deleteAttribute(a);
-      if (x || y || z) ng.translate(x, y, z);
-      return ng;
-    };
-    const cloudGeo = BufferGeometryUtils.mergeGeometries([
-      puffAt(5.6, 0, 0, 0),
-      puffAt(4.4, 4.4, -0.7, 0.5),
-      puffAt(4.0, -4.3, -0.9, -0.4),
-      puffAt(3.2, 1.2, 1.8, -0.6)
-    ], false);
-    this.clouds = [];
-    for (let i = 0; i < 12; i++) {
-      const c = new THREE.Mesh(cloudGeo, cloudMat);
-      c.castShadow = false;
-      c.receiveShadow = false;
-      c.scale.set(1.4, 0.72, 0.9);
-      const cx = -125 + i * 24;
-      const cy = 36 + (i % 4) * 10;
-      const cz = 100 + (i % 4) * 32;
-      c.position.set(cx, cy, cz);
-      this.group.add(c);
-      this.clouds.push({ obj: c, baseX: cx, phase: i * 1.1 });
-    }
+    // Cheels (black kites) circling on the warm air, as they do over the old city
+    const wing = new THREE.BufferGeometry();
+    wing.setAttribute('position', new THREE.Float32BufferAttribute([
+      0, 0, 0.32, 0.62, 0.16, 0.1, 0, 0, -0.16, 0.62, 0.16, 0.1, 1.3, 0.1, -0.22, 0, 0, -0.16,
+      0, 0, 0.32, 0, 0, -0.16, -0.62, 0.16, 0.1, -0.62, 0.16, 0.1, 0, 0, -0.16, -1.3, 0.1, -0.22,
+      0, 0, 0.5, 0.09, 0, -0.1, -0.09, 0, -0.1, 0, 0, -0.1, 0.2, 0, -0.62, -0.2, 0, -0.62,
+    ], 3));
+    this.birds = new THREE.InstancedMesh(wing, new THREE.MeshBasicMaterial({ color: 0x3a2f28, side: THREE.DoubleSide }), 9);
+    this.birds.frustumCulled = false;
+    this._bird = new THREE.Object3D();
+    this.group.add(this.birds);
 
     this.kites = [];
     for (let i = 0; i < 6; i++) {
@@ -317,47 +334,60 @@ export class Environment {
     const rng = this.rng;
     const span = 300;
     const items = [];
-    const row = new THREE.Group();
-
     const addItem = (obj, x, y, z, ry) => {
       obj.position.set(x, y, z);
       obj.rotation.y = ry;
-      row.add(obj);
       items.push({ obj, baseZ: z + 80 });
+    };
+
+    // A handful of designs, repeated: the clones share geometry, and with three
+    // staggered layers a side nobody can pick out a twin.
+    const make = (n, build) => Array.from({ length: n }, build);
+    const low = make(6, () => KIT.buildCartoonTownBlock(this.M, rng, 0));
+    const tall = make(9, () => KIT.buildCartoonTownBlock(this.M, rng, 1));
+    const trees = [
+      ...make(3, () => KIT.buildPalmTree(this.M, rng)),
+      ...make(3, () => KIT.buildCanalTree(this.M, rng))
+    ];
+    const pick = (list) => {
+      const o = new THREE.Object3D();
+      o.userData.geometry = list[Math.floor(rng.next() * list.length)].children[0].geometry;
+      return o;
     };
 
     for (const side of [-1, 1]) {
       const faceYaw = side > 0 ? -Math.PI / 2 : Math.PI / 2;
-      // Layer 1: Inner Proto-Series apartment blocks & stylized park trees behind the main avenue
+      // Layer 1: neighbourhood blocks and trees just behind the avenue
       for (let z = -80; z < span - 80; z += 15 + rng.next() * 5) {
-        const block = KIT.buildCartoonTownBlock(this.M, rng, rng.chance(0.45) ? 1 : 0);
-        addItem(block, side * (25.5 + rng.next() * 7.5), -0.35, z, faceYaw + (rng.next() - 0.5) * 0.06);
+        addItem(pick(rng.chance(0.45) ? tall : low), side * (25.5 + rng.next() * 7.5), -0.35, z, faceYaw + (rng.next() - 0.5) * 0.06);
         if (rng.chance(0.75)) {
-          const tree = rng.chance(0.6) ? KIT.buildPalmTree(this.M, rng) : KIT.buildCanalTree(this.M, rng);
+          const tree = pick(trees);
           tree.scale.setScalar(1.0 + rng.next() * 0.35);
           addItem(tree, side * (20.5 + rng.next() * 4.0), -0.35, z + 7.2, rng.next() * Math.PI * 2);
         }
       }
-      // Layer 2: Taller Proto-Series stepped towers forming deep city blocks
+      // Layer 2: taller blocks
       for (let z = -80; z < span - 80; z += 16 + rng.next() * 6) {
-        const block = KIT.buildCartoonTownBlock(this.M, rng, 1);
-        addItem(block, side * (42 + rng.next() * 14), -0.35, z, faceYaw + (rng.next() - 0.5) * 0.10);
-        if (rng.chance(0.5)) {
-          const tree = KIT.buildPalmTree(this.M, rng);
-          tree.scale.setScalar(1.2 + rng.next() * 0.35);
-          addItem(tree, side * (36 + rng.next() * 5), -0.35, z + 8.0, rng.next() * Math.PI * 2);
-        }
+        addItem(pick(tall), side * (42 + rng.next() * 14), -0.35, z, faceYaw + (rng.next() - 0.5) * 0.10);
       }
-      // Layer 3: Outer stylized high-rise skyline silhouettes
+      // Layer 3: outer skyline
       for (let z = -80; z < span - 80; z += 18 + rng.next() * 7) {
-        const sil = KIT.buildCartoonTownBlock(this.M, rng, 1);
+        const sil = pick(tall);
         sil.scale.set(1.4, 1.65, 1.4);
         addItem(sil, side * (66 + rng.next() * 24), -0.5, z, faceYaw + (rng.next() - 0.5) * 0.14);
       }
     }
 
-    this.group.add(row);
-    this.bands.push({ row, span, rate: 0.65, items });
+    // The whole skyline is one batched draw; each entry is still culled on its own.
+    const designs = [...low, ...tall, ...trees].map((d) => d.children[0].geometry);
+    const verts = designs.reduce((n, g) => n + g.getAttribute('position').count, 0);
+    const batch = new THREE.BatchedMesh(items.length, verts, 0, surfaceDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 })));
+    batch.frustumCulled = false;
+    const ids = new Map(designs.map((g) => [g, batch.addGeometry(g)]));
+    for (const it of items) it.id = batch.addInstance(ids.get(it.obj.userData.geometry));
+    for (const g of designs) g.dispose();
+    this.group.add(batch);
+    this.bands.push({ batch, span, rate: 0.65, items });
   }
 
   _weather() {
@@ -398,6 +428,8 @@ export class Environment {
   }
 
   setBeat(beatId) {
+    // Re-shoot the reflections once the sky has finished fading to the new mood
+    if (beatId !== this.beat) this._envIn = 3;
     this.beat = beatId;
     const moods = {
       // City Set - Proto Series clean sunlit sky & green parkland floor
@@ -407,9 +439,9 @@ export class Environment {
       // Canal Road: lush twilight emerald & warm horizon
       viaduct: { top: 0x1e5c70, mid: 0x5fa89b, bot: 0xf4d299, fog: 0xb7d4c8, sunCol: 0xffe0a8, cloudCol: 0xe6f6ef, sun: 1.65, hemi: 0.95, storm: 0.08, ground: 0x5b7a5e },
       // Liberty & Mall Road: royal Lahore dusk indigo
-      seawall: { top: 0x1a2654, mid: 0x5c4278, bot: 0xd9896c, fog: 0x8e6f8c, sunCol: 0xffb38a, cloudCol: 0xd8c8de, sun: 1.40, hemi: 0.85, storm: 0.22, ground: 0x625a66 },
+      seawall: { top: 0x1a2654, mid: 0x5c4278, bot: 0xd9896c, fog: 0x8e6f8c, sunCol: 0xffb38a, cloudCol: 0xd8c8de, sun: 1.05, hemi: 0.80, storm: 0.22, ground: 0x625a66 },
       // Gulberg Night Strip: electric night with neon rim glow
-      surge:   { top: 0x0b1126, mid: 0x1e2547, bot: 0x522959, fog: 0x2b2447, sunCol: 0x88b4ff, cloudCol: 0x4b587c, sun: 1.25, hemi: 0.80, storm: 0.35, ground: 0x262638 }
+      surge:   { top: 0x0b1126, mid: 0x1e2547, bot: 0x522959, fog: 0x2b2447, sunCol: 0x88b4ff, cloudCol: 0x4b587c, sun: 0.62, hemi: 0.66, storm: 0.35, ground: 0x262638 }
     };
     const m = moods[beatId] || moods.market;
     this.target = {
@@ -439,6 +471,7 @@ export class Environment {
 
   update(dt, { worldX = 0, worldZ = null, distanceZ = null, playerZ = 0, speed = 0, reducedEffects = false } = {}) {
     this.time += dt;
+    if (this._envIn > 0 && (this._envIn -= dt) <= 0) this.refreshEnv();
     this.sky.material.uniforms.uTime.value = this.time;
     const t = this.target;
     if (t) {
@@ -450,8 +483,9 @@ export class Environment {
       u.sunCol.value.lerp(t.sunColC, k);
       u.cloudCol.value.lerp(t.cloudColC, k);
       u.storm.value += (t.storm - u.storm.value) * k;
-      this.sun.intensity += (t.sun - this.sun.intensity) * k;
-      this.hemi.intensity += (t.hemi - this.hemi.intensity) * k;
+      nightGlow.value = THREE.MathUtils.smoothstep(u.storm.value, 0.05, 0.3);
+      this.sun.intensity += (t.sun * 2.1 - this.sun.intensity) * k;
+      this.hemi.intensity += (t.hemi * (this.scene.environment ? 0.38 : 0.9) - this.hemi.intensity) * k;
       this.scene.fog.color.lerp(t.fogC, k);
       u.fogCol.value.copy(this.scene.fog.color);
       this.groundMat.color.lerp(t.groundC, k);
@@ -472,8 +506,9 @@ export class Environment {
     const texelWorld = this.q?.shadowMap ? (48 / this.q.shadowMap) : 0.05;
     const snapX = Math.round(wx / texelWorld) * texelWorld;
     const snapZ = Math.round(wz / texelWorld) * texelWorld;
-    this.sunTarget.position.set(snapX, 0, snapZ + 10);
-    this.sun.position.set(snapX - 16, 32, snapZ - 8);
+    const up = hillY(snapZ + 10);
+    this.sunTarget.position.set(snapX, up, snapZ + 10);
+    this.sun.position.set(snapX + SUN_OFFSET.x, up + SUN_OFFSET.y, snapZ + 10 + SUN_OFFSET.z);
     this.fill.position.set(wx + 14, 9, wz + 14);
     this.rim.position.set(wx + 7, 4.5, wz + 26);
     this.rimTarget.position.set(wx, 1.2, wz);
@@ -482,11 +517,15 @@ export class Environment {
       this.rim.intensity += (this.targetRim.i - this.rim.intensity) * Math.min(1, dt * 1.2);
     }
 
-    if (this.clouds) {
-      for (const cl of this.clouds) {
-        cl.obj.position.x = cl.baseX + Math.sin(this.time * 0.12 + cl.phase) * 8.0;
-      }
+    for (let i = 0; i < this.birds.count; i++) {
+      const flock = i % 3, a = this.time * (0.22 + i * 0.013) + i * 2.4, r = 9 + (i % 4) * 4, o = this._bird;
+      o.position.set((flock - 1) * 34 + Math.cos(a) * r, 34 + flock * 7 + (i % 4) * 2.5 + Math.sin(a * 0.7) * 2, 88 + flock * 22 + Math.sin(a) * r);
+      o.rotation.set(0, -a, 0.42);   // facing along the circle, banked into it
+      o.scale.setScalar(1.5);
+      o.updateMatrix();
+      this.birds.setMatrixAt(i, o.matrix);
     }
+    this.birds.instanceMatrix.needsUpdate = true;
 
     // Gently bob the Basant kites across the Lahore sky
     for (const k of this.kites) {
@@ -507,8 +546,13 @@ export class Environment {
       const offset = dist * b.rate;
       for (const item of b.items) {
         const z = ((((item.baseZ - offset) % b.span) + b.span) % b.span) - 80;
+        // The run camera never looks back; the menu and arrest cameras do, but only at the near blocks.
+        const show = z > -40 && z < maxVisZ;
+        b.batch.setVisibleAt(item.id, show);
+        if (!show) continue;
         item.obj.position.z = z;
-        item.obj.visible = z > -55 && z < maxVisZ;
+        item.obj.updateMatrix();
+        b.batch.setMatrixAt(item.id, item.obj.matrix);
       }
     }
 

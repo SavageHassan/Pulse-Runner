@@ -9,7 +9,7 @@ import {
   QUICK_REFLEXES_WINDOW_SEC,
 } from '../src/progression/ProgressionConfig.js';
 import { ProgressionManager } from '../src/progression/ProgressionManager.js';
-import { ProgressionStorage, sanitizeProgressionState } from '../src/progression/ProgressionStorage.js';
+import { getLocalDateKey, ProgressionStorage, sanitizeProgressionState } from '../src/progression/ProgressionStorage.js';
 import { renderRankEmblemSvg, renderMedalSvg, renderAchievementEmblemSvg } from '../src/ui/ProgressionArt.js';
 
 function createMemoryStorage() {
@@ -148,7 +148,7 @@ test('Narrow personal best (+0.2%) still unlocks Comeback King Bronze', () => {
 
 test('Daily challenges rotate by local date, persist across reload, and claim only once', () => {
   const raw = createMemoryStorage();
-  const dateA = '2026-12-19';
+  const dateA = getLocalDateKey();   // claiming checks today's date, so a fixed one only passed that day
   const pm1 = new ProgressionManager({ rawStorage: raw });
   pm1.handleEvent('RUN_STARTED', { date: dateA });
   const views = pm1.challenges.getViews(pm1.state, dateA);
@@ -227,4 +227,62 @@ test('All 8 rank SVGs and all 15 medal SVGs (×4 tiers) render valid unique mark
     const svg = renderAchievementEmblemSvg(cat, true, 36);
     assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'));
   }
+});
+
+test('A badge pays once, lends its perk while worn, and both survive a reload', () => {
+  const raw = createMemoryStorage();
+  const pm = new ProgressionManager({ rawStorage: raw });
+  assert.equal(pm.wearBadge('survivor'), false, 'a locked badge cannot be worn');
+  pm.handleEvent('RUN_STARTED');
+  pm.handleEvent('RUN_COMPLETED', { distance: 900, durationSec: 160 });
+
+  assert.equal(pm.medals.claimable(pm.state, 'survivor'), 400, 'bronze and silver');
+  assert.equal(pm.claimMedals('survivor'), 400);
+  assert.equal(pm.claimMedals('survivor'), 0);
+  assert.equal(pm.wearBadge('survivor'), true);
+
+  const again = new ProgressionManager({ rawStorage: raw });
+  assert.equal(again.getPerks().headStart, 6);
+  assert.equal(again.getPerks().score, 0);
+  assert.equal(again.claimMedals('survivor'), 0);
+  again.wearBadge('survivor');
+  assert.equal(again.getPerks().headStart, 0, 'tapping the worn badge takes it off');
+});
+
+test('Forged badge claims and worn badges are dropped on load', () => {
+  const s = sanitizeProgressionState({ medalClaims: { 'survivor:gold': true, bad: true }, wornBadge: 'survivor' });
+  assert.deepEqual(s.medalClaims, {});
+  assert.equal(s.wornBadge, null);
+});
+
+test('Every rank purse is paid exactly once', () => {
+  const pm = new ProgressionManager({ rawStorage: createMemoryStorage() });
+  assert.deepEqual(pm.takeRankPurse(), { coins: 0, revives: 0 });
+  pm.state.totalXP = 3000;   // two ranks at once
+  assert.deepEqual(pm.takeRankPurse(), { coins: 800, revives: 1 });
+  assert.deepEqual(pm.takeRankPurse(), { coins: 0, revives: 0 });
+});
+
+test('A revived run is counted once, and coins claimed in between stay claimed', () => {
+  const pm = new ProgressionManager({ rawStorage: createMemoryStorage() });
+  pm.handleEvent('RUN_STARTED');
+  const point = pm.saveRunPoint();
+  pm.handleEvent('RUN_COMPLETED', { distance: 1200, coins: 60, durationSec: 70 });
+  const runs = pm.state.totalRuns, dist = pm.state.totalDistance;
+  const paid = pm.claimMedals();
+  assert.ok(paid > 0);
+  pm.resumeRunPoint(point);
+  pm.handleEvent('REVIVE_USED');
+  pm.handleEvent('RUN_COMPLETED', { distance: 1300, coins: 70, durationSec: 80 });
+  assert.equal(pm.state.totalRuns, runs);
+  assert.equal(pm.state.totalDistance, dist + 100);
+  assert.equal(pm.claimMedals('survivor'), 0, 'the same tier does not pay twice');
+});
+
+test('A single-run badge is announced the moment it is earned, once', () => {
+  const toasts = [];
+  const pm = new ProgressionManager({ rawStorage: createMemoryStorage(), onNotify: (t) => toasts.push(t) });
+  pm.handleEvent('RUN_STARTED');
+  for (const sec of [30, 61, 62]) pm.handleEvent('DISTANCE_UPDATED', { distance: sec * 5, durationSec: sec });
+  assert.equal(toasts.filter((t) => t.kind === 'medal' && /Survivor/.test(t.message)).length, 1);
 });

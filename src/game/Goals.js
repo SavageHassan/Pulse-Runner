@@ -7,9 +7,9 @@ import { Rng } from '../core/Rng.js';
  */
 const DEFS = [
   { id: 'distance', verb: 'Run {v} m in a single run', field: 'distance', tiers: [400, 700, 1100, 1600] },
-  { id: 'capsules', verb: 'Collect {v} capsules in a single run', field: 'capsules', tiers: [25, 40, 60, 85] },
+  { id: 'capsules', verb: 'Collect {v} coins in a single run', field: 'capsules', tiers: [25, 40, 60, 85] },
   { id: 'score', verb: 'Score {v} in a single run', field: 'score', tiers: [800, 1800, 3500, 6000] },
-  { id: 'risk', verb: 'Take the risk route {v} times', field: 'riskForks', tiers: [2, 4, 6, 9] },
+  { id: 'block', verb: 'Get past {v} police road blocks', field: 'blocks', tiers: [2, 4, 7, 12], cumulative: true },
   { id: 'nearmiss', verb: 'Earn {v} near misses in a single run', field: 'nearMisses', tiers: [6, 12, 20, 30] },
   { id: 'roll', verb: 'Roll under barriers {v} times', field: 'rolls', tiers: [5, 12, 25, 45], cumulative: true },
   { id: 'jump', verb: 'Jump over obstacles {v} times', field: 'jumps', tiers: [8, 20, 40, 75], cumulative: true },
@@ -50,6 +50,8 @@ function makeSet(key, count, tierBias) {
   const out = [];
   for (let i = 0; i < count && pool.length; i++) {
     const def = pool.splice(Math.floor(rng.next() * pool.length), 1)[0];
+    // Two goals counting the same thing would be one goal paid twice
+    for (let j = pool.length - 1; j >= 0; j--) if (pool[j].field === def.field) pool.splice(j, 1);
     const tier = Math.min(def.tiers.length - 1, Math.max(0, tierBias + (rng.chance(0.4) ? 1 : 0)));
     const target = def.tiers[tier];
     out.push({
@@ -57,7 +59,7 @@ function makeSet(key, count, tierBias) {
       defId: def.id,
       field: def.field,
       cumulative: !!def.cumulative,
-      text: def.verb.replace('{v}', target.toLocaleString()),
+      text: (target === 1 ? def.verb.replace(/s\b(?=$| for)/, '') : def.verb).replace('{v}', target.toLocaleString()),
       target,
       progress: 0,
       done: false,
@@ -71,17 +73,22 @@ export class Goals {
   constructor(profile) {
     this.profile = profile;
     this.refresh();
+    // Older saves listed claimed goals by text, which blocked the same goal for good
+    for (const g of this.all) if (g.done && profile.claimedGoals?.includes(g.key)) g.claimed = true;
+    profile.claimedGoals = [];
   }
 
   /** Rolls new sets when the local day/week changes; preserves progress otherwise. */
   refresh(now = new Date()) {
     const g = this.profile.goals;
     const dk = dayKey(now), wk = weekKey(now);
-    if (g.dailyKey !== dk || !Array.isArray(g.daily) || g.daily.length === 0) {
+    // Goals saved by an older build that nothing can complete any more
+    const stale = (list) => list.some((x) => !DEFS.some((d) => d.id === x.defId));
+    if (g.dailyKey !== dk || !Array.isArray(g.daily) || g.daily.length === 0 || stale(g.daily)) {
       g.dailyKey = dk;
       g.daily = makeSet(`d:${dk}`, 5, 0);
     }
-    if (g.weeklyKey !== wk || !Array.isArray(g.weekly) || g.weekly.length === 0) {
+    if (g.weeklyKey !== wk || !Array.isArray(g.weekly) || g.weekly.length === 0 || stale(g.weekly)) {
       g.weeklyKey = wk;
       g.weekly = makeSet(`w:${wk}`, 4, 2);
     }

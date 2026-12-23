@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { surfaceDetail } from './SurfaceDetail.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROW_SPACING } from '../core/Config.js';
 import { getLahoreAssets } from './LahoreTextures.js';
@@ -10,7 +11,7 @@ import { getLahoreAssets } from './LahoreTextures.js';
 const TILE_W = 2.3;
 
 function box(w, h, d, x = 0, y = 0, z = 0) {
-  const g = new THREE.BoxGeometry(w, h, d);
+  const g = new THREE.BoxGeometry(w, h, d, 1, 1, Math.ceil(d / 4));   // long pieces bend with the hills
   g.translate(x, y, z);
   return g;
 }
@@ -27,24 +28,23 @@ function tint(geo, hex) {
 let kerbMat = null;
 function getKerbMat() {
   if (!kerbMat) {
-    kerbMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.06 });
+    kerbMat = surfaceDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
   }
   return kerbMat;
 }
 
-let roadGeo = null;
-export function buildStreetTile(M, { variant = 0 } = {}) {
+/** The road deck as instances: [plain tiles, crosswalk tiles]. */
+export function buildRoadField(max) {
   const assets = getLahoreAssets();
-  if (!roadGeo) {
-    roadGeo = new THREE.BoxGeometry(TILE_W + 0.04, 0.30, ROW_SPACING + 0.02);
-    roadGeo.translate(0, -0.16, 0);
-  }
-  const mat = (variant % 24 >= 0 && variant % 24 < 3 && assets.roadCrosswalk) ? assets.roadCrosswalk : assets.road;
-  const mesh = new THREE.Mesh(roadGeo, mat);
-  mesh.receiveShadow = true;
-  mesh.castShadow = false;
-  mesh.userData.noOutline = true;
-  return mesh;
+  const geo = new THREE.BoxGeometry(TILE_W + 0.04, 0.30, ROW_SPACING + 0.02, 1, 1, 2);
+  geo.translate(0, -0.16, 0);
+  return [assets.road, assets.roadCrosswalk || assets.road].map((mat) => {
+    const m = new THREE.InstancedMesh(geo, mat, max);
+    m.receiveShadow = true;
+    m.frustumCulled = false;
+    m.count = 0;
+    return m;
+  });
 }
 
 /** Clean City Set - Proto Series beveled light concrete curb & modular stone sidewalk. */
@@ -58,7 +58,7 @@ export function buildKerb(M, { length = 48 } = {}) {
   const count = Math.ceil(length / segLen);
   for (let i = 0; i < count; i++) {
     const z = i * segLen + segLen / 2;
-    const col = i % 2 === 0 ? 0xe2e8f0 : 0xcbd5e1;
+    const col = i % 2 === 0 ? 0xd8cdb9 : 0xb9ad99;
     parts.push(tint(box(0.38, 0.28, segLen - 0.03, 0, 0.12, z), col));
   }
   const kerbMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(parts, false), getKerbMat());
@@ -73,4 +73,4 @@ export function buildKerb(M, { length = 48 } = {}) {
   return g;
 }
 
-export const STREET = { buildStreetTile, buildKerb };
+export const STREET = { buildRoadField, buildKerb };

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { log } from '../core/Log.js';
 
 const SLOTS = {
-  warden:         { url: './models/characters/ustad_rpm.glb',    bakedKey: null,                   targetHeight: 1.78 },
+  warden:         { url: './models/characters/sherry_hero.glb',    bakedKey: null,                   targetHeight: 1.78 },
   rickshaw:       { url: './models/props/rickshaw.glb',         bakedKey: null,                      targetHeight: 2.05 },
   thela:          { url: './models/props/thela.glb',            bakedKey: null,                      targetHeight: 2.35 },
   train:          { url: './models/props/train.glb',            bakedKey: null,                      targetHeight: 2.95 },

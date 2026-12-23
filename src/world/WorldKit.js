@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { PALETTE } from './Materials.js';
+import { bakeStatic } from './StaticBake.js';
+import { broadleafGeometry, palmGeometry } from './Foliage.js';
 import { getLahoreAssets } from './LahoreTextures.js';
 import { buildParkedVehicle, VEHICLE_TYPES } from './RailKit.js';
 
@@ -147,6 +149,7 @@ export function buildLowBarrier(M, beat) {
     g.add(mesh(cyl(0.05, 0.19, 0.50, 10), coneMat, { x: sx, y: 0.25, z: -0.28 }));
     g.add(mesh(cyl(0.09, 0.13, 0.10, 10), stripeMat, { x: sx, y: 0.30, z: -0.28 }));
   }
+  bakeStatic(g, { shadow: true, keep: [M.hazLow] });
   g.userData.kind = 'low';
   return g;
 }
@@ -164,6 +167,7 @@ export function buildOverhead(M, beat) {
   for (const x of [-1.14, 0, 1.14]) {
     g.add(mesh(sphere(0.12, 8), M.amberLamp, { x, y: y + 0.28, z: -0.24, cast: false }));
   }
+  bakeStatic(g, { shadow: true, keep: [M.hazOver] });
   g.userData.kind = 'over';
   return g;
 }
@@ -176,6 +180,7 @@ export function buildGapEdge(M) {
   g.add(mesh(box(0.16, 0.5, 0.16), M.steel, { x: -1.0, y: 0.25, z: -1.1 }));
   g.add(mesh(box(0.16, 0.5, 0.16), M.steel, { x: 1.0, y: 0.25, z: -1.1 }));
   g.add(mesh(box(2.0, 0.1, 2.0), M.slate ?? M.concreteDark, { y: -1.2, cast: false }));
+  bakeStatic(g, { keep: [M.hazEdge] });
   g.userData.kind = 'gap';
   return g;
 }
@@ -219,20 +224,16 @@ function getCoinGeos() {
   return { sideGeo: _coinSideGeo, faceGeo: _coinFaceGeo };
 }
 
-export function buildCapsule(M) {
-  const g = new THREE.Group();
+/** Every coin on the street, drawn in two calls. Track fills the matrices. */
+export function buildCoinField(max) {
   const assets = getLahoreAssets();
   const { sideGeo, faceGeo } = getCoinGeos();
-  const coin = new THREE.Group();
-  const faceMat = assets.coinFace || assets.goldCoin;
-  const sideM = new THREE.Mesh(sideGeo, assets.goldCoin);
-  const faceM = new THREE.Mesh(faceGeo, faceMat);
-  sideM.castShadow = faceM.castShadow = false;
-  coin.add(sideM, faceM);
-  g.add(coin);
-  g.userData.kind = 'capsule';
-  g.userData.spin = [coin];
-  return g;
+  return [[sideGeo, assets.goldCoin], [faceGeo, assets.coinFace || assets.goldCoin]].map(([geo, mat]) => {
+    const m = new THREE.InstancedMesh(geo, mat, max);
+    m.frustumCulled = false;
+    m.count = 0;
+    return m;
+  });
 }
 
 // =============================================================== props =====
@@ -410,15 +411,13 @@ function mergeColoredSpecs(specs, { roughness = 0.82, metalness = 0.05, emissive
 /** Lush green neem / banyan tree for Canal Road. */
 export function buildCanalTree(M, rng) {
   const g = new THREE.Group();
-  const h = 3.2 + rng.next() * 1.4;
-  const leafColors = [0x1f7a44, 0x288c4e, 0x186637];
-  const c1 = leafColors[Math.floor(rng.next() * leafColors.length)];
-  g.add(mergeColoredSpecs([
-    { geo: cyl(0.24, 0.38, h, 8), color: 0x5c3d28, y: h / 2 },
-    { geo: sphere(1.85, 10), color: c1, y: h + 1.1 },
-    { geo: sphere(1.35, 9), color: 0x34a85a, x: 1.0, y: h + 0.6, z: 0.5 },
-    { geo: sphere(1.25, 9), color: c1, x: -0.95, y: h + 0.8, z: -0.45 }
-  ], { roughness: 0.86, metalness: 0.04 }));
+  const m = new THREE.Mesh(
+    broadleafGeometry(3.0 + rng.next() * 1.2, 1.9, [0x1f7a44, 0x288c4e, 0x3a9148][Math.floor(rng.next() * 3)]),
+    flatMat(0xffffff, { vertexColors: true, roughness: 0.88, metalness: 0 })
+  );
+  m.castShadow = false;
+  m.receiveShadow = false;
+  g.add(m);
   return g;
 }
 
@@ -458,77 +457,16 @@ export function buildNeonCafe(M, rng) {
   return g;
 }
 
-/** Stylish roadside palm tree for Gulberg / Liberty boulevards with arched tapered fronds (merged into 1 mesh). */
+/** Roadside palm with arching, folded fronds (one mesh). */
 export function buildPalmTree(M, rng) {
   const g = new THREE.Group();
-  const h = 5.0 + rng.next() * 1.4;
-  const segs = 5;
-  const segH = h / segs;
-  const bend = (rng.next() - 0.5) * 0.25;
-  const specs = [];
-  for (let s = 0; s < segs; s++) {
-    const t0 = s / segs;
-    const t1 = (s + 1) / segs;
-    const rBot = 0.29 - t0 * 0.12;
-    const rTop = 0.29 - t1 * 0.12;
-    const ox = Math.sin(t0 * Math.PI * 0.6) * bend;
-    specs.push({ geo: cyl(rTop, rBot, segH + 0.05, 8), color: s % 2 === 0 ? 0x78553a : 0x5c3e28, x: ox, y: (s + 0.5) * segH, rz: bend * 0.06 });
-  }
-  const crownX = Math.sin(Math.PI * 0.6) * bend;
-  for (let c = 0; c < 4; c++) {
-    const ca = (c / 4) * Math.PI * 2;
-    specs.push({ geo: sphere(0.14, 7), color: 0x4a2e16, x: crownX + Math.cos(ca) * 0.18, y: h - 0.12, z: Math.sin(ca) * 0.18 });
-  }
-  const tiers = [
-    { count: 6, pitch: 0.25, scale: 1.05, yOff: 0.06, col: 0x1f8a52 },
-    { count: 4, pitch: -0.22, scale: 0.82, yOff: 0.24, col: 0x2ea362 }
-  ];
-  const mPivot = new THREE.Matrix4();
-  const mLocal = new THREE.Matrix4();
-  const mFinal = new THREE.Matrix4();
-  const vPos = new THREE.Vector3();
-  const qRot = new THREE.Quaternion();
-  const eRot = new THREE.Euler();
-  const vScl = new THREE.Vector3(1, 1, 1);
-  const frondBucket = [];
-  for (const tier of tiers) {
-    for (let i = 0; i < tier.count; i++) {
-      const a = (i / tier.count) * Math.PI * 2 + (tier.yOff * 2.1);
-      eRot.set(tier.pitch, a, 0, 'YXZ');
-      qRot.setFromEuler(eRot);
-      vPos.set(crownX, h + tier.yOff, 0);
-      mPivot.compose(vPos, qRot, vScl);
-      const frParts = [
-        { geo: box(0.32 * tier.scale, 0.06, 0.82 * tier.scale, 0.02), z: 0.44 * tier.scale, rx: -0.14, col: tier.col },
-        { geo: box(0.24 * tier.scale, 0.05, 0.82 * tier.scale, 0.02), y: -0.12 * tier.scale, z: 1.15 * tier.scale, rx: 0.28, col: tier.col },
-        { geo: box(0.13 * tier.scale, 0.04, 0.66 * tier.scale, 0.015), y: -0.44 * tier.scale, z: 1.72 * tier.scale, rx: 0.66, col: 0x2ea362 }
-      ];
-      for (const fp of frParts) {
-        const ng = fp.geo.index ? fp.geo.toNonIndexed() : fp.geo.clone();
-        for (const k of Object.keys(ng.attributes)) if (k !== 'position' && k !== 'normal') ng.deleteAttribute(k);
-        eRot.set(fp.rx || 0, 0, 0);
-        qRot.setFromEuler(eRot);
-        vPos.set(0, fp.y || 0, fp.z || 0);
-        mLocal.compose(vPos, qRot, vScl);
-        mFinal.multiplyMatrices(mPivot, mLocal);
-        ng.applyMatrix4(mFinal);
-        const col = new THREE.Color(fp.col);
-        const n = ng.getAttribute('position').count;
-        const cols = new Float32Array(n * 3);
-        for (let vi = 0; vi < n; vi++) { cols[vi * 3] = col.r; cols[vi * 3 + 1] = col.g; cols[vi * 3 + 2] = col.b; }
-        ng.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-        frondBucket.push(ng);
-      }
-    }
-  }
-  const baseMesh = mergeColoredSpecs(specs, { roughness: 0.82, metalness: 0.04 });
-  const baseGeo = baseMesh.geometry;
-  const allPalmGeos = [baseGeo, ...frondBucket];
-  const merged = BufferGeometryUtils.mergeGeometries(allPalmGeos, false);
-  const palmMesh = new THREE.Mesh(merged, baseMesh.material);
-  palmMesh.castShadow = false;
-  palmMesh.receiveShadow = true;
-  g.add(palmMesh);
+  const m = new THREE.Mesh(
+    palmGeometry(5.0 + rng.next() * 1.4, (rng.next() - 0.5) * 0.7),
+    flatMat(0xffffff, { vertexColors: true, roughness: 0.82, metalness: 0 })
+  );
+  m.castShadow = false;
+  m.receiveShadow = false;
+  g.add(m);
   return g;
 }
 
@@ -1136,135 +1074,91 @@ export function buildPowerup(M, kind = 'magnet') {
  */
 export function buildCartoonTownBlock(M, rng, tier = 0) {
   const g = new THREE.Group();
-  const wallPalette = [0xf2e3c9, 0xe6eff5, 0xf2d9cc, 0xdceae4, 0xede6dc, 0xe8e2f4];
-  const basePalette = [0xb85a43, 0x3b6e8c, 0x2f6f62, 0x475569, 0xa8553a, 0x1e4e68];
-  const wCol = wallPalette[Math.floor(rng.next() * wallPalette.length)];
-  const bCol = basePalette[Math.floor(rng.next() * basePalette.length)];
-
-  const wallMat = flatMat(wCol, { roughness: 0.78 });
-  const baseMat = flatMat(bCol, { roughness: 0.72 });
-  const trimMat = flatMat(0xf8fafc, { roughness: 0.58 });
-  const winFrameMat = flatMat(0xf1f5f9, { roughness: 0.55 });
-  const winGlassMat = flatMat(0x285578, { roughness: 0.12, metalness: 0.52, emissive: 0.40, emissiveColor: 0x7dd3fc });
-  const roofMat = flatMat(0x475569, { roughness: 0.86 });
-  const hvacMat = flatMat(0xcbd5e1, { roughness: 0.52 });
-  const goldMat = flatMat(0xfacc15, { roughness: 0.34, metalness: 0.6 });
+  const pick = (a) => a[Math.floor(rng.next() * a.length)];
+  const wallMat = flatMat(pick([0xeed7b0, 0xe3c9a4, 0xf0c9ae, 0xcfdccb, 0xe9dcc6, 0xdcb08c, 0xc98f6e]), { roughness: 0.78 });
+  const baseMat = flatMat(pick([0xb85a43, 0x3b6e8c, 0x2f6f62, 0x8a5a44, 0xa8553a, 0x1e4e68]), { roughness: 0.72 });
+  const trimMat = flatMat(0xf4ead8, { roughness: 0.58 });
+  const shutterMat = flatMat(pick([0x2f6f62, 0x8a4b2a, 0x2b5f8a, 0x7a3b3b]), { roughness: 0.72 });
+  const glassMat = flatMat(0x2a4f6d, { roughness: 0.12, metalness: 0.5 });
+  const roofMat = flatMat(0x6b6660, { roughness: 0.86 });
+  const steelMat = flatMat(0xcbd5e1, { roughness: 0.52 });
+  // Seen from 25 m and beyond, always from the street side: plain boxes, no rear wall detail.
+  const put = (w, h, d, mat, x, y, z, rx = 0) => g.add(mesh(box(w, h, d, 0), mat, { x, y, z, rx, cast: false }));
 
   const w = 7.2 + rng.next() * 4.2;
   const d = 6.8 + rng.next() * 3.6;
   const h = (tier > 0 ? 14.0 : 8.0) + rng.next() * (tier > 0 ? 11.5 : 6.8);
-
-  // Podium base + crisp concrete belt + main tower mass + stepped attic setback
   const podiumH = 3.2;
-  g.add(mesh(box(w + 0.18, podiumH, d + 0.18, 0.04), baseMat, { y: podiumH / 2, cast: false }));
-  g.add(mesh(box(w + 0.38, 0.26, d + 0.38, 0.04), trimMat, { y: podiumH + 0.12, cast: false }));
-  g.add(mesh(box(w, h - podiumH, d, 0.04), wallMat, { y: podiumH + (h - podiumH) / 2, cast: false }));
-  g.add(mesh(box(w + 0.44, 0.34, d + 0.44, 0.04), trimMat, { y: h + 0.17, cast: false }));
-  g.add(mesh(box(w - 0.16, 0.20, d - 0.16, 0.03), roofMat, { y: h + 0.36, cast: false }));
+  const front = d / 2;
 
-  // Full-height 4-sided window grids + sills + AC boxes + mid-rise stringcourses
+  put(w + 0.18, podiumH, d + 0.18, baseMat, 0, podiumH / 2, 0);
+  put(w + 0.38, 0.26, d + 0.38, trimMat, 0, podiumH + 0.12, 0);
+  put(w, h - podiumH, d, wallMat, 0, podiumH + (h - podiumH) / 2, 0);
+  put(w + 0.50, 0.30, d + 0.50, trimMat, 0, h, 0);
+  put(w - 0.16, 0.10, d - 0.16, roofMat, 0, h + 0.18, 0);
+  // Parapet with corner posts rather than a flat lid
+  for (const s of [-1, 1]) {
+    put(w + 0.1, 0.62, 0.16, wallMat, 0, h + 0.44, s * (d / 2 - 0.04));
+    put(0.16, 0.62, d, wallMat, s * (w / 2 - 0.04), h + 0.44, 0);
+    for (const t of [-1, 1]) put(0.42, 0.95, 0.42, trimMat, s * w / 2, h + 0.55, t * d / 2);
+  }
+
   const floors = Math.max(1, Math.floor((h - podiumH - 0.8) / 2.65));
-  const colsZ = w > 8.6 ? 4 : 3;
-  const colsX = d > 8.4 ? 3 : 2;
+  const cols = w > 8.6 ? 4 : 3;
+  const sideCols = d > 8.4 ? 3 : 2;
+  const jharokha = rng.chance(0.6) ? Math.floor(rng.next() * cols) : -1;
   for (let f = 0; f < floors; f++) {
     const wy = podiumH + 1.50 + f * 2.65;
     if (wy > h - 1.05) break;
-    if (f > 0 && f % 3 === 0) {
-      g.add(mesh(box(w + 0.24, 0.18, d + 0.24, 0.02), baseMat, { y: wy - 1.25, cast: false }));
-    }
-    for (let c = 0; c < colsZ; c++) {
-      const wx = ((c + 0.5) / colsZ - 0.5) * (w * 0.78);
-      for (const szSign of [1, -1]) {
-        const fz = szSign * (d / 2 + 0.03);
-        const gz = szSign * (d / 2 + 0.045);
-        const sillZ = szSign * (d / 2 + 0.08);
-        g.add(mesh(box(1.16, 1.36, 0.14, 0.02), winFrameMat, { x: wx, y: wy, z: fz, cast: false }));
-        g.add(mesh(box(0.90, 1.10, 0.18, 0.02), winGlassMat, { x: wx, y: wy, z: gz, cast: false }));
-        g.add(mesh(box(1.28, 0.12, 0.24, 0.02), trimMat, { x: wx, y: wy - 0.74, z: sillZ, cast: false }));
+    if (f > 0) put(w + 0.18, 0.12, d + 0.18, trimMat, 0, wy - 1.28, 0);
+    for (let c = 0; c < cols; c++) {
+      const wx = ((c + 0.5) / cols - 0.5) * (w * 0.80);
+      if (c === jharokha) {
+        // Projecting jharokha bay stacked up the facade
+        put(1.7, 2.0, 0.9, shutterMat, wx, wy, front + 0.42);
+        put(1.34, 1.05, 0.96, glassMat, wx, wy + 0.16, front + 0.42);
+        put(1.95, 0.14, 1.15, trimMat, wx, wy - 1.02, front + 0.45);
+        put(1.95, 0.12, 1.20, trimMat, wx, wy + 1.04, front + 0.48, 0.12);
+        continue;
       }
+      put(1.16, 1.40, 0.14, trimMat, wx, wy, front + 0.03);
+      put(0.90, 1.14, 0.18, glassMat, wx, wy, front + 0.045);
+      put(0.07, 1.14, 0.21, trimMat, wx, wy, front + 0.05);
+      put(1.34, 0.12, 0.30, trimMat, wx, wy - 0.76, front + 0.10);
+      put(1.40, 0.07, 0.48, baseMat, wx, wy + 0.82, front + 0.22, 0.2);
+      for (const s of [-1, 1]) put(0.24, 1.14, 0.08, shutterMat, wx + s * 0.72, wy, front + 0.06);
+      if (rng.chance(0.14)) put(0.72, 0.44, 0.40, steelMat, wx, wy - 1.05, front + 0.24);
     }
-    for (let c = 0; c < colsX; c++) {
-      const wz = ((c + 0.5) / colsX - 0.5) * (d * 0.74);
-      for (const sxSign of [-1, 1]) {
-        const fx = sxSign * (w / 2 + 0.03);
-        const gx = sxSign * (w / 2 + 0.045);
-        const sillX = sxSign * (w / 2 + 0.08);
-        g.add(mesh(box(0.14, 1.32, 1.24, 0.02), winFrameMat, { x: fx, y: wy, z: wz, cast: false }));
-        g.add(mesh(box(0.18, 1.06, 0.98, 0.02), winGlassMat, { x: gx, y: wy, z: wz, cast: false }));
-        g.add(mesh(box(0.24, 0.12, 1.36, 0.02), trimMat, { x: sillX, y: wy - 0.72, z: wz, cast: false }));
-      }
-    }
-    if (f % 2 === 1 && rng.chance(0.5)) {
-      const acSide = (f % 4 === 1) ? -1 : 1;
-      g.add(mesh(box(0.32, 0.42, 0.72, 0.02), hvacMat, {
-        x: acSide * (w / 2 + 0.14), y: wy - 0.42, z: (rng.next() - 0.5) * d * 0.35, cast: false
-      }));
-    }
-  }
-
-  // Cantilevered Proto-Series balconies on both main faces
-  if (rng.chance(0.75)) {
-    const by = Math.min(h - 2.0, podiumH + 2.2);
-    g.add(mesh(box(w * 0.52, 0.18, 1.05, 0.02), trimMat, { y: by, z: d / 2 + 0.48, cast: false }));
-    g.add(mesh(box(w * 0.52, 0.56, 0.08, 0.02), baseMat, { y: by + 0.36, z: d / 2 + 0.96, cast: false }));
-    if (floors >= 4) {
-      const by2 = by + 5.3;
-      if (by2 < h - 1.5) {
-        g.add(mesh(box(1.05, 0.18, d * 0.46, 0.02), trimMat, { x: w / 2 + 0.48, y: by2, cast: false }));
-        g.add(mesh(box(0.08, 0.54, d * 0.46, 0.02), baseMat, { x: w / 2 + 0.96, y: by2 + 0.35, cast: false }));
+    for (let c = 0; c < sideCols; c++) {
+      const wz = ((c + 0.5) / sideCols - 0.5) * (d * 0.74);
+      for (const s of [-1, 1]) {
+        put(0.14, 1.32, 1.24, trimMat, s * (w / 2 + 0.03), wy, wz);
+        put(0.18, 1.06, 0.98, glassMat, s * (w / 2 + 0.045), wy, wz);
+        put(0.42, 0.07, 1.40, baseMat, s * (w / 2 + 0.20), wy + 0.76, wz);
       }
     }
   }
 
-  // Rooftop stepped stairwell shaft with windows, water tank, & Lahore details
-  if (rng.chance(0.60)) {
-    const sw = w * 0.54;
-    const sd = d * 0.56;
-    const sh = 2.6 + rng.next() * 2.8;
-    const sx = (rng.next() - 0.5) * w * 0.18;
-    g.add(mesh(box(sw, sh, sd, 0.04), baseMat, { x: sx, y: h + sh / 2 + 0.35, cast: false }));
-    g.add(mesh(box(sw + 0.28, 0.24, sd + 0.28, 0.03), trimMat, { x: sx, y: h + sh + 0.42, cast: false }));
-    g.add(mesh(box(sw + 0.08, 0.90, sd * 0.44, 0.02), winGlassMat, { x: sx, y: h + sh * 0.54 + 0.35, cast: false }));
-    if (tier > 0 && rng.chance(0.5)) {
-      g.add(mesh(sphere(Math.min(sw, sd) * 0.34, 10), goldMat, { x: sx, y: h + sh + 0.55, cast: false }));
-    }
-  } else {
-    g.add(mesh(box(1.5, 0.78, 1.15, 0.03), hvacMat, { x: -w * 0.18, y: h + 0.78, z: 0.2, cast: false }));
-    g.add(mesh(cyl(0.58, 0.58, 1.25, 10), flatMat(0x0ea5e9, { roughness: 0.42 }), { x: w * 0.22, y: h + 1.00, z: -0.2, cast: false }));
-    g.add(mesh(box(1.75, 0.10, 1.05, 0.02), winGlassMat, { x: 0, y: h + 0.56, z: d * 0.18, rx: -0.32, cast: false }));
+  // Ground floor: shop openings under a run of awnings
+  for (let c = 0; c < 3; c++) {
+    const wx = ((c + 0.5) / 3 - 0.5) * w * 0.92;
+    put(w * 0.25, 2.1, 0.2, glassMat, wx, 1.35, front + 0.08);
+    put(w * 0.28, 0.12, 1.3, c % 2 ? trimMat : shutterMat, wx, 2.68, front + 0.65, 0.2);
   }
 
-  // Bake into 2 merged draw calls (matte + glass) so the full Proto-Series skyline stays ultra-fast
-  g.updateMatrixWorld(true);
-  const matteParts = [];
-  const glassParts = [];
-  for (const obj of g.children) {
-    if (!obj.isMesh || !obj.geometry || !obj.material) continue;
-    const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
-    if (geo.hasAttribute('uv')) geo.deleteAttribute('uv');
-    geo.applyMatrix4(obj.matrix);
-    const c = obj.material.color;
-    const n = geo.getAttribute('position').count;
-    const cols = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b; }
-    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    if (obj.material === winGlassMat) glassParts.push(geo);
-    else matteParts.push(geo);
+  // Roof: stair head, water tank on legs, and a small dome on some of the tall ones
+  const sx = (rng.next() - 0.5) * w * 0.3;
+  put(w * 0.36, 2.5, d * 0.40, wallMat, sx, h + 1.45, -d * 0.12);
+  put(w * 0.40, 0.18, d * 0.44, trimMat, sx, h + 2.78, -d * 0.12);
+  if (tier > 0 && rng.chance(0.4)) {
+    g.add(mesh(sphere(w * 0.17, 12), flatMat(0xe9d9b8, { roughness: 0.5 }), { x: sx, y: h + 2.95, z: -d * 0.12, cast: false }));
+    g.add(mesh(cyl(0.02, 0.10, 0.9, 6), flatMat(0xd4a017, { roughness: 0.4 }), { x: sx, y: h + 2.95 + w * 0.17 + 0.35, z: -d * 0.12, cast: false }));
   }
-  g.clear();
-  if (matteParts.length) {
-    g.add(new THREE.Mesh(
-      BufferGeometryUtils.mergeGeometries(matteParts, false),
-      flatMat(0xffffff, { vertexColors: true, roughness: 0.76 })
-    ));
-  }
-  if (glassParts.length) {
-    g.add(new THREE.Mesh(
-      BufferGeometryUtils.mergeGeometries(glassParts, false),
-      winGlassMat
-    ));
-  }
-  return g;
+  const tx = sx > 0 ? -w * 0.30 : w * 0.30;
+  g.add(mesh(cyl(0.62, 0.62, 1.3, 10), flatMat(rng.chance(0.5) ? 0x2f86c1 : 0x3a3f47, { roughness: 0.5 }), { x: tx, y: h + 1.35, z: d * 0.18, cast: false }));
+  put(1.2, 0.5, 1.2, steelMat, tx, h + 0.45, d * 0.18);
+
+  return bakeStatic(g, { singleMesh: true });
 }
 
 /** Atmospheric outer skyline silhouette tower for the city perimeter ring. */
@@ -1505,7 +1399,7 @@ export function setWordLetterFace(obj, letter) {
 }
 
 export const KIT = {
-  buildBlocker, buildLowBarrier, buildOverhead, buildGapEdge, buildTram, buildCapsule,
+  buildBlocker, buildLowBarrier, buildOverhead, buildGapEdge, buildTram, buildCoinField,
   buildSurgeWall, buildPowerup, buildMysteryBox, buildWordLetter, setWordLetterFace,
   buildAwning, buildStall, buildCrates, buildBollard, buildBicycle, buildPuddle, buildSandbags,
   buildColumn, buildWarningLamp, buildCableSpan, buildShopfront, buildMidBuilding, buildGull, buildLighthouse,

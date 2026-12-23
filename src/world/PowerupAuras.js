@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HILL_GLSL, hillUniform } from './Hills.js';
 
 const RIM_VERT_UNIFORMS = `
 uniform vec3 uAuraColor;
@@ -56,6 +57,7 @@ export function buildFresnelAuraMat({
 } = {}) {
   return new THREE.ShaderMaterial({
     uniforms: {
+      uHills: hillUniform,
       uColor: { value: new THREE.Color(color) },
       uColor2: { value: new THREE.Color(color2) },
       uTime: { value: 0 },
@@ -64,14 +66,16 @@ export function buildFresnelAuraMat({
       uScanFreq: { value: scanFreq },
       uFadeEnds: { value: fadeEnds ? 1.0 : 0.0 }
     },
-    vertexShader: `
+    vertexShader: `${HILL_GLSL}
       varying vec3 vNormalView;
       varying vec3 vViewPos;
       varying vec2 vUv;
       void main() {
         vUv = uv;
         vNormalView = normalize(normalMatrix * normal);
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vec4 at = modelMatrix * vec4(position, 1.0);
+        at.y += hillY(at.z);
+        vec4 mv = viewMatrix * at;
         vViewPos = -mv.xyz;
         gl_Position = projectionMatrix * mv;
       }

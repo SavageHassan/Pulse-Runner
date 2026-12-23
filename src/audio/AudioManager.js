@@ -1155,6 +1155,9 @@ const SFX = {
     tone(c, b, t, { type: 'triangle', f0: 660, f1: 740, dur: 0.08, gain: 0.11, filter: { freq: 2100 } });
     tone(c, b, t + 0.11, { type: 'triangle', f0: 680, f1: 780, dur: 0.11, gain: 0.11, filter: { freq: 2100 } });
   },
+  rustle: (c, b, t) => { noise(c, b, t, { dur: 0.16, gain: 0.16, freq: 3800, type: 'highpass' }); noise(c, b, t + 0.09, { dur: 0.10, gain: 0.12, freq: 5200, type: 'highpass' }); },
+  bark: (c, b, t) => { tone(c, b, t, { type: 'sawtooth', f0: 420, f1: 170, dur: 0.13, gain: 0.16, filter: { freq: 1100 } }); noise(c, b, t, { dur: 0.10, gain: 0.12, freq: 900, type: 'lowpass' }); },
+  cuffs: (c, b, t) => { for (const dt of [0, 0.09]) { tone(c, b, t + dt, { type: 'square', f0: 3100, f1: 2300, dur: 0.035, gain: 0.07 }); noise(c, b, t + dt, { dur: 0.04, gain: 0.12, freq: 4200, type: 'highpass' }); } },
   whistle: (c, b, t) => {
     tone(c, b, t, { type: 'sine', f0: 2720, f1: 2920, dur: 0.18, gain: 0.13 });
     tone(c, b, t + 0.04, { type: 'triangle', f0: 2540, f1: 2780, dur: 0.14, gain: 0.07 });

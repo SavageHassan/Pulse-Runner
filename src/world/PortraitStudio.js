@@ -1,184 +1,72 @@
 import * as THREE from 'three';
+import { offRoad } from './Hills.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { COSMETICS, characterMeta } from '../game/Cosmetics.js';
-import { BAKED_RUNNER_PORTRAITS } from '../ui/BakedRunnerPortraits.js';
+import { characterMeta } from '../game/Cosmetics.js';
 import { CharacterRig, loadCharacterGltfForCosmetic } from './CharacterRig.js';
 
-const PORTRAIT_CACHE = new Map();
-let studioRenderer = null;
-let studioScene = null;
-let studioCamera = null;
-let batchPromise = null;
+/**
+ * Draws the runner menu's full-body pictures from the real models. The game only
+ * loads the finished files in public/images/runners, so run this again from the
+ * dev server's console when a runner's look changes:
+ *   (await import('/src/world/PortraitStudio.js')).drawRunner('harbor-standard')
+ */
+const W = 560, H = 840;
+let studio = null;
 
-function getStudio() {
-  if (typeof document === 'undefined') return null;
-  if (!studioRenderer) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 180;
-    canvas.height = 180;
-    studioRenderer = new THREE.WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-      preserveDrawingBuffer: true,
-      powerPreference: 'high-performance'
-    });
-    studioRenderer.setPixelRatio(1);
-    studioRenderer.setSize(180, 180, false);
-    studioRenderer.outputColorSpace = THREE.SRGBColorSpace;
-    studioRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-    studioRenderer.toneMappingExposure = 1.12;
-    studioRenderer.setClearColor(0x000000, 0);
+/** How each of them likes to stand. Hands are in metres from the feet: x to their left, y up, z forward. */
+const hip = (s) => ({ at: [s * 0.21, 0.97, 0.05], k: 1 });
+const STANCE = {
+  'harbor-standard': { yaw: 0.30, x: -0.2, kiteHand: 1, pose: { L: { at: [0.34, 1.08, 0.26], k: 1 }, R: hip(-1), chest: [0, -0.1, 0.04], head: [-0.04, 0.12, -0.05], legL: [-0.12, 0.16, 0.10], legR: [0.04, 0, -0.08] } },
+  'tram-works': { yaw: -0.30, pose: { L: hip(1), R: hip(-1), chest: [0, 0.12, -0.05], head: [-0.03, 0.1, 0.10], legR: [-0.18, 0.26, -0.10] } },
+  seaglass: { yaw: 0.22, pose: { L: { at: [-0.10, 1.14, 0.23], k: 1 }, R: { at: [0.13, 1.19, 0.19], k: 1 }, chest: [-0.06, 0, 0], head: [-0.05, -0.1, 0.05], legL: [0, 0, 0.12], legR: [0, 0, -0.12] } },
+  'basant-queen': { yaw: -0.25, pose: { R: { at: [-0.34, 1.78, 0.10], k: 1 }, L: hip(1), chest: [-0.04, 0.05, 0.07], head: [-0.08, 0, -0.08], legL: [-0.14, 0.22, 0.04] } },
+  'neon-amina': { yaw: 0.35, pose: { R: { at: [-0.20, 1.50, 0.24], k: 1 }, L: { at: [0.42, 0.98, 0.06], k: 1 }, chest: [0.02, -0.12, -0.08], head: [0, 0.06, 0.14], legR: [-0.10, 0.18, -0.16], legL: [0.05, 0, 0.10] } },
+  'noor-mughal': { yaw: -0.28, pose: { L: { at: [-0.02, 1.05, 0.24], k: 1 }, R: { at: [0.03, 1.02, 0.24], k: 1 }, chest: [-0.05, 0.1, 0], head: [-0.06, 0.1, 0] } },
+  'cyber-bot': { yaw: 0.30, pose: { L: { at: [0.34, 0.86, 0.10], k: 1 }, R: { at: [-0.34, 0.86, 0.10], k: 1 }, chest: [-0.05, 0, 0], legL: [0, 0, 0.16], legR: [0, 0, -0.16] } },
+  'trex-mascot': { yaw: 0.62, scale: 0.72, x: -0.1 },
+  'cricket-star': { yaw: -0.26, pose: { R: { at: [-0.30, 1.86, 0.08], k: 1 }, L: hip(1), chest: [-0.06, 0, 0.06], head: [-0.10, 0, 0], legL: [0, 0, 0.12], legR: [0, 0, -0.10] } },
+  'sufi-dervish': { yaw: 0.25, pose: { R: { at: [-0.42, 1.62, 0.10], k: 1 }, L: { at: [0.46, 1.02, 0.12], k: 1 }, chest: [0, 0, -0.08], head: [-0.05, 0, 0.16] } },
+  'ustad-ji': { yaw: -0.30, pose: { L: hip(1), R: { at: [-0.10, 1.44, 0.22], k: 1 }, chest: [0, 0.08, 0], head: [0.05, 0, -0.06], legR: [-0.10, 0.14, -0.08] } },
+  'inspector-chacha': { yaw: 0.25, pose: { R: { at: [-0.13, 1.63, 0.15], k: 1 }, L: { at: [0.24, 0.88, 0.02], k: 1 }, chest: [-0.06, 0, 0] } },
+  'storm-courier': { yaw: -0.35, pose: { L: { at: [0.20, 1.16, 0.34], k: 1 }, R: { at: [-0.32, 0.95, 0.02], k: 1 }, chest: [0.08, 0.18, 0], head: [-0.04, -0.12, 0], crouch: 0.16, legL: [-0.16, 0.10, 0.12], legR: [0.12, 0.04, -0.14] } },
+  terracotta: { yaw: 0.32, pose: { L: { at: [0.32, 1.80, 0.08], k: 1 }, R: hip(-1), chest: [-0.05, 0, -0.07], head: [-0.05, 0, 0.10], legR: [-0.16, 0.24, -0.08] } }
+};
 
-    studioScene = new THREE.Scene();
-    try {
-      const pmrem = new THREE.PMREMGenerator(studioRenderer);
-      const envTex = pmrem.fromScene(new RoomEnvironment(studioRenderer), 0.04).texture;
-      studioScene.environment = envTex;
-      studioScene.environmentIntensity = 0.9;
-      pmrem.dispose();
-    } catch {}
-    const hemi = new THREE.HemisphereLight(0xfff6e5, 0x22304a, 1.4);
-    const key = new THREE.DirectionalLight(0xfff1d6, 2.15);
-    key.position.set(2.2, 3.6, 3.2);
-    const fill = new THREE.DirectionalLight(0x7dd3fc, 0.95);
-    fill.position.set(-2.6, 2.0, 2.2);
-    const rim = new THREE.DirectionalLight(0xfde047, 1.15);
-    rim.position.set(-1.4, 2.8, -2.4);
-    studioScene.add(hemi, key, fill, rim);
-
-    studioCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 30);
-  }
-  return { renderer: studioRenderer, scene: studioScene, camera: studioCamera };
+function openStudio() {
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(W, H, false);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.setClearColor(0x000000, 0);
+  const scene = new THREE.Scene();
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.45;
+  const light = (hex, power, ...at) => { const l = new THREE.DirectionalLight(hex, power); l.position.set(...at); scene.add(l); };
+  scene.add(new THREE.HemisphereLight(0xfff6e5, 0x54406a, 0.8));
+  light(0xfff1d6, 2.5, 2.2, 3.6, 3.2);
+  light(0x9fd8ff, 0.6, -2.6, 2.0, 2.2);
+  light(0xffe2a0, 1.8, -1.6, 2.8, -2.4);
+  return { renderer, scene, camera: new THREE.PerspectiveCamera(18, W / H, 0.1, 30) };
 }
 
-function measureModelBox(root) {
-  root.updateMatrixWorld(true);
-  const box = new THREE.Box3();
-  let count = 0;
-  root.traverse((o) => {
-    if (!o.isSkinnedMesh) return;
-    try {
-      o.computeBoundingBox();
-      if (o.boundingBox) {
-        box.union(o.boundingBox.clone().applyMatrix4(o.matrixWorld));
-        count++;
-      }
-    } catch {}
-  });
-  if (count === 0 || !Number.isFinite(box.min.y) || box.max.y <= box.min.y) {
-    box.setFromObject(root);
-  }
-  return box;
-}
-
-function resolvePortraitUrl(url) {
-  if (url && typeof window !== 'undefined' && window.__INLINE_IMAGES__) {
-    const clean = url.replace(/^\.\//, '');
-    if (window.__INLINE_IMAGES__[clean]) return window.__INLINE_IMAGES__[clean];
-  }
-  return url;
-}
-
-export function getCachedPortrait(cosmeticId) {
-  if (PORTRAIT_CACHE.has(cosmeticId)) return PORTRAIT_CACHE.get(cosmeticId);
-  if (BAKED_RUNNER_PORTRAITS[cosmeticId]) return BAKED_RUNNER_PORTRAITS[cosmeticId];
-  const meta = characterMeta(cosmeticId);
-  return resolvePortraitUrl(meta?.portraitUrl || null);
-}
-
-export async function renderCharacterPortrait(cosmeticId, { skipStaticUrl = false } = {}) {
-  if (PORTRAIT_CACHE.has(cosmeticId)) {
-    const cached = PORTRAIT_CACHE.get(cosmeticId);
-    if (!skipStaticUrl || (typeof cached === 'string' && cached.startsWith('data:'))) {
-      return cached;
-    }
-  }
-  if (!skipStaticUrl) {
-    if (BAKED_RUNNER_PORTRAITS[cosmeticId]) {
-      return BAKED_RUNNER_PORTRAITS[cosmeticId];
-    }
-    const metaPortrait = resolvePortraitUrl(characterMeta(cosmeticId)?.portraitUrl);
-    if (metaPortrait) {
-      return metaPortrait;
-    }
-  }
-  const studio = getStudio();
-  if (!studio) return null;
-
-  const gltf = await loadCharacterGltfForCosmetic(cosmeticId);
-  if (!gltf) return null;
-
-  const rig = new CharacterRig(gltf, { cosmeticId });
+/** A full-length picture on a clear background, feet always on the same line. Resolves to a WebP data URL. */
+export async function drawRunner(id) {
+  studio ||= openStudio();
+  const gltf = await loadCharacterGltfForCosmetic(id), { yaw, x = 0, scale = 1, pose, kiteHand } = STANCE[id];
+  const rig = new CharacterRig(gltf, { cosmeticId: id });
   if (rig.blob) rig.blob.visible = false;
-  // Use idle pose so arms rest naturally at sides with zero T-pose artifacts
   rig.setState('idle');
-  rig.update(0.32, {
-    mode: 'idle',
-    speed: 0,
-    dt: 0.32,
-    lean: 0,
-    y: 0,
-    groundY: 0,
-    vy: 0,
-    squash: 0
-  });
-
-  const meta = characterMeta(cosmeticId);
-  const yaw = meta?.modelStyle === 'dino' ? 0.56 : 0.32;
-  rig.root.rotation.y = yaw;
+  for (let i = 0; i < 4; i++) rig.update(0.1, { mode: 'idle', speed: 0, y: 0, groundY: 0, pose, kiteHand, noKite: !kiteHand });
+  const tall = (characterMeta(id).targetHeight || 1.64) * scale;
+  rig.root.position.set(x, 0, 0);
+  rig.root.rotation.set(0, yaw, 0);
+  rig.root.scale.multiplyScalar(scale);
   studio.scene.add(rig.root);
-
-  try {
-    const box = measureModelBox(rig.root);
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
-
-    const h = Math.max(0.8, size.y);
-    const w = Math.max(0.5, size.x, size.z);
-    const dist = meta?.modelStyle === 'dino' ? Math.max(h * 1.25, w * 1.30) : Math.max(h * 1.65, w * 1.85);
-    const lookY = box.min.y + h * 0.53;
-
-    studio.camera.position.set(center.x + dist * 0.08, lookY + h * 0.06, center.z + dist);
-    studio.camera.lookAt(center.x, lookY, center.z);
-    studio.camera.updateProjectionMatrix();
-
-    studio.renderer.clear();
-    studio.renderer.render(studio.scene, studio.camera);
-    const url = studio.renderer.domElement.toDataURL('image/png');
-    PORTRAIT_CACHE.set(cosmeticId, url);
-    return url;
-  } catch {
-    return null;
-  } finally {
-    studio.scene.remove(rig.root);
-    rig.dispose();
-  }
-}
-
-export function generateCosmeticPortraits(onEachPortrait) {
-  if (typeof document === 'undefined') return Promise.resolve();
-  for (const [id, url] of PORTRAIT_CACHE.entries()) {
-    onEachPortrait?.(id, url);
-  }
-  if (batchPromise) return batchPromise;
-
-  batchPromise = (async () => {
-    for (const c of COSMETICS) {
-      if (!PORTRAIT_CACHE.has(c.id)) {
-        const url = await renderCharacterPortrait(c.id);
-        if (url) onEachPortrait?.(c.id, url);
-        // Yield a frame between renders so menu UI scrolling stays smooth
-        await new Promise((r) => requestAnimationFrame(r));
-      } else {
-        onEachPortrait?.(c.id, PORTRAIT_CACHE.get(c.id));
-      }
-    }
-  })().finally(() => {
-    batchPromise = null;
-  });
-
-  return batchPromise;
+  const mid = Math.max(1.02, tall * 0.55);
+  studio.camera.position.set(0, mid + 0.22, 6.9);
+  studio.camera.lookAt(0, mid, 0);
+  offRoad(() => studio.renderer.render(studio.scene, studio.camera));
+  studio.scene.remove(rig.root);
+  rig.dispose();
+  return studio.renderer.domElement.toDataURL('image/webp', 0.9);
 }

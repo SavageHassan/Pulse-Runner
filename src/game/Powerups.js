@@ -95,7 +95,7 @@ export class PowerupState {
   _dur(id) {
     const def = POWERUPS[id];
     const lv = this.upgrades?.[id] || 1;
-    return def ? def.duration(lv) : 0;
+    return def ? def.duration(lv) * (1 + (this.perkTime || 0)) : 0;
   }
 
   grant(id) {

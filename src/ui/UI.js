@@ -1,4 +1,4 @@
-import { computeTotalXp, getMedalProgress, getBadgeStatuses, medalShieldSvg } from '../game/Medals.js';
+import { renderMedalSvg } from './ProgressionArt.js';
 import { t, applyStaticStrings } from './i18n.js';
 import { COSMETICS, cosmeticById, characterMeta, unlockProgress } from '../game/Cosmetics.js';
 import { POWERUPS, POWERUP_IDS } from '../game/Powerups.js';
@@ -7,7 +7,6 @@ import { ART_ASSETS } from '../world/ArtAssets.js';
 import { MENU_ART } from '../world/MenuArt.js';
 import { STORY_PANELS } from '../world/StoryArt.js';
 import { LAHORE_NODES, LAHORE_NODE_LIST, renderLahoreMiniMap, renderFullLahoreMap } from '../world/LahoreMap.js';
-import { getCachedPortrait, generateCosmeticPortraits, renderCharacterPortrait } from '../world/PortraitStudio.js';
 import { svgIcon } from './Icons.js';
 import { ProgressionUI } from './ProgressionUI.js';
 
@@ -34,7 +33,7 @@ export class UI {
       caps: $('hud-caps'), beat: $('hud-beat'), ghost: $('hud-ghost'), ghostText: $('hud-ghost-text'),
       toasts: $('toasts'), fork: $('fork-prompt'), fps: $('fps'),
       surgeRail: $('surge-rail'), surgeFill: $('surge-fill'), surgeGap: $('surge-gap'),
-      surgeEdge: $('surge-edge'), puRow: $('pu-row'),
+      hint: $('run-hint'), puRow: $('pu-row'),
       dashBtn: $('btn-dash'), dashCount: $('dash-count'), dashRing: $('dash-ring'),
       homeCoins: $('home-coins'), homeBest: $('home-best'), homeFar: $('home-far'), homeRuns: $('home-runs'), homeNotice: $('home-notice'), rush: $('hud-rush')
     };
@@ -57,7 +56,24 @@ export class UI {
     click('btn-story-back', () => this.show('home'));
     click('btn-story-cutscene', () => this.playCutscene(() => this.show('home')));
     click('btn-story-run', () => this.bus.emit('ui:play'));
-    click('btn-tutorial', () => this.bus.emit('ui:tutorial'));
+    const help = (from) => {
+      this.helpReturn = from;
+      $('btn-tut-start').hidden = from === 'pause';
+      this.show('tutorial');
+    };
+    click('btn-tutorial', () => help(this.settingsReturn === 'pause' ? 'pause' : 'home'));
+    click('btn-pause-help', () => help('pause'));
+    click('btn-tut-back', () => this.show(this.helpReturn || 'home'));
+    // Escape closes whatever is open, topmost first; P also ends a pause
+    window.addEventListener('keydown', (e) => {
+      const resume = this.current === 'pause' && e.key.toLowerCase() === 'p';
+      if ((e.key !== 'Escape' && !resume) || e.repeat || !this.current || this.current === 'home') return;
+      e.stopImmediatePropagation();   // or the run would read the same press as "pause"
+      const modal = $('prog-medal-detail');
+      if (modal && !modal.hidden) { this.progressionUI.closeMedalDetail(); return; }
+      if (this.current === 'pause') { this.bus.emit('ui:resume'); return; }
+      this.screens[this.current]?.querySelector('[data-back], [id$="-back"]')?.click();
+    });
     click('btn-tut-start', () => this.bus.emit('ui:tutorialDone'));
     click('btn-pause', () => this.bus.emit('ui:pause'));
     // The Dash control is deliberately not routed through the generic click
@@ -85,8 +101,6 @@ export class UI {
     click('btn-tap-stage', () => this.bus.emit('ui:play'));
     click('btn-top-revives', () => { this.shopReturn = 'home'; this.bus.emit('ui:openShop'); this.show('shop'); });
     click('btn-top-coins', () => { this.shopReturn = 'home'; this.bus.emit('ui:openShop'); this.show('shop'); });
-    click('btn-top-missions', () => this.show('goals'));
-    click('btn-daily-nav', () => { this.bus.emit('ui:openDaily'); this.show('daily'); });
     click('btn-districts', () => this.show('story'));
     // Inject Nano Banana transparent 3D graffiti logo & 4 illustrated bottom nav tiles!
     const setImg = (id, src) => { const el = $(id); if (el && src) el.src = src; };
@@ -94,20 +108,27 @@ export class UI {
     setImg('nb-nav-missions', MENU_ART.missions);
     setImg('nb-nav-runners', MENU_ART.runners);
     setImg('nb-nav-shop', MENU_ART.shop);
-    setImg('nb-nav-rewards', MENU_ART.rewards);
+    $('nav-badge-art').innerHTML = renderMedalSvg('marathon_runner', 'gold', 52);
     click('btn-quit', () => this.bus.emit('ui:quit'));
     click('btn-retry', () => this.bus.emit('ui:play'));
     click('btn-home', () => this.bus.emit('ui:home'));
     click('btn-res-shop', () => { this.shopReturn = 'results'; this.bus.emit('ui:openShop'); this.show('shop'); });
     click('btn-res-runners', () => { this.cosReturn = 'results'; this.show('cosmetics'); });
-    click('btn-progression', () => { this.progReturn = 'home'; this.progressionUI.render(); this.show('progression'); });
-    click('btn-res-prog', () => { this.progReturn = 'results'; this.progressionUI.render(); this.show('progression'); });
+    const openProg = (from, tab) => {
+      this.progReturn = from;
+      this.progressionUI.activeTab = tab;
+      this.progressionUI.render();
+      this.show('progression');
+    };
+    click('btn-progression', () => openProg('home', 'rank'));
+    click('btn-badges', () => openProg('home', 'medals'));
+    click('btn-res-prog', () => openProg('results', 'medals'));
     click('btn-prog-back', () => {
       const ret = this.progReturn || 'home';
       this.progReturn = 'home';
       this.show(ret);
     });
-    click('btn-goals', () => this.show('goals'));
+    click('btn-goals', () => { this.progressionUI.renderChallenges(); this.show('goals'); });
     click('btn-goals-back', () => this.show('home'));
     click('btn-cosmetics', () => { this.cosReturn = 'home'; this.show('cosmetics'); });
     click('btn-cos-back', () => {
@@ -137,7 +158,8 @@ export class UI {
     this.current = name;
     if (name !== null) this.setForkPrompt(false);
     if (name === 'cosmetics') {
-      generateCosmeticPortraits((id, url) => this._applyPortrait(id, url));
+      if (this._wornRunner) this._viewRunner(this._wornRunner);
+      $('cosmetic-grid').querySelector('.view')?.scrollIntoView({ block: 'nearest' });
     }
     this.bus.emit('ui:screen', name);
   }
@@ -151,6 +173,12 @@ export class UI {
     if (!document.getElementById('lahore-minimap')?.innerHTML) this.updateMiniMap('junction', new Set(['junction']));
     this.current = null;
     this.bus.emit('ui:screen', null);
+  }
+
+  /** Story moments: film bars instead of the score, until play starts. */
+  setCinematic(on, canSkip = true) {
+    this.hud.dataset.skip = canSkip ? t('hud.skip') : '';
+    this.hud.classList.toggle('cine', on);
   }
 
   // ----------------------------------------------------------------- HUD ---
@@ -173,7 +201,27 @@ export class UI {
     this.el.ghostText.textContent = `${ahead ? '+' : ''}${deltaMetres.toFixed(0)} m`;
     this.el.ghost.style.color = ahead ? 'var(--seaglass)' : '#ffd0c6';
   }
-  setSurge() {}
+  /** How far back Chacha is, and whether the next trip ends the run. */
+  setSurge(s, hot = false) {
+    const { surgeRail: rail, surgeFill: fill, surgeGap: gap } = this.el;
+    if (!s) { rail.hidden = true; return; }
+    const text = hot ? 'TRIP = CAUGHT' : `${Math.round(s.gap)} m`, near = hot || s.threat > 0, pct = Math.round(s.meter * 100);
+    const key = `${text}|${near}|${pct}`;
+    if (key === this._surgeKey && !rail.hidden) return;
+    this._surgeKey = key;
+    rail.hidden = false;
+    rail.classList.toggle('near', near);
+    fill.style.width = `${pct}%`;
+    gap.textContent = text;
+  }
+
+  /** One-line lesson over the road; null clears it. */
+  setHint(text) {
+    if (text === this._hint) return;
+    this._hint = text;
+    this.el.hint.hidden = !text;
+    this.el.hint.textContent = text || '';
+  }
 
   setForkPrompt(dist, leftName, rightName, isThreeWay = false) {
     const el = this.el.fork;
@@ -325,18 +373,15 @@ export class UI {
     const revEl = $('home-revives');
     if (revEl) revEl.textContent = profile.revives ?? 2;
     const allG = [...(profile.goals?.daily || []), ...(profile.goals?.weekly || [])];
-    const doneG = allG.filter((g) => g.done).length;
-    const mBar = $('home-mission-bar');
-    const mTxt = $('home-mission-text');
-    if (mBar && allG.length) mBar.style.width = `${Math.max(12, Math.round((doneG / allG.length) * 100))}%`;
-    if (mTxt) mTxt.textContent = `${doneG}/${allG.length || 5}`;
+    const snap = progressionSnap || this.progressionUI.manager?.getSnapshot();
+    const mDot = $('missions-dot');
+    if (mDot) mDot.hidden = !(allG.some((g) => g.done && !g.claimed) || snap?.dailyChallenges.some((c) => c.completed && !c.claimed));
     const dDot = $('daily-dot');
     if (dDot) dDot.hidden = (profile.dailyReward?.lastDay === dayKey());
     this.el.homeFar.textContent = `${Math.floor(profile.stats.farthest)}m`;
     this.el.homeRuns.textContent = profile.stats.runs;
     this.el.homeNotice.textContent = notices.join(' ');
-    if (progressionSnap) this.progressionUI.updateHomeBadge(progressionSnap);
-    else if (this.progressionUI.manager) this.progressionUI.updateHomeBadge(this.progressionUI.manager.getSnapshot());
+    this.progressionUI.updateHomeBadge(snap);
   }
 
   // ------------------------------------------------------------ results ----
@@ -422,7 +467,7 @@ export class UI {
     card.hidden = true;
   }
 
-  showResults({ score, distance, capsules, best, isPB, notes, beatName, crashKind, profile, runXp = 0, rankUp = false, progressionSummary = null, progressionSnap = null }) {
+  showResults({ score, distance, capsules, best, isPB, notes, beatName, crashKind, profile, progressionSummary = null, progressionSnap = null }) {
     this._lastProfile = profile;
     this._lastResults = { score, distance, capsules, best, isPB };
     try { this.progressionUI.renderPostRunSummary(progressionSummary, progressionSnap); } catch {}
@@ -436,60 +481,11 @@ export class UI {
     const finalCaps = Math.max(0, Math.floor(capsules || 0));
     const finalBest = Math.max(0, Math.floor(best || 0));
 
-    // Rank & dynamic Lahore dispatch so every post-run screen feels fresh
-    const rank =
-      finalScore >= 12000 ? 'SHAHI GUDDA LEGEND' :
-      finalScore >= 6000 ? 'GULBERG PHANTOM' :
-      finalScore >= 2500 ? 'CANAL DAREDEVIL' :
-      finalScore >= 900 ? 'ANARKALI SPRINTER' :
-      'BASANT ROOKIE';
-    const medalStats = profile?.stats || {};
-    const medalProg = getMedalProgress(computeTotalXp(medalStats));
     const rankEl = $('res-rank');
-    if (rankEl) {
-      rankEl.textContent = `${medalProg.tier.short} TIER`;
-      rankEl.style.background = `linear-gradient(180deg, ${medalProg.tier.colorLight}, ${medalProg.tier.color})`;
-      rankEl.style.color = '#0f172a';
-    }
-    const medalCard = $('res-medal-card');
-    if (medalCard) {
-      medalCard.hidden = !!progressionSummary;
-      medalCard.style.setProperty('--tier-color', medalProg.tier.color);
-      medalCard.style.setProperty('--tier-glow', medalProg.tier.glow);
-      medalCard.classList.toggle('is-rank-up', !!rankUp);
-      const shieldEl = $('res-medal-shield');
-      if (shieldEl) shieldEl.innerHTML = medalShieldSvg(medalProg.tier, 46);
-      const nameEl = $('res-medal-name');
-      if (nameEl) nameEl.textContent = medalProg.tier.name;
-      const gainEl = $('res-medal-xp-gain');
-      if (gainEl) gainEl.textContent = `+${Math.max(0, Math.floor(runXp))} XP`;
-      const upEl = $('res-medal-up');
-      if (upEl) upEl.hidden = !rankUp;
-      const barEl = $('res-medal-bar');
-      if (barEl) {
-        barEl.style.width = `${medalProg.pct}%`;
-        barEl.style.background = `linear-gradient(90deg, ${medalProg.tier.color}, ${medalProg.tier.colorLight})`;
-      }
-      const subEl = $('res-medal-sub');
-      if (subEl) {
-        subEl.textContent = medalProg.isMax
-          ? `${medalProg.xp.toLocaleString()} XP | MAX TIER REACHED`
-          : `${medalProg.intoXp.toLocaleString()} / ${medalProg.spanXp.toLocaleString()} XP to ${medalProg.next.name}`;
-      }
-      const badgeRow = $('res-badge-row');
-      if (badgeRow) {
-        const badges = getBadgeStatuses(medalStats);
-        badgeRow.innerHTML = badges.map((b) => {
-          const dots = [1, 2, 3, 4].map((lv) =>
-            `<i class="${lv <= b.level ? 'on' : ''}" style="${lv <= b.level ? `background:${b.tierColor}` : ''}"></i>`
-          ).join('');
-          return `<div class="res-badge-chip${b.level > 0 ? ' has-lv' : ''}" title="${b.label}: ${b.tierName}${b.nextGoal ? ` (next: ${b.nextGoal}${b.unit})` : ' (MAX)'}">
-            <span class="rb-ico">${svgIcon(b.icon, 16)}</span>
-            <span class="rb-lbl">${b.label}</span>
-            <span class="rb-dots">${dots}</span>
-          </div>`;
-        }).join('');
-      }
+    if (rankEl && progressionSnap) {
+      const cur = progressionSnap.rankProgress.current;
+      rankEl.textContent = cur.title.toUpperCase();
+      rankEl.style.background = `linear-gradient(180deg, ${cur.palette[0]}, ${cur.palette[1]})`;
     }
 
     const runnerFull = cosmeticById(profile?.cosmetics?.selected || 'harbor-standard')?.name || 'Rumi';
@@ -649,9 +645,11 @@ export class UI {
   showOfficerCallout(msg, who = 'RAILWAY OFFICER') {
     const el = $('officer-callout');
     if (!el) return;
-    if ($('callout-img') && ART_ASSETS.officerPortrait) $('callout-img').src = ART_ASSETS.officerPortrait;
+    const img = $('callout-img');
+    if (img && ART_ASSETS.officerPortrait) { img.src = ART_ASSETS.officerPortrait; img.hidden = !/chacha/i.test(who); }
     if ($('callout-who')) $('callout-who').textContent = who;
-    if ($('callout-msg')) $('callout-msg').textContent = msg;
+    // Some lines already carry the speaker's name; the box prints it above
+    if ($('callout-msg')) $('callout-msg').textContent = msg.replace(/^[A-Z ]+:\s*"?(.*?)"?$/, '$1');
     el.hidden = false;
     clearTimeout(this._calloutTimer);
     this._calloutTimer = setTimeout(() => { el.hidden = true; }, 4800);
@@ -682,111 +680,44 @@ export class UI {
       : `${svgIcon('flame', 13)} RUSH ${Math.floor(pct)}%`;
   }
 
-  _setPortraitImg(img, frame, id, url) {
-    if (!img || !url) return;
-    if (img.getAttribute('src') === url && img.complete && img.naturalWidth > 0) {
-      img.classList.add('ready');
-      frame?.classList.add('has-img');
-      return;
-    }
-    img.onload = () => {
-      img.classList.add('ready');
-      frame?.classList.add('has-img');
-    };
-    img.onerror = () => {
-      img.classList.remove('ready');
-      frame?.classList.remove('has-img');
-      img.removeAttribute('src');
-      if (img.dataset.fallbackTried) return;
-      img.dataset.fallbackTried = '1';
-      renderCharacterPortrait(id, { skipStaticUrl: true }).then((dataUrl) => {
-        if (dataUrl && img.isConnected) {
-          this._setPortraitImg(img, frame, id, dataUrl);
-        }
-      });
-    };
-    img.src = url;
-    if (img.complete && img.naturalWidth > 0) {
-      img.classList.add('ready');
-      frame?.classList.add('has-img');
-    }
-  }
-
-  _applyPortrait(id, url) {
-    if (!url) return;
-    const grid = $('cosmetic-grid');
-    if (!grid) return;
-    const img = grid.querySelector(`img[data-portrait-id="${id}"]`);
-    if (!img) return;
-    const frame = img.closest('.cos-portrait');
-    this._setPortraitImg(img, frame, id, url);
-  }
-
   // --------------------------------------------------------- cosmetics -----
-  renderCosmetics(profile, onSelect, onBuy) {
+  renderCosmetics(profile, onSelect) {
     const grid = $('cosmetic-grid');
     if (!grid) return;
-    grid.textContent = '';
+    const hadFocus = grid.contains(document.activeElement);
+    grid.replaceChildren(...COSMETICS.map((c) => {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'rm-tile';
+      tile.dataset.id = c.id;
+      tile.classList.toggle('sel', profile.cosmetics.selected === c.id);
+      tile.innerHTML = `<img src="./images/runners/${c.id}.webp" alt="" width="560" height="840" decoding="async"><i>${svgIcon('check', 15)}</i><b>${c.name.split(' - ')[0]}</b>`;
+      tile.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); this._viewRunner(c.id); });
+      return tile;
+    }));
+    $('rm-count').textContent = COSMETICS.length;
+    $('rm-pick').onclick = () => { this.bus.emit('sfx', 'ui'); onSelect(this._viewed); };
+    this._wornRunner = profile.cosmetics.selected;
+    this._viewRunner(this._wornRunner);
+    if (hadFocus) grid.querySelector('.view')?.focus();
+  }
 
-    for (const c of COSMETICS) {
-      const sel = profile.cosmetics.selected === c.id;
-      const card = document.createElement('button');
-      card.className = `card cos-card${sel ? ' sel' : ''}`;
-      card.type = 'button';
-
-      const portrait = document.createElement('div');
-      portrait.className = 'cos-portrait';
-      const fallback = document.createElement('span');
-      fallback.className = 'cos-portrait-ph';
-      fallback.innerHTML = svgIcon('runner', 34);
-      const av = document.createElement('img');
-      av.alt = c.name;
-      av.setAttribute('data-portrait-id', c.id);
-      const cached = getCachedPortrait(c.id);
-      if (cached) {
-        this._setPortraitImg(av, portrait, c.id, cached);
-      }
-      portrait.append(fallback, av);
-
-      const sw = document.createElement('div');
-      sw.className = 'swatches';
-      for (const col of [c.jacket, c.accent, c.trousers, c.capsule]) {
-        const i = document.createElement('i');
-        i.style.background = `#${col.toString(16).padStart(6, '0')}`;
-        sw.appendChild(i);
-      }
-
-      const b = document.createElement('b');
-      b.className = 'cos-name';
-      b.innerHTML = `${c.name}${sel ? ` ${svgIcon('check', 14)}` : ''}`;
-
-      const meta = characterMeta(c.id);
-      const role = document.createElement('small');
-      role.className = 'cos-role';
-      role.textContent = meta.role || '';
-
-      const sig = document.createElement('small');
-      sig.className = 'cos-sig';
-      sig.innerHTML = `${svgIcon('hyper', 12)} <span>${meta.specialName}: ${meta.specialBlurb}</span>`;
-
-      const s2 = document.createElement('small');
-      s2.className = 'cos-blurb';
-      s2.textContent = c.blurb;
-
-      const status = document.createElement('span');
-      status.className = `cos-status${sel ? ' equipped' : ''}`;
-      status.innerHTML = sel ? `EQUIPPED ${svgIcon('check', 12)}` : 'SELECT RUNNER';
-
-      card.append(portrait, b, role, sw, sig, s2, status);
-      card.addEventListener('click', () => {
-        this.bus.emit('sfx', 'ui');
-        onSelect(c.id);
-      });
-      grid.appendChild(card);
-    }
-
-    if (this.current === 'cosmetics') {
-      generateCosmeticPortraits((id, url) => this._applyPortrait(id, url));
+  /** Bring one runner to the front of the menu. They are not chosen until the button is pressed. */
+  _viewRunner(id) {
+    const c = cosmeticById(id), meta = characterMeta(id), worn = id === this._wornRunner, hero = $('rm-hero');
+    if (this._viewed !== id) { hero.classList.remove('in'); void hero.offsetWidth; hero.classList.add('in'); }
+    this._viewed = id;
+    hero.src = `./images/runners/${id}.webp`;
+    hero.alt = c.blurb;
+    $('rm-name').textContent = c.name.split(' - ')[0];
+    $('rm-role').textContent = meta.role;
+    $('rm-power').innerHTML = `${svgIcon('hyper', 16)}<span><b>${meta.specialName}</b>${meta.specialBlurb}</span>`;
+    const pick = $('rm-pick');
+    pick.innerHTML = worn ? `${svgIcon('check', 20)} ${t('cos.selected')}` : t('cos.select');
+    pick.disabled = worn;
+    for (const tile of $('cosmetic-grid').children) {
+      tile.classList.toggle('view', tile.dataset.id === id);
+      tile.setAttribute('aria-pressed', tile.dataset.id === id);
     }
   }
 
@@ -801,7 +732,7 @@ export class UI {
     // Revive token pack card
     const revCard = document.createElement('div');
     revCard.className = 'shop-card';
-    revCard.innerHTML = `<b>${svgIcon('bolt', 16)} Revive Token (Owned: ${profile.revives || 0})</b><small>Continue running right where you fell with brief invulnerability.</small>`;
+    revCard.innerHTML = `<b>${svgIcon('bolt', 16)} Revive</b><small>You have ${profile.revives || 0}</small><small>Continue running right where you fell with brief invulnerability.</small>`;
     const revBtn = document.createElement('button');
     revBtn.className = 'btn btn-primary';
     revBtn.type = 'button';
@@ -821,7 +752,7 @@ export class UI {
       const card = document.createElement('div');
       card.className = 'shop-card';
       const art = id === 'rickshaw' && ART_ASSETS.rickshawPortrait ? `<img src="${ART_ASSETS.rickshawPortrait}" alt="Rickshaw" style="width:52px;height:52px;border-radius:10px;object-fit:cover;float:right;margin-left:8px;border:2px solid #facc15">` : '';
-      card.innerHTML = `${art}<b>${svgIcon(id, 16)} ${def.name} (Lv ${lv}/5)</b><small>${def.blurb}</small>`;
+      card.innerHTML = `${art}<b>${svgIcon(id, 16)} ${def.name}</b><span class="lv-pips" role="img" aria-label="Level ${lv} of 5">${[1, 2, 3, 4, 5].map((n) => `<i${n <= lv ? ' class="on"' : ''}></i>`).join('')}</span><small>${def.blurb}</small>`;
       const btn = document.createElement('button');
       btn.className = lv >= 5 ? 'btn btn-quiet' : 'btn btn-primary';
       btn.type = 'button';
@@ -878,7 +809,6 @@ export class UI {
 
   // ------------------------------------------------------------- goals -----
   renderGoals(goals, onClaim) {
-    const claimed = new Set(goals.profile.claimedGoals || []);
     const draw = (listEl, items) => {
       if (!listEl) return;
       listEl.textContent = '';
@@ -900,7 +830,7 @@ export class UI {
         val.innerHTML = g.done ? svgIcon('check', 15) : `${Math.floor(g.progress).toLocaleString()}/${g.target.toLocaleString()}`;
         head.append(name, val);
         const small = document.createElement('small');
-        small.innerHTML = `Reward: ${svgIcon('coin', 12)} +${g.reward} coins`;
+        small.innerHTML = `Reward: ${svgIcon('coin', 12)} +${g.reward} coins and +1x score`;
         const bar = document.createElement('div');
         bar.className = 'bar';
         const fill = document.createElement('i');
@@ -908,7 +838,7 @@ export class UI {
         bar.appendChild(fill);
         li.append(head, small, bar);
 
-        if (g.done && !claimed.has(g.key) && onClaim) {
+        if (g.done && !g.claimed && onClaim) {
           const btn = document.createElement('button');
           btn.className = 'btn btn-primary';
           btn.type = 'button';
@@ -918,7 +848,7 @@ export class UI {
           btn.innerHTML = `Claim ${svgIcon('coin', 13)} +${g.reward} Coins`;
           btn.addEventListener('click', () => { this.bus.emit('sfx', 'ui'); onClaim(g); });
           li.appendChild(btn);
-        } else if (g.done && claimed.has(g.key)) {
+        } else if (g.claimed) {
           const tag = document.createElement('small');
           tag.style.color = '#4ade80';
           tag.innerHTML = `Reward Claimed ${svgIcon('check', 12)}`;

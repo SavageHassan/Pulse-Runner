@@ -24,8 +24,8 @@ const GradeShader = {
     tDiffuse: { value: null },
     uVignette: { value: 0.14 },
     uContrast: { value: 1.06 },
-    uSaturation: { value: 1.16 },
-    uLift: { value: new THREE.Color(0x131a2c) },
+    uSaturation: { value: 1.05 },
+    uLift: { value: new THREE.Color(0x0c0d14) },
     uWarm: { value: new THREE.Color(0xfff1d6) },
     uCool: { value: new THREE.Color(0xc4e4ff) },
     uFringe: { value: 0.0012 },
@@ -33,7 +33,13 @@ const GradeShader = {
     uFlashColor: { value: new THREE.Color(0xff6a3d) },
     uSpeed: { value: 0.0 },
     uTime: { value: 0 },
-    uLines: { value: 0.0 }
+    uLines: { value: 0.0 },
+    tDepth: { value: null },
+    uNearFar: { value: new THREE.Vector2(0.3, 900) },
+    uTexel: { value: new THREE.Vector2() },
+    uFocus: { value: 45 },
+    uBlur: { value: 0 },
+    uTaps: { value: 22 }
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -44,7 +50,37 @@ const GradeShader = {
     uniform float uVignette, uContrast, uSaturation, uFringe, uFlash, uSpeed;
     uniform float uTime, uLines;
     uniform vec3 uLift, uWarm, uCool, uFlashColor;
+    uniform highp sampler2D tDepth;
+    uniform vec2 uNearFar, uTexel;
+    uniform float uFocus, uBlur, uTaps;
     varying vec2 vUv;
+
+    // Lens blur radius in pixels. Only behind the focus distance: anything the
+    // player has to react to stays sharp.
+    float coc(vec2 uv) {
+      float z = texture2D(tDepth, uv).x * 2.0 - 1.0;
+      float d = 2.0 * uNearFar.x * uNearFar.y / (uNearFar.y + uNearFar.x - z * (uNearFar.y - uNearFar.x));
+      return uBlur * max(0.0, 1.0 - uFocus / d);
+    }
+
+    vec3 lensBlur(vec3 sharp, float radius) {
+      vec3 sum = sharp;
+      float total = 1.0;
+      for (int i = 1; i < 72; i++) {
+        if (float(i) > uTaps) break;
+        float r = sqrt(float(i) / uTaps) * radius;
+        float a = float(i) * 2.39996;
+        vec2 uv = vUv + vec2(cos(a), sin(a)) * r * uTexel;
+        vec3 s = texture2D(tDiffuse, uv).rgb;
+        // A sharp foreground must not smear into the blur behind it
+        float w = smoothstep(r - 1.5, r + 0.5, coc(uv) + 0.5);
+        // Bright points open into discs, as they do in a real lens
+        w *= 1.0 + min(dot(s, vec3(0.333)), 2.0) * 0.6;
+        sum += s * w;
+        total += w;
+      }
+      return sum / total;
+    }
 
     void main() {
       vec2 c = vUv - 0.5;
@@ -63,6 +99,11 @@ const GradeShader = {
         col = texture2D(tDiffuse, vUv).rgb;
       }
 
+      if (uBlur > 0.0) {
+        float radius = coc(vUv);
+        if (radius > 0.6) col = lensBlur(col, radius);
+      }
+
       // Split tone: warm highlights, cool shadows. Pulled halfway back to
       // white so it tints the image instead of draining it — an earlier pass
       // multiplied by a saturated blue and turned the warm concrete green.
@@ -70,7 +111,9 @@ const GradeShader = {
       vec3 tint = mix(mix(uCool, uWarm, smoothstep(0.2, 0.8, lum)), vec3(1.0), 0.45);
       col *= tint;
 
-      col = (col - 0.5) * uContrast + 0.5;
+      // This runs on linear light, where mid-grey is 0.18. Pivoting at 0.5 pushed
+      // every dark surface below zero and turned asphalt and shade solid navy.
+      col = 0.18 * pow(max(col, 0.0) / 0.18, vec3(uContrast));
       col = mix(vec3(lum), col, uSaturation);
       col += uLift * (1.0 - smoothstep(0.0, 0.45, lum));
 
@@ -109,6 +152,12 @@ export class PostFX {
       // bound framebuffer, which is a feedback loop: GL_INVALID_OPERATION and
       // a black screen.
       this.composer = new EffectComposer(renderer);
+      // The scene is drawn into renderTarget2; the passes after it swap an even
+      // number of times, so it is the only target that needs multisampling.
+      this.sceneTarget = this.composer.renderTarget2;
+      // Safe to sample in the grade pass, which writes to the other target. Never
+      // share this texture between the two: that is the feedback loop above.
+      this.sceneTarget.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
       this.renderPass = new RenderPass(scene, camera);
       this.composer.addPass(this.renderPass);
 
@@ -135,6 +184,10 @@ export class PostFX {
   setQuality(q) {
     this.quality = q;
     if (!this.enabled) return;
+    if (this.sceneTarget.samples !== (q.msaa ?? 0)) {
+      this.sceneTarget.samples = q.msaa ?? 0;
+      this.sceneTarget.dispose();   // reallocated with the new sample count on next use
+    }
     this.bloom.strength = q.bloom ?? 0.5;
     this.bloom.enabled = (q.bloom ?? 0) > 0;
     this.grade.uniforms.uFringe.value = q.fringe ?? 0.0016;
@@ -163,10 +216,18 @@ export class PostFX {
   }
 
   /** Per-frame grade inputs: 0..1 speed, 0..1 hit flash. */
-  update(dt, { speed = 0, flash = 0, flashColor, lines = null } = {}) {
+  update(dt, { speed = 0, flash = 0, flashColor, lines = null, showcase = false } = {}) {
     if (!this.enabled) return;
     const u = this.grade.uniforms;
     u.uTime.value += dt;
+    const { width, height } = this.sceneTarget;
+    u.tDepth.value = this.sceneTarget.depthTexture;
+    u.uTexel.value.set(1 / width, 1 / height);
+    u.uNearFar.value.set(this.camera.near, this.camera.far);
+    // Menu: shallow portrait lens on the runner. Run: only the far street softens.
+    u.uTaps.value = showcase ? 70 : 22;
+    u.uFocus.value = showcase ? 6.4 : 48;
+    u.uBlur.value = height * (showcase ? 0.011 : 0.0032) * (this.quality?.dof ?? 0);
     u.uSpeed.value += (speed - u.uSpeed.value) * Math.min(1, dt * 3);
     u.uFlash.value = flash;
     // Streaks only open up in the top third of the speed range.

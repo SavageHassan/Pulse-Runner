@@ -3,6 +3,7 @@
 
 import {
   RANKS,
+  RANK_PURSE,
   LAHORE_SUCCESSFUL_RUN_MIN_M,
   NO_LOOKING_BACK_MIN_M,
   BADSHAHI_LONG_RUN_MIN_M,
@@ -148,6 +149,7 @@ export class ProgressionManager {
       this._run.foodStreetSec += dt;
     }
 
+    this._checkLiveMedals();
     if (delta >= 1) {
       const done = this.challenges.recordProgress(this.state, 'distance', delta, this._run.dateKey);
       for (const ch of done) {
@@ -199,15 +201,7 @@ export class ProgressionManager {
       this._emitToast({ kind: 'challenge', title: 'Daily Challenge Complete!', message: `${ch.title}: claim ${ch.xpReward} XP` });
     }
 
-    // Live non-blocking toast for Untouchable Bronze/Silver/Gold milestones during the run
-    if (this._run.dodges === 25 || this._run.dodges === 50 || this._run.dodges === 100) {
-      const tierLabel = this._run.dodges === 100 ? 'Gold' : this._run.dodges === 50 ? 'Silver' : 'Bronze';
-      const key = `untouchable:${tierLabel}`;
-      if (!this.state.medals?.untouchable?.[tierLabel.toLowerCase()] && !this._run.notifiedMidRunMedals[key]) {
-        this._run.notifiedMidRunMedals[key] = true;
-        this._emitToast({ kind: 'medal', title: 'Medal Unlocked', message: `Untouchable ${tierLabel}` });
-      }
-    }
+    this._checkLiveMedals();
   }
 
   onPowerUpUsed() {
@@ -253,6 +247,24 @@ export class ProgressionManager {
     }
     if (nodeId === 'minar') {
       this.state.lahore.visitedMinar = true;
+    }
+  }
+
+  /** Tell the player the moment a single-run badge is earned; it is recorded when the run ends. */
+  _checkLiveMedals() {
+    const r = this._run;
+    const live = {
+      bestDistance: r.distance, bestDodgesInRun: r.dodges, bestCoinsInRun: r.coins, bestCleanDistance: r.cleanDistance,
+      bestWindowDodges: r.maxWindowDodges, longestRunSec: r.durationSec, topSpeedReached: r.maxSpeed,
+    };
+    for (const m of this.medals.medals) {
+      if (!(m.stat in live)) continue;
+      for (const t of m.tiers) {
+        const key = `${m.id}:${t.tier}`;
+        if (live[m.stat] < t.target || this.state.medals?.[m.id]?.[t.tier] || r.notifiedMidRunMedals[key]) continue;
+        r.notifiedMidRunMedals[key] = true;
+        this._emitToast({ kind: 'medal', title: 'Badge Earned', message: `${m.title} ${t.tier[0].toUpperCase()}${t.tier.slice(1)}` });
+      }
     }
   }
 
@@ -454,6 +466,56 @@ export class ProgressionManager {
     };
   }
 
+  /** Collect the coins waiting on one badge (or all). Returns the amount. */
+  claimMedals(medalId = null) {
+    const coins = this.medals.claim(this.state, medalId);
+    if (coins) this.persist();
+    return coins;
+  }
+
+  /** Wear a badge for its perk; the same badge again takes it off. */
+  wearBadge(medalId) {
+    if (this.medals.getHighestTier(this.state, medalId) === 'locked') return false;
+    this.state.wornBadge = this.state.wornBadge === medalId ? null : medalId;
+    this.persist();
+    return true;
+  }
+
+  /** Bonus of the worn badge, neutral when none is worn. */
+  getPerks() {
+    const out = { score: 0, headStart: 0, coins: 0, power: 0 }, m = this.medals.medals.find((x) => x.id === this.state.wornBadge);
+    const p = m && this.medals.perkOf(m, this.medals.getHighestTier(this.state, m.id));
+    if (p) out[p.key] = p.value;
+    return out;
+  }
+
+  /** Coins and revives for ranks reached but not yet paid. */
+  takeRankPurse() {
+    const out = { coins: 0, revives: 0 };
+    for (const r of this._unlockedRanksForState()) {
+      if (r.order <= this.state.ranksPaid) continue;
+      out.coins += RANK_PURSE[r.id]?.coins || 0;
+      out.revives += RANK_PURSE[r.id]?.revives || 0;
+      this.state.ranksPaid = r.order;
+    }
+    if (out.coins || out.revives) this.persist();
+    return out;
+  }
+
+  /** A revive resumes the same run, so its ending must not already have been counted. */
+  saveRunPoint() {
+    return structuredClone({ state: this.state, run: this._run });
+  }
+
+  resumeRunPoint(point) {
+    const now = this.state;
+    this.state = { ...point.state };
+    // Whatever was collected or chosen on the results screen stays collected and chosen
+    for (const k of ['medalClaims', 'ranksPaid', 'wornBadge', 'equippedTrail', 'equippedFrame']) this.state[k] = now[k];
+    this._run = point.run;
+    this.persist();
+  }
+
   equipTrail(trailId) {
     const ok = this.rewards.equipTrail(this.state, trailId);
     if (ok) this.persist();
@@ -487,7 +549,9 @@ export class ProgressionManager {
         current: r.id === rankProgress.current.id,
       })),
       medals: this.medals.getMedalViews(this.state, 'all'),
+      closest: this.medals.closest(this.state),
       medalStats: {
+        claimable: this.medals.claimable(this.state),
         totalTiers: this.medals.medals.length * 3,
         unlockedTiers: this.medals.getUnlockedTierCount(this.state),
         goldCount,

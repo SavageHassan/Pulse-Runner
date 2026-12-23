@@ -4,8 +4,10 @@ import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+import { softShadowMaterial } from './SoftShadow.js';
+import { bakeStatic, mergeByMaterial } from './StaticBake.js';
+import { buildPatang } from './Patang.js';
 import { getLahoreAssets } from './LahoreTextures.js';
-import { upgradeCharacterMaterials } from './CharacterRealism.js';
 
 let _crowdAssets = null;
 let _crowdPromise = null;
@@ -43,9 +45,44 @@ function normalizeRigTemplate(scene, idleClip, targetH = 1.62) {
     if (o.isMesh) {
       o.castShadow = false;
       o.receiveShadow = false;
-      o.frustumCulled = false;
+      if (o.isSkinnedMesh) {
+        // Measured once in the idle pose; the margin covers a stride or a raised arm.
+        o.computeBoundingSphere();
+        o.boundingSphere.radius *= 1.4;
+      }
     }
   });
+}
+
+/** Drop animation tracks for bones the crowd rigs do not have (fingers, eyes). */
+function trimClip(clip, scene) {
+  const names = new Set();
+  scene.traverse((o) => names.add(o.name));
+  return new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter((t) => names.has(t.name.split('.')[0])));
+}
+
+/**
+ * A walk made from the run: every joint pulled part-way back to its standing
+ * pose. The rig pack ships no walk, and a slowed sprint looks like a sprint.
+ */
+function walkFromRun(run, idle, keep = 0.5) {
+  const rest = new Map(idle.tracks.map((t) => [t.name, t]));
+  const a = new THREE.Quaternion();
+  const b = new THREE.Quaternion();
+  const clip = run.clone();
+  for (const t of clip.tracks) {
+    const r = rest.get(t.name);
+    if (!r) continue;
+    const n = t.getValueSize();
+    for (let i = 0; i < t.values.length; i += n) {
+      if (t.ValueTypeName === 'quaternion') {
+        a.fromArray(r.values, 0).slerp(b.fromArray(t.values, i), keep).toArray(t.values, i);
+      } else {
+        for (let k = 0; k < n; k++) t.values[i + k] = r.values[k] + (t.values[i + k] - r.values[k]) * keep;
+      }
+    }
+  }
+  return clip;
 }
 
 export function onCrowdModelsReady(cb) {
@@ -56,7 +93,7 @@ export function onCrowdModelsReady(cb) {
 
 function loadCrowdUrl(loader, url) {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), 10000);
+    const timer = setTimeout(() => resolve(null), 30000);
     try {
       loader.load(url, (g) => { clearTimeout(timer); resolve(g); }, undefined, () => { clearTimeout(timer); resolve(null); });
     } catch { clearTimeout(timer); resolve(null); }
@@ -72,35 +109,34 @@ export function preloadCrowdModels() {
   draco.setDecoderPath('./draco/');
   loader.setDRACOLoader(draco);
   _crowdPromise = Promise.all([
-    loadCrowdUrl(loader, './models/characters/sherry_hero.glb'),
-    loadCrowdUrl(loader, './models/characters/bilal_hoodie.glb'),
-    loadCrowdUrl(loader, './models/characters/ustad_rpm.glb'),
-    loadCrowdUrl(loader, './models/characters/zara_rpm.glb'),
+    loadCrowdUrl(loader, './models/crowd/man_a.glb'),
+    loadCrowdUrl(loader, './models/crowd/man_b.glb'),
+    loadCrowdUrl(loader, './models/crowd/woman.glb'),
     loadCrowdUrl(loader, './models/anims/rpm_m_idle.glb'),
     loadCrowdUrl(loader, './models/anims/rpm_m_run.glb'),
     loadCrowdUrl(loader, './models/anims/rpm_m_pose.glb'),
     loadCrowdUrl(loader, './models/anims/rpm_f_idle.glb'),
     loadCrowdUrl(loader, './models/anims/rpm_f_run.glb'),
     loadCrowdUrl(loader, './models/anims/rpm_f_pose.glb')
-  ]).then(async ([sherryG, bilalG, ustadG, zaraG, mIdleG, mRunG, mPoseG, fIdleG, fRunG, fPoseG]) => {
+  ]).then(async ([sherryG, bilalG, zaraG, mIdleG, mRunG, mPoseG, fIdleG, fRunG, fPoseG]) => {
     if (sherryG?.scene && zaraG?.scene && mIdleG?.animations?.[0] && fIdleG?.animations?.[0]) {
-      const mIdle = mIdleG.animations[0];
-      const mWalk = mRunG?.animations?.[0] || mIdle;
-      const mWave = mPoseG?.animations?.[0] || mIdle;
-      const fIdle = fIdleG.animations[0];
-      const fWalk = fRunG?.animations?.[0] || fIdle;
-      const fWave = fPoseG?.animations?.[0] || fIdle;
+      const men = (c) => c && trimClip(c, sherryG.scene);
+      const women = (c) => c && trimClip(c, zaraG.scene);
+      const mIdle = men(mIdleG.animations[0]);
+      const mWalk = men(mRunG?.animations?.[0]) || mIdle;
+      const mWave = men(mPoseG?.animations?.[0]) || mIdle;
+      const fIdle = women(fIdleG.animations[0]);
+      const fWalk = women(fRunG?.animations?.[0]) || fIdle;
+      const fWave = women(fPoseG?.animations?.[0]) || fIdle;
       normalizeRigTemplate(sherryG.scene, mIdle, 1.66);
       if (bilalG?.scene) normalizeRigTemplate(bilalG.scene, mIdle, 1.66);
-      if (ustadG?.scene) normalizeRigTemplate(ustadG.scene, mIdle, 1.68);
       normalizeRigTemplate(zaraG.scene, fIdle, 1.60);
       _crowdAssets = {
         isRpm: true,
         maleScenes: [sherryG.scene, bilalG?.scene || sherryG.scene],
-        elderScene: ustadG?.scene || sherryG.scene,
         womanScene: zaraG.scene,
-        clipsM: { walk: mWalk, idle: mIdle, wave: mWave },
-        clipsF: { walk: fWalk, idle: fIdle, wave: fWave }
+        clipsM: { walk: walkFromRun(mWalk, mIdle), idle: mIdle, wave: mWave },
+        clipsF: { walk: walkFromRun(fWalk, fIdle), idle: fIdle, wave: fWave }
       };
     } else {
       // Dynamic imports keep ~2.9 MB of base64 out of the main bundle; this is
@@ -250,7 +286,7 @@ function compactStaticGroup(g) {
       g.add(m);
     }
   }
-  return g;
+  return mergeByMaterial(g);
 }
 
 /** Merge vertex-colored sculpted primitives into 1 optimized mesh per articulated limb/group */
@@ -400,24 +436,247 @@ const NPC_STYLES = {
   kid:      { kurta: 0xf59e0b, shalwar: 0x1e3a8a, vest: null,     scarf: 0xef4444, skin: 0xe4ab84, hair: 0x1a1410, scale: 0.74, capType: 'kufi' }
 };
 
-function _buildRiggedCrowdNPC(role, st) {
+// Order matches the `_part` vertex attribute baked into public/models/crowd/*.glb.
+const CROWD_PARTS = ['head', 'top', 'bottom', 'footwear', 'body', 'hair', 'headwear', 'beard', 'glasses', 'eye'];
+const _roleTemplates = new Map();
+
+// Each role comes in a few outfits, so two uncles on one street are not twins
+const OUTFITS = {
+  chaiwala: [{}, { kurta: 0x8f9a86, shalwar: 0x7f8a77, vest: 0x2f3b34 }, { kurta: 0xb9a07a, shalwar: 0xa89069, vest: 0x3a2618 }],
+  uncle: [{}, { kurta: 0xeae4d6, shalwar: 0xe4dccb, vest: 0x4a3222 }, { kurta: 0x6e7f8f, shalwar: 0x637381, vest: 0x15181c }],
+  shopper0: [{}, { kurta: 0x7a1f5c, shalwar: 0xe7c9a0, scarf: 0xe7b85a }, { kurta: 0xd8782a, shalwar: 0xf3e6cc, scarf: 0x8e2430 }],
+  shopper1: [{}, { kurta: 0x1f4f8f, shalwar: 0xe9eef4, scarf: 0xdfe6ee }, { kurta: 0x2f6b3a, shalwar: 0xe8dfc4, scarf: 0xe0c34a }],
+  shopper2: [{}, { kurta: 0x3a4a5e, shalwar: 0x344253, vest: null, capType: 'kufi' }, { kurta: 0x7c2f2a, shalwar: 0xe8dccb, vest: 0x2b2320, capType: 'pakol' }],
+  kid: [{}, { kurta: 0x2c7fb8, shalwar: 0xf0ece2 }, { kurta: 0x3d9a5b, shalwar: 0xece5d6 }]
+};
+let _outfitTurn = 0;
+const sstep = (v, a, b) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/**
+ * Turn a stock avatar into someone from Lahore: loose shalwar, knee-length
+ * kameez, waistcoat, cap or dupatta. Everything joins the avatar's single mesh
+ * and skeleton, so a dressed pedestrian is still one draw call.
+ */
+function dressLahori(geo, bones, st) {
+  const A = (n) => geo.getAttribute(n), P = A('position'), N = A('normal'), part = A('_part'), UV = A('uv'), SI = A('skinIndex'), SW = A('skinWeight');
+  const id = Object.fromEntries(CROWD_PARTS.map((p, i) => [p, i])), n = P.count;
+  const bone = (name) => Math.max(0, bones.findIndex((b) => b.name === name));
+  const pos = [], nor = [], uv = [], si = [], sw = [], col = [];
+  const tone = (hex, k = 1) => new THREE.Color(hex).multiplyScalar(k);
+  const cloth = tone(st.kurta, st.female ? 1.7 : 1.35), legs = tone(st.shalwar, 1.15), skin = new THREE.Color(0xffffff).lerp(new THREE.Color(st.skin), 0.35).multiplyScalar(1.25), vest = st.vest != null && tone(st.vest, 1.2);
+
+  // The palest thread of the stock shirt: plain cloth to sew new pieces from
+  let pale = 0, best = -1;
+  const waist = { rx: 0, zf: -1, zb: 1 }, skull = { rx: 0, zf: -1, zb: 1 };
+  let crown = 0;
+  for (let i = 0; i < n; i++) if (part.getX(i) === id.head) crown = Math.max(crown, P.getY(i));
+  const brow = crown - 0.085;
+  for (let i = 0; i < n; i++) {
+    const p = Math.round(part.getX(i)), x = P.getX(i), y = P.getY(i), z = P.getZ(i), ax = Math.abs(x);
+    if (p === id.top && y > 1.15 && y < 1.3 && ax < 0.12 && z > best) { best = z; pale = i; }
+    if ((p === id.top && Math.abs(y - 1.05) < 0.05 && ax < 0.24) || (p === id.bottom && y > 0.80)) { waist.rx = Math.max(waist.rx, ax); waist.zf = Math.max(waist.zf, z); waist.zb = Math.min(waist.zb, z); }
+    if ((p === id.head || p === id.hair) && Math.abs(y - brow) < 0.025 && z > -0.13) { skull.rx = Math.max(skull.rx, Math.min(0.095, ax)); skull.zf = Math.max(skull.zf, z); skull.zb = Math.min(skull.zb, z); }
+  }
+  const u0 = UV.getX(pale), v0 = UV.getY(pale);
+  for (let i = 0; i < n; i++) {
+    const p = Math.round(part.getX(i));
+    let x = P.getX(i), y = P.getY(i), z = P.getZ(i), c = _white, plain = false;
+    if (p === id.bottom) {
+      c = legs; plain = true;
+      if (!st.female) { const puff = 0.032 * sstep(y, 0.10, 0.28) * (1 - sstep(y, 0.55, 0.72)); x += N.getX(i) * puff; z += N.getZ(i) * puff; }
+    } else if (p === id.top) {
+      c = cloth;
+      if (vest && Math.abs(x) < 0.172 && !(z > 0.02 && Math.abs(x) < 0.030 && y > 1.30)) { c = vest; const k = 0.006; x += N.getX(i) * k; z += N.getZ(i) * k; }
+    } else if (p === id.head || p === id.body) c = skin;
+    else if (p === id.headwear) c = tone(st.scarf);
+    pos.push(x, y, z); nor.push(N.getX(i), N.getY(i), N.getZ(i));
+    uv.push(plain ? u0 : UV.getX(i), plain ? v0 : UV.getY(i));
+    for (let k = 0; k < 4; k++) { si.push(SI.getComponent(i, k)); sw.push(SW.getComponent(i, k)); }
+    col.push(c.r, c.g, c.b);
+  }
+  // Thighs under the kameez are never seen, and would poke through it mid-stride
+  const hidden = (i) => !st.female && Math.round(part.getX(i)) === id.bottom && P.getY(i) > 0.68;
+  const index = [], G = geo.index.array;
+  for (let i = 0; i < G.length; i += 3) if (!(hidden(G[i]) && hidden(G[i + 1]) && hidden(G[i + 2]))) index.push(G[i], G[i + 1], G[i + 2]);
+
+  // Elliptical rings {y, rx, zf, zb}, skinned by `weigh(angle, y)` -> [[bone, weight], ...]
+  const loft = (rows, color, weigh, { from = 0, to = Math.PI * 2, seg = 24 } = {}) => {
+    const base = pos.length / 3, c = tone(color, 1.15), p = [], ix = [];
+    rows.forEach((r, j) => {
+      for (let i = 0; i <= seg; i++) {
+        const a = from + (to - from) * (i / seg);
+        p.push(Math.sin(a) * r.rx, r.y + (r.dy ? r.dy(a) : 0), (r.zf + r.zb) / 2 + Math.cos(a) * (r.zf - r.zb) / 2);
+        const w = weigh(a, r.y);
+        for (let k = 0; k < 4; k++) { si.push(w[k]?.[0] || 0); sw.push(w[k]?.[1] || 0); }
+        uv.push(u0, v0);
+        col.push(c.r, c.g, c.b);
+        if (i < seg && j < rows.length - 1) { const q = j * (seg + 1) + i; ix.push(q, q + seg + 1, q + 1, q + 1, q + seg + 1, q + seg + 2); }
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setIndex(ix);
+    g.computeVertexNormals();
+    pos.push(...p); nor.push(...g.attributes.normal.array); index.push(...ix.map((q) => q + base));
+  };
+  const grow = (r, k, y, dy) => { const c = (r.zf + r.zb) / 2, h = ((r.zf - r.zb) / 2) * k; return { y, rx: r.rx * k, zf: c + h, zb: c - h, dy }; };
+  const onHead = () => [[bone('Head'), 1]];
+
+  if (!st.female && waist.rx > 0) {
+    // Kameez tail: hangs from the hips, swept along by whichever thigh is under it
+    const legL = bone('LeftUpLeg'), legR = bone('RightUpLeg'), hips = bone('Hips');
+    const w = { rx: waist.rx + 0.034, zf: waist.zf + 0.034, zb: waist.zb - 0.034 };
+    loft([grow(w, 0.80, 1.13), grow(w, 0.93, 1.06), grow(w, 0.98, 0.97), grow(w, 1.02, 0.86), grow(w, 1.10, 0.74), grow(w, 1.17, 0.62), grow(w, 1.19, 0.55), grow(w, 1.12, 0.555)], st.kurta, (a, y) => {
+      const leg = sstep(1.0 - y, 0, 0.36) * 0.80, l = sstep(Math.sin(a), -0.6, 0.6);
+      return [[hips, 1 - leg], [legL, leg * l], [legR, leg * (1 - l)]];
+    });
+  }
+  const s = { rx: skull.rx + 0.010, zf: skull.zf + 0.010, zb: skull.zb - 0.012 };
+  if (st.capType === 'pakol') {
+    loft([grow(s, 1.02, brow - 0.004), grow(s, 1.16, brow + 0.006), grow(s, 1.20, brow + 0.022), grow(s, 1.14, brow + 0.038), grow(s, 1.0, brow + 0.040)], 0x8a6c49, onHead);
+    loft([grow(s, 1.02, brow + 0.036), grow(s, 1.04, brow + 0.072), grow(s, 0.92, brow + 0.088), grow(s, 0.02, brow + 0.092)], 0x9a7b56, onHead);
+  } else if (st.capType === 'jinnah') {
+    loft([grow(s, 1.02, brow - 0.006), grow(s, 1.02, brow + 0.085), grow(s, 0.94, brow + 0.104), grow(s, 0.02, brow + 0.100)], 0x1a1a1d, onHead);
+  } else if (st.capType === 'sindhi') {
+    loft([grow(s, 1.02, brow), grow(s, 1.03, brow + 0.026)], 0xf0c040, onHead);
+    loft([grow(s, 1.02, brow + 0.026), grow(s, 1.0, brow + 0.076), grow(s, 0.86, brow + 0.096), grow(s, 0.02, brow + 0.100)], 0xa81d24, onHead);
+  } else if (st.capType === 'kufi') {
+    loft([grow(s, 1.02, brow + 0.010), grow(s, 1.0, brow + 0.070), grow(s, 0.84, brow + 0.092), grow(s, 0.02, brow + 0.098)], 0xf4f1e8, onHead);
+  } else if (st.capType === 'headscarf') {
+    // Dupatta over the hair, open around the face and falling onto the shoulders
+    const chest = bone('Spine2'), head = bone('Head'), hood = { rx: skull.rx + 0.022, zf: skull.zf - 0.018, zb: skull.zb - 0.045 };
+    loft([
+      grow(hood, 0.10, brow + 0.120), grow(hood, 0.55, brow + 0.108), grow(hood, 0.88, brow + 0.072), grow(hood, 1.02, brow + 0.010), grow(hood, 1.04, brow - 0.080),
+      grow(hood, 0.98, brow - 0.150), { y: brow - 0.205, rx: 0.098, zf: 0.075, zb: -0.115 }, { y: brow - 0.250, rx: 0.120, zf: 0.09, zb: -0.125 }, { y: brow - 0.285, rx: 0.150, zf: 0.10, zb: -0.140 }
+    ], st.scarf, (a, y) => { const k = sstep(y, brow - 0.27, brow - 0.13); return [[head, k], [chest, 1 - k]]; }, { from: 0.62, to: Math.PI * 2 - 0.62 });
+  }
+
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  out.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+  out.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setIndex(index);
+  return out;
+}
+const _white = new THREE.Color(0xffffff);
+
+/** One dressed template per role and outfit; pedestrians share its geometry. */
+function crowdRoleTemplate(key, st, baseScene) {
+  if (_roleTemplates.has(key)) return _roleTemplates.get(key);
+  const scene = skeletonClone(baseScene);
+  scene.traverse((o) => {
+    if (!o.isSkinnedMesh) return;
+    o.geometry = dressLahori(o.geometry, o.skeleton.bones, st);
+    if (!o.material.vertexColors) { o.material.vertexColors = true; o.material.side = THREE.DoubleSide; }
+  });
+  _roleTemplates.set(key, scene);
+  return scene;
+}
+
+const _v = Array.from({ length: 4 }, () => new THREE.Vector3()), _q = Array.from({ length: 3 }, () => new THREE.Quaternion());
+
+/** Swing `bone` so its child points along a world direction. */
+export function aim(bone, child, dir, k) {
+  const [from, to] = _v, [turn, world, parent] = _q;
+  bone.getWorldPosition(from);
+  child.getWorldPosition(to).sub(from).normalize();
+  turn.setFromUnitVectors(to, dir);
+  bone.getWorldQuaternion(world).premultiply(turn);
+  bone.parent.getWorldQuaternion(parent).invert();
+  bone.quaternion.slerp(world.premultiply(parent), k);
+  bone.updateMatrixWorld(true);
+}
+
+/**
+ * What a bystander makes of a chase coming past.
+ * @param {{dz: number, gap: number, temper: number, shock: boolean}} o metres ahead of
+ *   the runner, metres to the side, 0..1 personality, runner just stumbled or fell.
+ */
+export function crowdMood({ dz, gap, temper, shock }) {
+  if (dz > 16 || dz < -7) return 'calm';
+  if (shock) return 'gasp';
+  if (dz < 8 && gap < 3.6) return 'startle';       // close enough to be run into
+  if (temper < 0.34) return 'cheer';
+  if (temper < 0.6) return dz < 6 ? 'point' : 'watch';
+  return 'watch';
+}
+
+/** Turn, look, step back, cheer, point or gasp as the runner passes. */
+export function reactCrowd(npc, dt, t, { playerX, playerZ, shock }) {
+  const u = npc.userData, dz = u.worldZ - playerZ, dx = playerX - (u.baseX ?? npc.position.x);
+  const mood = crowdMood({ dz, gap: Math.abs(dx), temper: (u.phase || 0) / (Math.PI * 2), shock });
+  if (mood !== u.mood) { u.mood = mood; u.moodT = 0; }
+  u.moodT += dt;
+  u.care = (u.care || 0) + ((mood === 'calm' ? 0 : 1) - (u.care || 0)) * Math.min(1, dt * 6);
+  // Step back from the kerb with a small hop, then drift back once it is safe
+  const back = mood === 'startle' ? 0.6 : 0;
+  u.stepBack = (u.stepBack || 0) + (back - (u.stepBack || 0)) * Math.min(1, dt * (back ? 9 : 1.6));
+  npc.position.x = (u.baseX ?? npc.position.x) - Math.sign(dx) * u.stepBack;
+  const hop = mood === 'startle' || mood === 'gasp' ? Math.max(0, Math.sin(Math.min(1, u.moodT / 0.32) * Math.PI)) * 0.10
+    : mood === 'cheer' ? Math.abs(Math.sin(t * 7 + u.phase)) * 0.07 : 0;
+  npc.position.y = (u.standY ?? npc.position.y) + hop;
+  const toRunner = Math.atan2(dx, -dz);
+  if (u.care > 0.02) {
+    const turn = Math.atan2(Math.sin(toRunner - npc.rotation.y), Math.cos(toRunner - npc.rotation.y));
+    u.turned = (u.turned || 0) + (turn * 0.75 * u.care - (u.turned || 0)) * Math.min(1, dt * 7);
+    npc.rotation.y += u.turned;
+  } else u.turned = 0;
+  return mood;
+}
+
+/** Arms and head, applied over the animation clip once it has played. */
+export function poseCrowd(npc, t, { playerX, playerZ }) {
+  const u = npc.userData, k = u.care || 0;
+  if (k < 0.02 || !u.bones) return;
+  npc.updateMatrixWorld(true);
+  const b = u.bones, dir = _v[2], h = _v[3];
+  const reach = (S, x, y, z, k2) => {   // direction in the pedestrian's own frame
+    dir.set(x * (S === 'Left' ? 1 : -1), y, z).normalize().applyQuaternion(npc.getWorldQuaternion(_q[2]));
+    aim(b[`${S}Arm`], b[`${S}ForeArm`], dir, k2);
+  };
+  const fore = (S, x, y, z, k2) => {
+    dir.set(x * (S === 'Left' ? 1 : -1), y, z).normalize().applyQuaternion(npc.getWorldQuaternion(_q[2]));
+    aim(b[`${S}ForeArm`], b[`${S}Hand`], dir, k2);
+  };
+  const wave = Math.sin(t * 11 + u.phase) * 0.35;
+  if (u.mood === 'gasp') for (const S of ['Left', 'Right']) { reach(S, 0.75, 0.35, 0.55, k); fore(S, -0.75, 0.85, 0.05, k); }        // hands to the head
+  else if (u.mood === 'startle') for (const S of ['Left', 'Right']) { reach(S, 0.45, -0.25, 0.8, k); fore(S, 0.1, 0.85, 0.5, k); }   // palms out
+  else if (u.mood === 'cheer') for (const S of ['Left', 'Right']) { reach(S, 0.5, 0.95, 0.2, k); fore(S, 0.15 + wave, 1, 0.1, k); }
+  else if (u.mood === 'point') {
+    b.Head.getWorldPosition(h);
+    dir.set(playerX - h.x, 0.1, playerZ - h.z).normalize();
+    aim(b.RightArm, b.RightForeArm, dir, k);
+    dir.set(playerX - h.x, 0.1, playerZ - h.z).normalize();
+    aim(b.RightForeArm, b.RightHand, dir, k);
+  }
+  // Eyes follow the runner, as far as a neck will turn
+  const want = Math.atan2(playerX - npc.position.x, playerZ - u.worldZ) - npc.rotation.y;
+  const yaw = Math.max(-1.1, Math.min(1.1, Math.atan2(Math.sin(want), Math.cos(want))));
+  _q[0].setFromAxisAngle(dir.set(0, 1, 0), yaw * k * 0.8);
+  b.Head.getWorldQuaternion(_q[1]).premultiply(_q[0]);
+  b.Head.quaternion.copy(b.Head.parent.getWorldQuaternion(_q[2]).invert().multiply(_q[1]));
+}
+
+function _buildRiggedCrowdNPC(role, stock) {
+  const outfits = OUTFITS[role] || [{}], pick = _outfitTurn++ % outfits.length, st = { ...stock, ...outfits[pick] };
   const g = new THREE.Group();
   let baseScene;
   if (_crowdAssets.isRpm) {
     if (st.female) baseScene = _crowdAssets.womanScene;
-    else if (st.beard) baseScene = _crowdAssets.elderScene;
-    else baseScene = _crowdAssets.maleScenes[(role.charCodeAt(role.length - 1) || 0) % _crowdAssets.maleScenes.length];
+    else baseScene = _crowdAssets.maleScenes[role === 'kid' ? 1 : 0];
   } else {
     baseScene = st.female ? _crowdAssets.womanScene : _crowdAssets.playerScene;
   }
-  const model = skeletonClone(baseScene);
-  if (_crowdAssets.isRpm) upgradeCharacterMaterials(model, {});
+  const model = skeletonClone(_crowdAssets.isRpm ? crowdRoleTemplate(`${role}${pick}`, st, baseScene) : baseScene);
   const { clothBumpTex, ajrakTex } = getLahoreAssets().charDetail || {};
 
   // Cache recolored materials globally per role across all NPC instances
   if (!_roleMatCache.has(role)) _roleMatCache.set(role, new Map());
   const roleMats = _roleMatCache.get(role);
-  model.traverse((node) => {
+  if (!_crowdAssets.isRpm) model.traverse((node) => {
     if (!node.isMesh || !node.material) return;
     const isHead = /head/i.test(node.name);
     const isLegs = /legs/i.test(node.name);
@@ -426,15 +685,6 @@ function _buildRiggedCrowdNPC(role, st) {
       const cacheKey = `${baseScene.uuid}_${m.name || m.uuid}_${isHead}_${isLegs}_${isFeet}`;
       if (roleMats.has(cacheKey)) return roleMats.get(cacheKey);
       const c = m.clone();
-      if (_crowdAssets.isRpm) {
-        const mn = (m.name || '').toLowerCase();
-        if (mn.includes('outfit_top') && st.kurta) c.color.lerp(new THREE.Color(st.kurta), 0.55);
-        else if (mn.includes('outfit_bottom') && st.shalwar) c.color.lerp(new THREE.Color(st.shalwar), 0.55);
-        else if (mn.includes('skin') && st.skin) c.color.lerp(new THREE.Color(st.skin), 0.30);
-        else if (mn.includes('hair') && st.hair) c.color.lerp(new THREE.Color(st.hair), 0.45);
-        roleMats.set(cacheKey, c);
-        return c;
-      }
       c.roughness = 0.68;
       c.metalness = 0.04;
       if (st.female) {
@@ -518,8 +768,8 @@ function _buildRiggedCrowdNPC(role, st) {
   model.scale.multiplyScalar(st.scale);
   g.add(model);
 
-  if (!_sharedNpcShadowGeo) _sharedNpcShadowGeo = new THREE.CircleGeometry(0.32, 12);
-  if (!_sharedNpcShadowMat) _sharedNpcShadowMat = new THREE.MeshBasicMaterial({ color: 0x140d08, transparent: true, opacity: 0.28, depthWrite: false });
+  if (!_sharedNpcShadowGeo) _sharedNpcShadowGeo = new THREE.PlaneGeometry(0.95, 0.95);
+  if (!_sharedNpcShadowMat) _sharedNpcShadowMat = softShadowMaterial(0.5);
   const shadow = new THREE.Mesh(_sharedNpcShadowGeo, _sharedNpcShadowMat);
   shadow.scale.setScalar(st.scale);
   shadow.rotation.x = -Math.PI / 2;
@@ -546,8 +796,11 @@ function _buildRiggedCrowdNPC(role, st) {
     actions.idle = mixer.clipAction(clipSet.idle);
   }
   mixer.update(0.01);
+  const bones = {};
+  model.traverse((o) => { if (o.isBone) bones[o.name] = o; });
 
   g.userData = {
+    bones: bones.RightForeArm ? bones : null,
     isCrowd: true,
     isRiggedCrowd: true,
     role,
@@ -765,6 +1018,7 @@ function getCartMarqueeMat(kind) {
  * Authentic 3D Pakistani Street Pushcart ("Rerhi") + Animated Sculpted Owner
  * Grounding pivot at y = 0.00 (tires & vendor Khussa shoes rest cleanly on floor).
  */
+let _stallGlass = null;
 export function buildRerhiStall(kind = 'samosa', sideSign = -1) {
   const g = new THREE.Group();
   const y0 = 0; // true ground contact! (Track.js places on 0.22 sidewalk; Game.js openingStall places on 0.00 asphalt)
@@ -782,7 +1036,7 @@ export function buildRerhiStall(kind = 'samosa', sideSign = -1) {
   const trimM = mat(th.trim, { roughness: 0.38, metalness: 0.22 });
   const steel = mat(0xe2e8f0, { roughness: 0.24, metalness: 0.78 });
   const rubber = mat(0x18181b, { roughness: 0.85, metalness: 0.05 });
-  const glassM = new THREE.MeshStandardMaterial({
+  const glassM = _stallGlass ||= new THREE.MeshStandardMaterial({
     color: 0xe0f2fe, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.34, depthWrite: false
   });
   const awnA = mat(th.awnA, { roughness: 0.62 });
@@ -794,7 +1048,7 @@ export function buildRerhiStall(kind = 'samosa', sideSign = -1) {
   part(g, rbox(1.18, 0.44, 1.96, 0.03), bodyM, { y: y0 + 0.60 });
   part(g, rbox(1.22, 0.14, 2.14, 0.03), trimM, { y: y0 + 0.28 });
   part(g, rbox(1.26, 0.10, 2.18, 0.03), steel, { y: y0 + 0.94 });
-  part(g, rbox(0.34, 0.07, 1.88, 0.02), trimM, { x: -sideSign * 0.74, y: y0 + 0.88 });
+  if (kind !== 'charkhi') part(g, rbox(0.34, 0.07, 1.88, 0.02), trimM, { x: -sideSign * 0.74, y: y0 + 0.88 });
 
   // 4 Sturdy pneumatic tires touching y = 0
   for (const sx of [-0.58, 0.58]) {
@@ -829,9 +1083,29 @@ export function buildRerhiStall(kind = 'samosa', sideSign = -1) {
       part(g, cyl(0.055, 0.045, 0.11, 8), mat(0xfef3c7), { x: caseX, y: y0 + 1.05, z: oz });
     }
   } else if (kind === 'charkhi') {
-    part(g, cyl(0.15, 0.15, 0.32, 10), mat(0xff006e, { emissive: 0.2 }), { x: caseX, y: y0 + 1.15, z: -0.20 });
-    part(g, cyl(0.14, 0.14, 0.28, 10), mat(0xfacc15, { emissive: 0.2 }), { x: caseX, y: y0 + 1.13, z: 0.25 });
-    part(g, rbox(0.46, 0.46, 0.03, 0.01), mat(0xfacc15, { emissive: 0.3 }), { x: sideSign * 0.12, y: y0 + 1.48, z: 0.55, rz: Math.PI / 4 });
+    // Charkhis: string wound on wooden reels, laid out by colour
+    const wood = mat(0x8a5527, { roughness: 0.62 });
+    [[0xd6145f, -0.42], [0xf2b417, -0.10], [0x0e8f86, 0.22], [0xe85d1f, 0.54]].forEach(([hex, z]) => {
+      const reel = new THREE.Group(), thread = mat(hex, { roughness: 0.55 });
+      part(reel, cyl(0.075, 0.075, 0.20, 20), thread, { rz: Math.PI / 2 });
+      for (let i = 0; i < 6; i++) part(reel, new THREE.TorusGeometry(0.076, 0.006, 5, 18), thread, { x: -0.075 + i * 0.03, ry: Math.PI / 2 });
+      for (const sx of [-1, 1]) {
+        part(reel, cyl(0.105, 0.105, 0.016, 20), wood, { x: sx * 0.108, rz: Math.PI / 2 });
+        part(reel, cyl(0.013, 0.017, 0.15, 10), wood, { x: sx * 0.19, rz: Math.PI / 2 });
+      }
+      reel.position.set(caseX, y0 + 1.10, z);
+      g.add(reel);
+    });
+    // Stock pinned up under the awning, out over the street
+    ['rani', 'firoza', 'sabz', 'rani'].forEach((palette, i) => {
+      const k = buildPatang(0.27, palette);
+      k.position.set(-sideSign * (0.60 + (i % 2) * 0.04), y0 + 2.14, -0.72 + i * 0.48);
+      k.rotation.set(0.05, -sideSign * Math.PI / 2, (i % 2 ? 1 : -1) * 0.10);
+      g.add(k);
+    });
+    const back = buildPatang(0.30, 'firoza');
+    back.position.set(sideSign * 0.42, y0 + 1.72, 0.92); back.rotation.set(-0.1, -sideSign * 0.9, 0.12);
+    g.add(back);
   } else {
     part(g, sph(0.22, 10), mat(0xb45309, { roughness: 0.38 }), { x: caseX, y: y0 + 1.15, z: -0.22 });
     for (let i = 0; i < 4; i++) {
@@ -854,6 +1128,8 @@ export function buildRerhiStall(kind = 'samosa', sideSign = -1) {
   part(g, rbox(1.38, 0.52, 0.10, 0.02), signM, { x: -sideSign * 0.08, y: y0 + 2.80, z: -0.88 });
   part(g, rbox(0.10, 0.52, 1.68, 0.02), signM, { x: -sideSign * 0.82, y: y0 + 2.74, z: 0 });
 
+  bakeStatic(g);
+
   // 5. Snatch beacon overhanging street edge
   const prop = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.24, 0),
@@ -871,19 +1147,9 @@ export function buildRerhiStall(kind = 'samosa', sideSign = -1) {
   // 5b. Dedicated Shahi Gudda display kite for opening heist!
   let heistKite = null;
   if (kind === 'charkhi') {
-    heistKite = new THREE.Group();
-    const kiteGold = mat(0xfacc15, { emissive: 0.35, roughness: 0.28 });
-    const kiteBorder = mat(0xec4899, { emissive: 0.20, roughness: 0.35 });
-    const ribM = mat(0x78350f, { roughness: 0.6 });
-    part(heistKite, rbox(0.56, 0.56, 0.025, 0.01), kiteGold, { rz: Math.PI / 4 });
-    part(heistKite, rbox(0.62, 0.055, 0.032, 0.01), kiteBorder, { y: 0.20, rz: Math.PI / 4 });
-    part(heistKite, rbox(0.055, 0.62, 0.032, 0.01), kiteBorder, { y: -0.20, rz: Math.PI / 4 });
-    part(heistKite, cyl(0.014, 0.014, 0.72, 6), ribM, { z: 0.02 });
-    part(heistKite, cyl(0.014, 0.014, 0.72, 6), ribM, { z: 0.02, rz: Math.PI / 2 });
-    part(heistKite, rbox(0.08, 0.36, 0.016, 0.005), mat(0xef4444, { emissive: 0.15 }), { x: -0.08, y: -0.52, rz: 0.14 });
-    part(heistKite, rbox(0.08, 0.36, 0.016, 0.005), mat(0x38bdf8, { emissive: 0.15 }), { x: 0.08, y: -0.52, rz: -0.14 });
+    heistKite = buildPatang(0.40);
     heistKite.position.set(-sideSign * 0.72, y0 + 1.24, -0.28);
-    heistKite.rotation.set(-0.18, sideSign < 0 ? 0.52 : -0.52, 0.06);
+    heistKite.rotation.set(-0.12, sideSign < 0 ? 0.95 : -0.95, 0.06);
     heistKite.name = 'heistKite';
     g.add(heistKite);
   }
@@ -1400,6 +1666,7 @@ export function buildGaliAlley() {
 }
 
 export const LAHORE_CROWD = {
+  reactCrowd, poseCrowd, aim,
   buildLahoreNPC,
   cloneCrowdProp,
   buildRerhiStall,

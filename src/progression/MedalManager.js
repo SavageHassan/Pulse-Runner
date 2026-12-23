@@ -1,6 +1,6 @@
 // Evaluates all 15 medals × 3 tiers (Bronze, Silver, Gold) from real player stats.
 
-import { MEDALS, MEDAL_TIER_KEYS } from './ProgressionConfig.js';
+import { MEDALS, MEDAL_TIER_KEYS, MEDAL_COINS, BADGE_PERKS } from './ProgressionConfig.js';
 
 export class MedalManager {
   constructor(medals = MEDALS) {
@@ -45,6 +45,34 @@ export class MedalManager {
     }
 
     return newlyUnlocked;
+  }
+
+  /** Coins waiting on one badge, or on all of them. */
+  claimable(state, medalId = null) {
+    let coins = 0;
+    for (const m of this.medals) if (!medalId || m.id === medalId) for (const k of MEDAL_TIER_KEYS) {
+      if (state.medals?.[m.id]?.[k] && !state.medalClaims[`${m.id}:${k}`]) coins += MEDAL_COINS[k];
+    }
+    return coins;
+  }
+
+  claim(state, medalId = null) {
+    const coins = this.claimable(state, medalId);
+    for (const m of this.medals) if (!medalId || m.id === medalId) for (const k of MEDAL_TIER_KEYS) {
+      if (state.medals?.[m.id]?.[k]) state.medalClaims[`${m.id}:${k}`] = true;
+    }
+    return coins;
+  }
+
+  /** { key, value, text } of a badge at a tier; null while it is locked. */
+  perkOf(medal, tier) {
+    const p = BADGE_PERKS[medal.category], i = MEDAL_TIER_KEYS.indexOf(tier);
+    return p && i >= 0 ? { key: p.key, value: p.values[i], text: p.text(p.values[i]) } : null;
+  }
+
+  /** Unfinished badges nearest their next tier. */
+  closest(state, count = 3) {
+    return this.getMedalViews(state).filter((m) => m.nextTier).sort((a, b) => b.pct - a.pct).slice(0, count);
   }
 
   getGoldCount(state) {
@@ -97,6 +125,9 @@ export class MedalManager {
       return {
         ...medal,
         unlocked: { ...rec },
+        claimable: this.claimable(state, medal.id),
+        worn: state.wornBadge === medal.id,
+        perk: this.perkOf(medal, highestTier),
         highestTier,
         status,
         nextTier: nextTierDef ? nextTierDef.tier : null,
@@ -108,6 +139,9 @@ export class MedalManager {
           return {
             ...t,
             done: !!rec[t.tier],
+            coins: MEDAL_COINS[t.tier],
+            claimed: !!state.medalClaims?.[`${medal.id}:${t.tier}`],
+            perk: this.perkOf(medal, t.tier),
             value: Math.min(val, t.target),
             rawValue: val,
             pct: Math.min(100, Math.round((val / Math.max(1, t.target)) * 100)),

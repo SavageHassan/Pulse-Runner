@@ -96,7 +96,8 @@ function outlineMaterial(color, thickness) {
        transformed += aOutlineNormal * uThickness;`
     );
   };
-  mat.customProgramCacheKey = () => `outline:${key}`;
+  // Thickness is a uniform, so every outline can share one compiled program
+  mat.customProgramCacheKey = () => 'outline';
   cache.set(key, mat);
   return mat;
 }

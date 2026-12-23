@@ -17,6 +17,11 @@ import { addOutline } from '../world/Outline.js';
 
 const LANE_W = 2.3;
 
+const _m = new THREE.Matrix4();
+const MAX_COINS = 512;
+const COIN_FAR = 170;   // coins are sub-pixel in the fog beyond this
+const MAX_TILES = 480;  // ten segments of three lanes; seven are ever live
+
 /** Build-and-outline helper for pooled objects the player has to read fast. */
 function outlined(obj, ratio) {
   addOutline(obj, { ratio });
@@ -53,7 +58,6 @@ export class Track {
     const hide = (o) => { o.visible = false; this.root.remove(o); };
     this.pools = {
       segment: P(() => { const g = new THREE.Group(); return g; }, (g) => { g.visible = true; g.position.set(0, 0, 0); }, 'segment'),
-      floorTile: P(() => this._makeFloorTile(), (m) => { m.visible = true; }, 'floorTile'),
       blocker: P(() => this._variants('blocker'), (o) => { o.visible = true; }, 'blocker'),
       low: P(() => this._variants('low'), (o) => { o.visible = true; o.rotation.set(0, 0, 0); o.position.y = 0; }, 'low'),
       over: P(() => this._variants('over'), (o) => { o.visible = true; }, 'over'),
@@ -61,9 +65,9 @@ export class Track {
       // Length is deliberately just under one obstacle row: a car that spanned
       // several rows would cover cells the grid says are passable, and the
       // player would read the picture rather than the truth.
-      tram: P(() => outlined(RAIL.buildTrainCar(this.M, { livery: this._trainLivery++, length: 5.6 }), 0.02),
+      tram: P(() => RAIL.buildTrainCar(this.M, { livery: this._trainLivery++, length: 5.6 }),
         (o) => { o.visible = true; }, 'tram'),
-      capsule: P(() => KIT.buildCapsule(this.M), (o) => { o.visible = true; o.scale.setScalar(1); }, 'capsule'),
+      capsule: P(() => new THREE.Object3D(), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'capsule'),
       kerb: P(() => this._makeKerb(), (o) => { o.visible = true; }, 'kerb'),
       pu_magnet: P(() => outlined(KIT.buildPowerup(this.M, 'magnet'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_magnet'),
       pu_shield: P(() => outlined(KIT.buildPowerup(this.M, 'shield'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_shield'),
@@ -78,23 +82,28 @@ export class Track {
       mysteryBox: P(() => outlined(KIT.buildMysteryBox(), 0.02), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'mysteryBox'),
       wordLetter: P(() => KIT.buildWordLetter('L'), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'wordLetter')
     };
+    this.coinField = KIT.buildCoinField(MAX_COINS);
+    this.roadField = STREET.buildRoadField(MAX_TILES);
+    this.root.add(...this.coinField, ...this.roadField);
     // One pool per prop kind. Props used to be cloned per segment, which meant
     // a long run kept allocating geometry; they are pooled by kind now, so only
     // the first few of each kind are ever built.
     this.propPools = {};
+    this.stallPools = {};
     this._trainLivery = 0;
-    this._tileVariant = 0;
     this.propCache = {};
     preloadCrowdModels();
     onCrowdModelsReady(() => {
       const roles = ['npcChaiwala', 'npcUncle', 'npcShopper0', 'npcShopper1', 'npcShopper2', 'npcKid'];
+      this.stallPools = {};   // their vendors are pedestrians too
       for (const k of roles) {
         delete this.propCache[k];
         if (this.propPools?.[k]) delete this.propPools[k];
       }
       for (const k of roles) {
-        const p = this._prop(k);
-        this.propPools[k]?.release(p);
+        // Enough of each to fill the street, so none is built mid-run
+        const made = Array.from({ length: 8 }, () => this._prop(k));
+        for (const p of made) this.propPools[k].release(p);
       }
     });   // kind -> prebuilt variations, cloned only to fill a pool
     this.activeTrams = [];
@@ -141,29 +150,8 @@ export class Track {
       }
     }
     g.userData.kind = kind;
-    addOutline(g, { ratio: 0.03 });
-    return g;
-  }
-
-  /**
-   * One lane x one row of permanent way.
-   *
-   * The rails themselves mark the lanes, which is both more readable and more
-   * honest than the painted dividers this replaced: a lane IS a track, so the
-   * player reads the route the way they would read a real station throat.
-   */
-  _makeFloorTile() {
-    const g = new THREE.Group();
-    const road = STREET.buildStreetTile(this.M, { variant: this._tileVariant++ });
-    const rail = RAIL.buildRailTile(this.M);
-    rail.visible = false;
-    g.add(road, rail);
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(LANE_W, ROW_SPACING), this.M.water);
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = 0.07;
-    water.visible = false;
-    g.add(water);
-    g.userData = { road, rail, water };
+    // Vehicles read by their lit paint and shadow; ink edges would make them flat
+    if (kind !== 'blocker') addOutline(g, { ratio: 0.03 });
     return g;
   }
 
@@ -416,6 +404,18 @@ export class Track {
     }
   }
 
+  /**
+   * One idle object of every kind, gathered for a throwaway draw. A driver only
+   * finishes building a shader and uploading a texture when something first uses
+   * it, so whatever is not drawn on the menu stalls a frame in the run instead.
+   */
+  warmSet() {
+    const g = new THREE.Group();
+    const pools = [...Object.values(this.pools), ...Object.values(this.propPools)];
+    for (const pool of pools) for (const o of pool.free.slice(-2)) { o.visible = true; g.add(o); }
+    return g;
+  }
+
   _shuffleIdlePool(name) {
     const arr = this.pools?.[name]?.free;
     if (!arr || arr.length < 2) return;
@@ -481,9 +481,10 @@ export class Track {
       this.nextZ += SEGMENT_LENGTH;
     }
     // recycle behind
-    const cutoff = playerZ - CONFIG.track.behindSegments * SEGMENT_LENGTH;
+    // The opening looks back up the street, so what is behind stays until the run is under way
+    const cutoff = playerZ < 30 ? -Infinity : playerZ - CONFIG.track.behindSegments * SEGMENT_LENGTH;
     for (let i = this.segments.length - 1; i >= 0; i--) {
-      if (this.segments[i].zStart + SEGMENT_LENGTH < cutoff) this._recycle(this.segments[i]);
+      if (this.segments[i].zStart + SEGMENT_LENGTH < cutoff) { this._recycle(this.segments[i]); if (maxPerCall < 8) break; }
     }
   }
 
@@ -493,7 +494,7 @@ export class Track {
 
     const seg = {
       zStart, originX: this.cursorX, originZ: this.cursorZ, heading: this.heading, rows: desc.rows, beat: beatId, risk: desc.risk, isFork: desc.isFork,
-      reward: desc.reward, index: desc.index, cells: [], capsules: [], powerups: [], snatches: [], tiles: [], props: [], extras: [],
+      reward: desc.reward, index: desc.index, cells: [], capsules: [], powerups: [], snatches: [], props: [], extras: [],
       group: this.pools.segment.acquire()
     };
     const h = HEADINGS[this.heading & 3];
@@ -504,23 +505,6 @@ export class Track {
     this.root.add(seg.group);
     const rng = new Rng((this.gen.seed ^ (desc.index * 0x85ebca6b)) >>> 0);
 
-    // ---- floor: one tile per row per lane, so a gap is a real hole ---------
-    for (let r = 0; r < ROWS_PER_SEGMENT; r++) {
-      const row = desc.rows[r] || '...';
-      for (let l = 0; l < 3; l++) {
-        const isGap = row[l] === CHARS.GAP;
-        const tile = this.pools.floorTile.acquire();
-        tile.position.set(LANE_X[l], 0, r * ROW_SPACING + ROW_SPACING / 2);
-        const isRail = false; // Continuous 3-lane Lahore city road all the way across every district
-        tile.userData.water.visible = false;
-        tile.userData.road.visible = !isGap && !isRail;
-        if (tile.userData.rail) tile.userData.rail.visible = !isGap && isRail;
-        tile.userData.water.visible = tile.userData.water.visible && !isGap;
-        tile.visible = true;
-        seg.group.add(tile);
-        seg.tiles.push(tile);
-      }
-    }
     // kerbs / side decks give the three lanes a readable edge
     for (const side of [-1, 1]) {
       const kerb = this.pools.kerb.acquire();
@@ -638,6 +622,7 @@ export class Track {
     // ---- side dressing -----------------------------------------------------
     this._dress(seg, beatId, rng);
     this.segments.push(seg);
+    this._layRoad();
     return seg;
   }
 
@@ -748,12 +733,18 @@ export class Track {
     const worldZ = seg.zStart + localZ;
     const sideSign = lane === 0 ? -1 : 1;
 
-    const grp = LAHORE_CROWD.buildRerhiStall(item.id, sideSign);
+    const key = `${item.id}${sideSign}`;
+    const pool = this.stallPools[key] || (this.stallPools[key] = new Pool(
+      () => LAHORE_CROWD.buildRerhiStall(item.id, sideSign),
+      (o) => { o.visible = o.userData.prop.visible = o.userData.ring.visible = true; },
+      { label: `stall:${key}`, warnAt: 12 }
+    ));
+    const grp = pool.acquire();
     grp.position.set(sideSign * 4.22, 0.22, localZ);
     seg.group.add(grp);
 
     const { prop, ring, vendor } = grp.userData;
-    const entry = { obj: grp, prop, ring, vendor, lane, z: worldZ, sideSign, taken: false, reactT: 0, item };
+    const entry = { obj: grp, prop, ring, vendor, lane, z: worldZ, sideSign, taken: false, reactT: 0, item, pool };
     seg.snatches.push(entry);
     this.activeSnatches.push(entry);
   }
@@ -871,6 +862,7 @@ export class Track {
         p.userData.worldZ = seg.zStart + z;
         p.userData.side = x < 0 ? -1 : 1;
         p.userData.baseRotY = ry;
+        Object.assign(p.userData, { baseX: x, standY: y, care: 0, stepBack: 0, turned: 0, mood: null });
         const activities = ['stroll', 'stroll', 'cheer', 'chat', 'hawker', 'skywatch'];
         const act = kind === 'npcChaiwala' ? 'hawker' : activities[Math.floor(rng.next() * activities.length)];
         p.userData.activity = act;
@@ -963,11 +955,8 @@ export class Track {
       // Varied animated pedestrians + tucked footpath furniture/planters/CD-70s on the 0.22m sidewalks
       const npcRoles = ['npcChaiwala', 'npcUncle', 'npcShopper0', 'npcShopper1', 'npcShopper2', 'npcKid'];
       const furnPool = ['foodTable', 'chaiBench', 'streetPlanter'];
-      // Each pedestrian is ~10 skinned meshes, which makes the crowd the most
-      // expensive thing in a frame. propDensity already exists per quality
-      // tier but nothing read it, so weaker devices got the full crowd. The
-      // density roll is drawn at the same points regardless of its value, so a
-      // seed still lays out the same track on every tier.
+      // Weaker tiers get a thinner crowd. Dressing runs last in _spawn, so this
+      // changes the scenery a seed produces but never its obstacles or pickups.
       const density = this.q?.propDensity ?? 1;
       for (let s = 0; s < 3; s++) {
         if (!isCross(rowL[s]) && !rowL[s].startsWith('protoPark')) {
@@ -1040,7 +1029,6 @@ export class Track {
   }
 
   _recycle(seg) {
-    for (const t of seg.tiles) { t.visible = false; this.pools.floorTile.release(t); seg.group.remove(t); }
     for (const p of seg.props) {
       seg.group.remove(p);
       p.visible = false;
@@ -1059,7 +1047,7 @@ export class Track {
       const i = this.activeCapsules.indexOf(c);
       if (i >= 0) this.activeCapsules.splice(i, 1);
     }
-    for (const sn of (seg.snatches || [])) { if (sn.obj?.parent) sn.obj.parent.remove(sn.obj); }
+    for (const sn of (seg.snatches || [])) { sn.obj.removeFromParent(); sn.pool.release(sn.obj); }
     this.activeSnatches = this.activeSnatches.filter((sn) => sn.obj && sn.obj.parent);
     for (const p of seg.powerups) {
       seg.group.remove(p.obj);
@@ -1089,6 +1077,38 @@ export class Track {
     this.pools.segment.release(seg.group);
     const i = this.segments.indexOf(seg);
     if (i >= 0) this.segments.splice(i, 1);
+  }
+
+  /** Rewrite the road instances. Only runs when the set of segments changes. */
+  _layRoad() {
+    const counts = [0, 0];
+    for (const s of this.segments) {
+      s.group.updateMatrixWorld(true);
+      for (let r = 0; r < ROWS_PER_SEGMENT; r++) {
+        const row = s.rows[r] || '...';
+        // One zebra crossing per block, on a row with no hole in it
+        const k = r === 4 && !row.includes(CHARS.GAP) ? 1 : 0;
+        for (let l = 0; l < 3; l++) {
+          if (row[l] === CHARS.GAP || counts[k] >= MAX_TILES) continue;
+          _m.makeTranslation(LANE_X[l], 0, r * ROW_SPACING + ROW_SPACING / 2).premultiply(s.group.matrixWorld);
+          this.roadField[k].setMatrixAt(counts[k]++, _m);
+        }
+      }
+    }
+    this.roadField.forEach((f, k) => { f.count = counts[k]; f.instanceMatrix.needsUpdate = true; });
+  }
+
+  _drawCoins(playerZ) {
+    let n = 0;
+    for (const c of this.activeCapsules) {
+      const o = c.obj;
+      if (!o.visible || c.z < playerZ - 8 || c.z > playerZ + COIN_FAR || n >= MAX_COINS) continue;
+      o.updateMatrix();
+      _m.multiplyMatrices(c.seg.group.matrixWorld, o.matrix);
+      for (const f of this.coinField) f.setMatrixAt(n, _m);
+      n++;
+    }
+    for (const f of this.coinField) { f.count = n; f.instanceMatrix.needsUpdate = true; }
   }
 
   /** Cells (obstacle rows) the player crossed between two Z positions. */
@@ -1137,6 +1157,7 @@ export class Track {
       s.group.position.x -= dx;
       s.group.position.z -= dz;
     }
+    this._layRoad();
   }
 
   crossings(z0, z1) {
@@ -1198,8 +1219,9 @@ export class Track {
   update(dt, playerZ, speed, freezeTraffic = false) {
     this._syncJunctionOcclusion(playerZ);
     this.time = (this.time || 0) + dt;
-    // Animate Lahore sidewalk pedestrians continuing their casual stroll or idle routines (never turning/waving at player)
+    // Pedestrians get on with their day until the chase reaches them, then react to it
     const t = this.time;
+    this.crowdShock = Math.max(0, (this.crowdShock || 0) - dt);
     this._crowdStep = ((this._crowdStep || 0) + 1) % 3;
     for (let i = 0; i < this.activeCrowd.length; i++) {
       const npc = this.activeCrowd[i];
@@ -1212,17 +1234,18 @@ export class Track {
       // washed out by fog and a couple of pixels tall, so drawing them buys
       // nothing. Animation already stops at 30m; this stops the draw too.
       const far = this.q?.crowdFar ?? 150;
-      const show = dz > -12 && dz < far;
+      const show = dz > (playerZ < 12 ? -70 : -12) && dz < far;
       if (npc.visible !== show) npc.visible = show;
       if (!show) continue;
 
-      if (dz < -4 || dz > 30) continue;
+      if (dz < (playerZ < 12 ? -40 : -7) || dz > 30) continue;
 
       if (u.isRiggedCrowd && u.mixer) {
         const act = u.activity || (u.walkSpeed ? 'stroll' : 'chat');
-        const nearRunner = dz > -1 && dz < 13;
-        const wantWave = (act === 'cheer' && nearRunner) || act === 'hawker';
-        const want = u.walkSpeed
+        const nearRunner = (u.care || 0) > 0.3;
+        const wantWave = act === 'hawker' && !nearRunner;
+        const walking = u.walkSpeed && !nearRunner;
+        const want = walking
           ? (u.actions?.walk || u.actions?.idle)
           : (wantWave ? (u.actions?.wave || u.actions?.idle) : (u.actions?.idle || u.actions?.walk));
         if (want && u.activeAction !== want) {
@@ -1230,15 +1253,15 @@ export class Track {
           u.activeAction?.fadeOut(0.18);
           u.activeAction = want;
         }
-        if (u.walkSpeed) {
+        if (walking) {
           u.walkOffset += u.walkDir * u.walkSpeed * dt;
           if (u.walkOffset > u.walkRange) { u.walkOffset = u.walkRange; u.walkDir = -1; }
           else if (u.walkOffset < -u.walkRange) { u.walkOffset = -u.walkRange; u.walkDir = 1; }
           npc.position.z = u.localBaseZ + u.walkOffset;
           u.worldZ = (npc.parent?.position.z || 0) + npc.position.z;
+        }
+        if (u.walkSpeed) {
           npc.rotation.y = u.walkDir > 0 ? 0 : Math.PI;
-        } else if (act === 'cheer' && nearRunner) {
-          npc.rotation.y = u.side < 0 ? Math.PI * 0.42 : -Math.PI * 0.42;
         } else if (act === 'chat') {
           npc.rotation.y = (u.baseRotY ?? 0) + Math.sin(t * 1.4 + (u.phase || 0)) * 0.14;
         } else if (act === 'skywatch') {
@@ -1246,10 +1269,13 @@ export class Track {
         } else {
           npc.rotation.y = u.baseRotY ?? (u.side < 0 ? Math.PI / 2 : -Math.PI / 2);
         }
+        const eyes = { playerX: this.runnerX || 0, playerZ, shock: this.crowdShock > 0 };
+        LAHORE_CROWD.reactCrowd(npc, dt, t, eyes);
         if (dz <= 24) {
-          if (dz <= 13) {
+          if (dz <= 16) {
             u.mixer.update(dt + (u._dtAcc || 0));
             u._dtAcc = 0;
+            LAHORE_CROWD.poseCrowd(npc, t, eyes);
           } else if ((i % 3) === this._crowdStep) {
             u.mixer.update(dt + (u._dtAcc || 0));
             u._dtAcc = 0;
@@ -1338,6 +1364,7 @@ export class Track {
       o.rotation.y += dt * 2.2;
       o.position.y = (o.userData.baseY ?? 1.0) + Math.sin(t * 3 + c.z) * 0.08;
     }
+    this._drawCoins(playerZ);
     for (const sn of this.activeSnatches) {
       const sz = sn.z - playerZ;
       if (sz < -6 || sz > 64) continue;

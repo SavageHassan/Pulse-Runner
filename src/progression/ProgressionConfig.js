@@ -53,7 +53,7 @@ export const RANKS = [
     palette: ['#f1f5f9', '#94a3b8', '#334155'],
     description: 'You are finding your rhythm and learning to survive the streets.',
     rewardIds: ['outfit_street_runner'],
-    rewardSummary: 'Street Runner cosmetic unlocked',
+    rewardSummary: '300 coins + 1 revive',
   },
   {
     id: 'hustler',
@@ -64,7 +64,7 @@ export const RANKS = [
     palette: ['#ffe680', '#d99616', '#5a3806'],
     description: 'You are becoming faster, sharper and more determined.',
     rewardIds: ['trail_hustler_gold'],
-    rewardSummary: 'Gold-themed running trail',
+    rewardSummary: '500 coins + gold running trail',
   },
   {
     id: 'road_warrior',
@@ -75,7 +75,7 @@ export const RANKS = [
     palette: ['#f8fafc', '#9eb2c9', '#3b495c'],
     description: 'The streets are no longer unfamiliar. You know how to survive.',
     rewardIds: ['trail_warrior_sparks'],
-    rewardSummary: 'Road Warrior speed spark trail',
+    rewardSummary: '750 coins + 1 revive + spark trail',
   },
   {
     id: 'elite_runner',
@@ -86,7 +86,7 @@ export const RANKS = [
     palette: ['#d6f3ff', '#38a6e8', '#14446b'],
     description: 'Your skills separate you from ordinary runners.',
     rewardIds: ['outfit_elite_runner'],
-    rewardSummary: 'Elite Runner badge & cosmetic unlock',
+    rewardSummary: '1,500 coins + 2 revives',
   },
   {
     id: 'lahore_legend',
@@ -97,7 +97,7 @@ export const RANKS = [
     palette: ['#f2c94c', '#8b5cf6', '#331559'],
     description: 'You are becoming a legend across the streets of Lahore.',
     rewardIds: ['outfit_lahore_legend'],
-    rewardSummary: 'Lahore Legend prestige cosmetic',
+    rewardSummary: '2,500 coins + 2 revives',
   },
   {
     id: 'grandmaster',
@@ -108,7 +108,7 @@ export const RANKS = [
     palette: ['#ff8a95', '#be123c', '#262933'],
     description: 'Only the most dedicated runners reach this level.',
     rewardIds: ['trail_grandmaster', 'frame_grandmaster'],
-    rewardSummary: 'Crimson-Gold trail & Grandmaster frame',
+    rewardSummary: '4,000 coins + 3 revives + crimson trail & frame',
   },
   {
     id: 'king_of_lahore',
@@ -124,7 +124,7 @@ export const RANKS = [
       'frame_king_of_lahore',
       'rankfx_king_of_lahore',
     ],
-    rewardSummary: 'Royal outfit, Golden trail, King frame & rank-up effect',
+    rewardSummary: '10,000 coins + 5 revives + royal trail & frame',
   },
 ];
 
@@ -137,6 +137,28 @@ export const MEDAL_CATEGORIES = [
 ];
 
 export const MEDAL_TIER_KEYS = ['bronze', 'silver', 'gold'];
+
+// Coins waiting on each badge tier, claimed by tapping the badge
+export const MEDAL_COINS = { bronze: 100, silver: 300, gold: 800 };
+
+// What wearing a badge does, by category, at bronze / silver / gold
+export const BADGE_PERKS = {
+  distance: { key: 'score', values: [0.04, 0.08, 0.12], text: (v) => `+${Math.round(v * 100)}% distance score` },
+  survival: { key: 'headStart', values: [3, 6, 9], text: (v) => `Chacha starts ${v} m further back` },
+  collection: { key: 'coins', values: [0.05, 0.10, 0.15], text: (v) => `+${Math.round(v * 100)}% coins banked` },
+  skill: { key: 'power', values: [0.05, 0.10, 0.15], text: (v) => `Power-ups last ${Math.round(v * 100)}% longer` },
+};
+
+// Paid once, on reaching the rank
+export const RANK_PURSE = {
+  street_runner: { coins: 300, revives: 1 },
+  hustler: { coins: 500, revives: 0 },
+  road_warrior: { coins: 750, revives: 1 },
+  elite_runner: { coins: 1500, revives: 2 },
+  lahore_legend: { coins: 2500, revives: 2 },
+  grandmaster: { coins: 4000, revives: 3 },
+  king_of_lahore: { coins: 10000, revives: 5 },
+};
 
 // 15 medals × 3 tiers (Bronze, Silver, Gold)
 export const MEDALS = [
@@ -221,9 +243,9 @@ export const MEDALS = [
     stat: 'longestRunSec',
     mode: 'best_run',
     tiers: [
-      { tier: 'bronze', target: 120, label: 'Survive 2 minutes in one run' },
-      { tier: 'silver', target: 300, label: 'Survive 5 minutes in one run' },
-      { tier: 'gold', target: 600, label: 'Survive 10 minutes in one run' },
+      { tier: 'bronze', target: 60, label: 'Survive 1 minute in one run' },
+      { tier: 'silver', target: 150, label: 'Survive 2½ minutes in one run' },
+      { tier: 'gold', target: 300, label: 'Survive 5 minutes in one run' },
     ],
   },
   {
@@ -509,14 +531,14 @@ export const DAILY_CHALLENGE_POOL = {
 // Tangible cosmetic rewards connected to runner cosmetics, trails, profile frames, and rank-up effects
 export const REWARDS = [
   { id: 'outfit_default', type: 'outfit', rankId: 'rookie', title: 'Classic Lahore Runner', description: 'Default character appearance ready for the streets.' },
-  { id: 'outfit_street_runner', type: 'outfit', rankId: 'street_runner', title: 'Street Runner Access', description: 'Unlocks the Street Runner prestige mark and badge trim.' },
+  { id: 'outfit_street_runner', type: 'outfit', rankId: 'street_runner', title: 'Street Runner Purse', description: '300 coins and a revive.' },
   { id: 'trail_hustler_gold', type: 'trail', rankId: 'hustler', title: 'Hustler Gold Trail', description: 'Leaves a shimmering gold dust trail as you sprint.', trailColor: 0xf5b935, trailAccent: 0xffe680 },
   { id: 'trail_warrior_sparks', type: 'trail', rankId: 'road_warrior', title: 'Road Warrior Sparks', description: 'Platinum velocity sparks burst behind your stride.', trailColor: 0xd8e4f2, trailAccent: 0x67e8f9 },
-  { id: 'outfit_elite_runner', type: 'outfit', rankId: 'elite_runner', title: 'Elite Runner Access', description: 'Unlocks the Elite ice-blue progression emblem accent.' },
-  { id: 'outfit_lahore_legend', type: 'outfit', rankId: 'lahore_legend', title: 'Lahore Legend Regalia', description: 'Unlocks the Royal Purple & Gold Lahore Legend prestige style.' },
+  { id: 'outfit_elite_runner', type: 'outfit', rankId: 'elite_runner', title: 'Elite Runner Purse', description: '1,500 coins and two revives.' },
+  { id: 'outfit_lahore_legend', type: 'outfit', rankId: 'lahore_legend', title: 'Lahore Legend Purse', description: '2,500 coins and two revives.' },
   { id: 'trail_grandmaster', type: 'trail', rankId: 'grandmaster', title: 'Grandmaster Crimson Trail', description: 'Fiery crimson-and-gold embers follow every lane switch.', trailColor: 0xff3b5c, trailAccent: 0xffd166 },
   { id: 'frame_grandmaster', type: 'frame', rankId: 'grandmaster', title: 'Grandmaster Profile Frame', description: 'Crimson gunmetal heraldic frame around your rank emblem.' },
-  { id: 'outfit_king_of_lahore', type: 'outfit', rankId: 'king_of_lahore', title: 'King of Lahore Crown', description: 'Ultimate royal title showcased across Home, Progression, and Results.' },
+  { id: 'outfit_king_of_lahore', type: 'outfit', rankId: 'king_of_lahore', title: 'King of Lahore Purse', description: '10,000 coins and five revives.' },
   { id: 'trail_king_royal', type: 'trail', rankId: 'king_of_lahore', title: 'Royal Gold Trail', description: 'Opulent gold-and-ivory starlight trail reserved for the King.', trailColor: 0xffd147, trailAccent: 0xfff8dc },
   { id: 'frame_king_of_lahore', type: 'frame', rankId: 'king_of_lahore', title: 'King of Lahore Frame', description: 'Black-and-gold ornate frame with Badshahi crest aura.' },
   { id: 'rankfx_king_of_lahore', type: 'rankfx', rankId: 'king_of_lahore', title: 'Royal Rank-Up Burst', description: 'Expanded golden shimmer burst on your profile and progression screen.' },

@@ -1,5 +1,5 @@
 // Progression UI controller: renders the Home Rank Badge, the 3-tab Progression
-// screen (Rank / Medals / Achievements), the Medal Detail Sheet, Daily Challenges,
+// screen (Rank / Badges / Achievements), the Badge Detail Sheet, Daily Challenges,
 // Trail & Frame cosmetic selectors, Post-Run Progression Summary, and the
 // celebratory Rank-Up Overlay (supports multiple rank-ups in one run).
 
@@ -79,12 +79,11 @@ export class ProgressionUI {
   updateHomeBadge(snap) {
     const btn = $('btn-progression');
     if (!btn || !snap) return;
-    const { rankProgress, equippedFrame, dailyChallenges } = snap;
+    const { rankProgress, equippedFrame } = snap;
     const emblemEl = $('home-prog-emblem');
     const titleEl = $('home-prog-title');
     const barEl = $('home-prog-bar');
     const xpEl = $('home-prog-xp');
-    const dotEl = $('home-prog-dot');
 
     btn.style.setProperty('--rank-accent', rankProgress.current.accent || '#f5b935');
     if (emblemEl) emblemEl.innerHTML = renderRankEmblemSvg(rankProgress.current.id, 38, { frameId: equippedFrame });
@@ -93,10 +92,8 @@ export class ProgressionUI {
     if (xpEl) xpEl.textContent = rankProgress.isMaxRank
       ? `${rankProgress.totalXP.toLocaleString()} XP`
       : `${rankProgress.totalXP.toLocaleString()} / ${rankProgress.spanEnd.toLocaleString()}`;
-    if (dotEl) {
-      const claimable = (dailyChallenges || []).some((c) => c.completed && !c.claimed);
-      dotEl.hidden = !claimable;
-    }
+    const badgeDot = $('badges-dot');
+    if (badgeDot) badgeDot.hidden = !snap.medalStats.claimable;
   }
 
   render() {
@@ -128,15 +125,30 @@ export class ProgressionUI {
     else this._renderAchievementsTab(snap);
   }
 
-  _renderRankTab(snap) {
-    const host = $('prog-pane-rank');
-    if (!host) return;
-    const { rankProgress, allRanks, dailyChallenges, trails, frames, equippedFrame } = snap;
-    const cur = rankProgress.current;
-    const next = rankProgress.next;
+  _closestHtml(snap) {
+    return `<div class="prog-closest">${snap.closest.map((m) => ({ ...m, next: m.tiersDetail.find((t) => !t.done) })).map((m) => `
+      <button type="button" class="prog-closest-row" data-open-medal="${esc(m.id)}">
+        ${renderMedalSvg(m.id, m.next.tier, 40)}
+        <span><b>${esc(m.title)} <em>${esc(m.next.tier)}</em></b><small>${esc(m.next.label)}</small>
+          <span class="prog-bar"><i style="width:${m.pct}%"></i></span></span>
+        <span class="prog-ach-status">${m.currentValue.toLocaleString()} / ${m.targetValue.toLocaleString()}</span>
+      </button>`).join('')}</div>`;
+  }
 
-    const frameCls = equippedFrame && equippedFrame !== 'default' ? ` is-${equippedFrame}` : '';
+  _wireMedals(host) {
+    host.querySelectorAll('[data-open-medal]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.bus.emit('sfx', 'ui');
+        this.openMedalDetail(btn.getAttribute('data-open-medal'));
+      });
+    });
+  }
 
+  /** Daily XP challenges, shown with the other missions. */
+  renderChallenges() {
+    const host = $('goal-challenges');
+    if (!host || !this.manager) return;
+    const { dailyChallenges } = this.manager.getSnapshot();
     const dailyHtml = (dailyChallenges || []).map((ch) => {
       const action = ch.claimed
         ? `<span class="prog-daily-status is-claimed">Claimed</span>`
@@ -159,6 +171,25 @@ export class ProgressionUI {
         </div>
       `;
     }).join('');
+
+    host.innerHTML = dailyHtml;
+    host.querySelectorAll('[data-claim-daily]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-claim-daily');
+        this.callbacks.onClaimDaily?.(id);
+        this.renderChallenges();
+      });
+    });
+  }
+
+  _renderRankTab(snap) {
+    const host = $('prog-pane-rank');
+    if (!host) return;
+    const { rankProgress, allRanks, trails, frames, equippedFrame } = snap;
+    const cur = rankProgress.current;
+    const next = rankProgress.next;
+
+    const frameCls = equippedFrame && equippedFrame !== 'default' ? ` is-${equippedFrame}` : '';
 
     const trailHtml = trails.map((tr) => `
       <button type="button" class="prog-cos-chip${tr.equipped ? ' is-equipped' : ''}${!tr.unlocked ? ' is-locked' : ''}" data-equip-trail="${esc(tr.id)}" ${tr.unlocked ? '' : 'disabled'}>
@@ -205,10 +236,10 @@ export class ProgressionUI {
 
       <div class="prog-section">
         <div class="prog-sec-head">
-          <h4>Daily Challenges</h4>
-          <small>Resets daily (${esc(dailyChallenges[0]?.date || '')})</small>
+          <h4>Closest badges</h4>
+          <small>Each one pays coins and XP</small>
         </div>
-        <div class="prog-daily-list">${dailyHtml}</div>
+        ${this._closestHtml(snap)}
       </div>
 
       <div class="prog-section">
@@ -231,13 +262,7 @@ export class ProgressionUI {
       </div>
     `;
 
-    host.querySelectorAll('[data-claim-daily]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = btn.getAttribute('data-claim-daily');
-        this.callbacks.onClaimDaily?.(id);
-        this.render();
-      });
-    });
+    this._wireMedals(host);
     host.querySelectorAll('[data-equip-trail]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.getAttribute('data-equip-trail');
@@ -259,6 +284,7 @@ export class ProgressionUI {
       ? snap.medals
       : snap.medals.filter((m) => m.category === this.medalFilter);
 
+    const worn = snap.medals.find((m) => m.worn);
     const filterHtml = MEDAL_CATEGORIES.map((c) => `
       <button type="button" class="prog-filter-btn${this.medalFilter === c.id ? ' is-active' : ''}" data-medal-filter="${esc(c.id)}">${esc(c.label)}</button>
     `).join('');
@@ -270,6 +296,7 @@ export class ProgressionUI {
       ).join('');
       return `
         <button type="button" class="prog-medal-card state-${esc(m.status)} tier-${esc(m.highestTier)}" data-open-medal="${esc(m.id)}">
+          ${m.claimable ? '<span class="prog-medal-flag">Claim</span>' : m.worn ? '<span class="prog-medal-flag is-worn">Worn</span>' : ''}
           <div class="prog-medal-art">${renderMedalSvg(m.id, m.highestTier, 72)}</div>
           <b class="prog-medal-title">${esc(m.title)}</b>
           <span class="prog-medal-cat">${esc(m.category)}</span>
@@ -282,6 +309,10 @@ export class ProgressionUI {
     }).join('');
 
     host.innerHTML = `
+      <div class="prog-badge-bar">
+        <div>${worn ? `Wearing <b>${esc(worn.title)}</b><small>${esc(worn.perk.text)}</small>` : '<b>No badge worn</b><small>Earn a badge, open it and wear it for a small bonus.</small>'}</div>
+        ${snap.medalStats.claimable ? `<button type="button" class="prog-claim-btn" data-claim-badges>Claim all ${snap.medalStats.claimable.toLocaleString()} coins</button>` : ''}
+      </div>
       <div class="prog-filters">${filterHtml}</div>
       <div class="prog-medal-grid">${cardsHtml}</div>
     `;
@@ -294,12 +325,10 @@ export class ProgressionUI {
       });
     });
 
-    host.querySelectorAll('[data-open-medal]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.bus.emit('sfx', 'ui');
-        const id = btn.getAttribute('data-open-medal');
-        this.openMedalDetail(id);
-      });
+    this._wireMedals(host);
+    host.querySelector('[data-claim-badges]')?.addEventListener('click', () => {
+      this.callbacks.onClaimBadges?.(null);
+      this.render();
     });
   }
 
@@ -318,9 +347,10 @@ export class ProgressionUI {
         <div class="prog-detail-tier-info">
           <div class="prog-detail-tier-head">
             <b>${esc(t.tier.toUpperCase())}</b>
-            <span>${t.done ? 'Unlocked (+50 XP)' : `${t.value.toLocaleString()} / ${t.target.toLocaleString()}`}</span>
+            <span>${t.claimed ? 'Collected' : t.done ? `${t.coins} coins ready` : `${t.value.toLocaleString()} / ${t.target.toLocaleString()}`}</span>
           </div>
           <small>${esc(t.label)}</small>
+          <small class="prog-perk">${t.coins} coins + 50 XP. Worn: ${esc(t.perk.text)}</small>
           <div class="prog-bar"><i style="width:${t.pct}%"></i></div>
         </div>
       </div>
@@ -336,7 +366,14 @@ export class ProgressionUI {
         </div>
       </div>
       <div class="prog-detail-tiers">${tiersHtml}</div>
+      <div class="prog-detail-actions">
+        ${medal.claimable ? `<button type="button" class="btn btn-primary" data-badge-claim>Claim ${medal.claimable.toLocaleString()} coins</button>` : ''}
+        ${medal.perk ? `<button type="button" class="btn" data-badge-wear>${medal.worn ? 'Take off' : 'Wear this badge'}</button>` : ''}
+      </div>
     `;
+    const act = (sel, fn) => body.querySelector(sel)?.addEventListener('click', () => { fn?.(medalId); this.render(); this.openMedalDetail(medalId); });
+    act('[data-badge-claim]', this.callbacks.onClaimBadges);
+    act('[data-badge-wear]', this.callbacks.onWearBadge);
     modal.hidden = false;
   }
 
@@ -408,14 +445,14 @@ export class ProgressionUI {
     const parts = [];
     if (xpBreakdown.distanceXP > 0) parts.push(`Distance +${xpBreakdown.distanceXP}`);
     if (xpBreakdown.coinXP > 0) parts.push(`Coins +${xpBreakdown.coinXP}`);
-    if (xpBreakdown.medalXP > 0) parts.push(`Medals +${xpBreakdown.medalXP}`);
+    if (xpBreakdown.medalXP > 0) parts.push(`Badges +${xpBreakdown.medalXP}`);
     if (xpBreakdown.achievementXP > 0) parts.push(`Achievements +${xpBreakdown.achievementXP}`);
     if (xpBreakdown.recordXP > 0) parts.push(`Record +${xpBreakdown.recordXP}`);
     if (xpBreakdown.missionXP > 0) parts.push(`Mission +${xpBreakdown.missionXP}`);
 
     const medalsHtml = (newMedals && newMedals.length > 0) ? `
       <div class="res-prog-sub">
-        <span class="res-prog-lbl">New Medals Unlocked</span>
+        <span class="res-prog-lbl">New Badges</span>
         <div class="res-prog-medals">
           ${newMedals.map((m) => `
             <div class="res-prog-medal-chip">
@@ -463,7 +500,12 @@ export class ProgressionUI {
       ${medalsHtml}
       ${achHtml}
       ${rewardsHtml}
+      <div class="res-prog-sub">
+        <span class="res-prog-lbl">Closest badges</span>
+        ${this._closestHtml(snap)}
+      </div>
     `;
+    container.querySelectorAll('[data-open-medal]').forEach((b) => b.addEventListener('click', () => $('btn-res-prog')?.click()));
   }
 
   // ---------- Rank-Up Celebratory Overlay (supports multiple rank-ups!) ----------
