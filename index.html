@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Pulse Runner | SavageAhsan</title>
+<link rel="icon" type="image/svg+xml" href="./icon.svg" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="theme-color" content="#1b7781" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<link rel="apple-touch-icon" href="./images/app-icon.png" />
+<meta name="apple-mobile-web-app-title" content="Pulse Runner" />
+<meta name="description" content="Sprint across Lahore with Rumi's stolen Golden Shahi Gudda kite & painted parcel while outrunning Chacha Rasheed and Sheru!" />
+  <script type="module" crossorigin src="./assets/index-CO1oorj7.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DfuYgbyM.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="stage" aria-label="Game view" role="img"></canvas>
+
+  <!-- ============================ HUD ============================ -->
+  <section id="hud" class="layer hud" hidden>
+    <div class="hud-top safe">
+      <div class="hud-block">
+        <span class="hud-label" data-i18n="hud.distance">DISTANCE</span>
+        <span class="hud-value" id="hud-distance">0<small>m</small></span>
+      </div>
+      <div class="hud-block hud-center">
+        <span class="hud-label" data-i18n="hud.score">SCORE</span>
+        <span class="hud-value" id="hud-score">0</span>
+        <div class="hud-sub-row"><span class="hud-mult" id="hud-mult">×1</span><span class="hud-sub" id="hud-best"></span></div>
+      </div>
+      <button class="icon-btn" id="btn-pause" aria-label="Pause">
+        <svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/></svg>
+      </button>
+    </div>
+    <div class="hud-top-2 safe">
+      <div class="chip" id="hud-beat">ANDROON FOOD STREET</div>
+      <div class="chip chip-ghost" id="hud-ghost" hidden>
+        <span class="dot" aria-hidden="true"></span><span id="hud-ghost-text">GHOST +0.0s</span>
+      </div>
+      <div class="chip chip-caps"><img class="ui-ico ui-pic" src="./images/icons/coin.webp" width="20" height="20" alt=""> <span id="hud-caps">0</span></div>
+      <div class="chip hud-word" id="hud-word" role="img"></div>
+      <div class="chip hud-chirag" id="hud-chirag" role="img"></div>
+      <div class="chip chip-rush" id="hud-rush" title="Lahore Rush"><img class="ui-ico ui-pic" src="./images/icons/rush.webp" width="18" height="18" alt=""> 0%</div>
+    </div>
+    <div class="surge-rail safe" id="surge-rail" hidden>
+      <span class="surge-label" data-i18n="hud.surge">WARDEN</span>
+      <div class="surge-track"><i id="surge-fill"></i></div>
+      <span class="surge-gap" id="surge-gap">30m</span>
+    </div>
+    <div class="pu-row safe" id="pu-row"></div>
+    <div class="run-hint" id="run-hint" role="status" hidden></div>
+    <button class="dash-btn" id="btn-dash" type="button" hidden aria-label="Fire Courier Dash">
+      <span class="dash-ring" id="dash-ring" aria-hidden="true"></span>
+      <span class="dash-glyph" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/boost.webp" width="50" height="50" alt=""></span>
+      <span class="dash-count" id="dash-count">0</span>
+      <span class="dash-label" data-i18n="hud.dash">DASH</span>
+    </button>
+    <button class="ride-btn" id="btn-ride" type="button" hidden aria-label="Use a Ride Pass"></button>
+    <div class="start-boosts" id="start-boosts" hidden></div>
+    <div class="officer-callout" id="officer-callout" hidden><img id="callout-img" alt="Chacha Rasheed" /><div><b id="callout-who">CHACHA RASHEED</b><span id="callout-msg"></span></div></div>
+    <div id="arcade-popups" class="arcade-popups" aria-hidden="true"></div>
+    <div id="speed-lines" class="speed-lines" hidden aria-hidden="true"></div>
+    <div class="toast-stack" id="toasts" aria-live="polite"></div>
+    <div class="intro-banner" id="intro-banner" hidden><span id="intro-banner-text"></span><button id="btn-skip-intro" type="button">Skip <svg class="ui-ico" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5l7 5.5-7 5.5V6.5zM12 6.5l7 5.5-7 5.5V6.5z" fill="currentColor"/><rect x="19.2" y="6.5" width="2" height="11" rx="0.8" fill="currentColor"/></svg></button></div>
+    <div class="fork-prompt" id="fork-prompt" hidden>
+      <div class="fork-side fork-safe"><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m0 0l5.5-5.5M5 12l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><b data-i18n="fork.safe">SAFE</b><small data-i18n="fork.safeSub">fewer rewards</small></div>
+      <div class="fork-side fork-risk"><b data-i18n="fork.risk">RISK</b><svg class="ui-ico" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m0 0l-5.5-5.5M19 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg><small data-i18n="fork.riskSub">bigger payout</small></div>
+    </div>
+  </section>
+
+  <!-- ========================== CUTSCENE ========================== -->
+  <section id="screen-cutscene" class="layer screen screen-cutscene" hidden>
+    <div class="cs-card">
+      <div class="cs-top">
+        <span class="cs-badge" id="cs-badge">ACT 1</span>
+        <button class="cs-skip" id="btn-cs-skip" type="button">SKIP <svg class="ui-ico" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5l7 5.5-7 5.5V6.5zM12 6.5l7 5.5-7 5.5V6.5z" fill="currentColor"/><rect x="19.2" y="6.5" width="2" height="11" rx="0.8" fill="currentColor"/></svg></button>
+      </div>
+      <div class="cs-frame">
+        <img id="cs-img" class="cs-img" alt="Story Panel" />
+        <div class="cs-bubble">
+          <b id="cs-speaker">RUMI</b>
+          <p id="cs-line"></p>
+        </div>
+      </div>
+      <div class="cs-footer">
+        <div class="cs-dots"><i id="cs-d0"></i><i id="cs-d1"></i><i id="cs-d2"></i></div>
+        <button class="cs-next" id="btn-cs-next" type="button">NEXT</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ HOME ============================ -->
+  <section id="screen-home" class="layer screen screen-home">
+    <!-- Top Slate-Blue Currency & Settings Header Bar (Nano Banana Design) -->
+    <div class="ss-header">
+      <div class="ss-header-inner">
+        <div class="ss-currencies">
+          <button class="ss-curr-pill ss-curr-gold" id="btn-top-coins" type="button" title="Open Lahore Shop">
+            <img class="ss-svg-ico" src="./images/icons/coin.webp" width="26" height="26" alt="">
+            <b id="home-coins">0</b>
+            <span class="ss-plus">+</span>
+          </button>
+          <button class="ss-curr-pill ss-curr-bolt" id="btn-top-revives" type="button" title="Buy Revives in Shop">
+            <img class="ss-svg-ico" src="./images/icons/bolt.webp" width="26" height="26" alt="">
+            <b id="home-revives">2</b>
+            <span class="ss-plus">+</span>
+          </button>
+        </div>
+        <button class="ss-gear-btn" id="btn-settings" type="button" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#1e3a5f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2" fill="#e0f2fe"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="ss-stage-ui">
+      <!-- Upper Side Widgets: Left = Mission Pill + Best-Score Trophy | Right = Glowing Daily Gift + Story -->
+      <div class="ss-side-row">
+        <div class="ss-side-col ss-side-left">
+          <div class="ss-trophy-badge" title="Best Score">
+            <img class="ui-ico ui-pic" src="./images/icons/trophy.webp" width="44" height="44" alt="">
+            <small>BEST SCORE</small>
+            <b id="home-best">0</b>
+          </div>
+          <button class="ss-rank-pill" id="btn-progression" type="button" title="Your rank">
+            <span class="ss-rank-emblem" id="home-prog-emblem"></span>
+            <span class="ss-rank-meta">
+              <b id="home-prog-title">ROOKIE</b>
+              <span class="ss-rank-track"><i id="home-prog-bar" style="width:0%"></i></span>
+              <small id="home-prog-xp">0 / 8,000</small>
+            </span>
+          </button>
+          <span hidden><b id="home-far">0m</b><b id="home-runs">0</b></span>
+        </div>
+
+        <div class="ss-side-col ss-side-right">
+          <button class="ss-gift-glow-btn" id="btn-daily" type="button" title="Daily Rewards">
+            <img class="ui-ico ui-pic" src="./images/icons/boxtruck.webp" width="46" height="46" alt="">
+            <span class="ss-notif-dot" id="daily-dot">!</span>
+          </button>
+          <button class="ss-story-pill" id="btn-daily-run" type="button" title="Today's street, the same for everyone">
+            <span><img class="ui-ico ui-pic" src="./images/icons/rush.webp" width="18" height="18" alt=""> DAILY RUN</span>
+          </button>
+          <button class="ss-story-pill" id="btn-story" type="button" title="Rumi's Escape Story">
+            <span><img class="ui-ico ui-pic" src="./images/icons/scroll.webp" width="18" height="18" alt=""> STORY</span>
+          </button>
+          <button class="ss-story-pill" id="btn-ranks" type="button" title="Online scores">
+            <span><img class="ui-ico ui-pic" src="./images/icons/trophy.webp" width="18" height="18" alt=""> SCORES</span>
+          </button>
+          <button class="ss-story-pill map-pill" id="btn-map" type="button" title="Complete Lahore City Map">
+            <span><img class="ui-ico ui-pic" src="./images/icons/map.webp" width="18" height="18" alt=""> MAP</span>
+          </button>
+        </div>
+      </div>
+
+      <header class="ss-graffiti-wrap" id="home-logo"></header>
+
+      <!-- Open Tappable 3D Hero Stage -->
+      <button class="ss-tap-zone" id="btn-tap-stage" type="button" aria-label="Tap to Play"></button>
+
+      <!-- Nano Banana Slanted Golden-Yellow 3D PLAY Button -->
+      <div class="ss-cta-wrap">
+        <button class="ss-play-hero" id="btn-play" type="button">
+          <span class="ss-play-hero-txt">PLAY</span>
+        </button>
+        <p class="ss-notice" id="home-notice"></p>
+      </div>
+    </div>
+
+    <!-- Bottom 4 Illustrated Nano Banana Comic Nav Tiles -->
+    <nav class="ss-bottom-nav" aria-label="Game navigation">
+      <div class="ss-bottom-nav-inner">
+        <button class="ss-nb-tile" id="btn-goals" type="button">
+          <img id="nb-nav-missions" class="ss-nb-tile-img" alt="Missions" />
+          <span class="ss-nb-tile-lbl">MISSIONS <b id="nav-mult">×1</b></span>
+          <span class="ss-notif-dot" id="missions-dot" hidden>!</span>
+        </button>
+        <button class="ss-nb-tile" id="btn-cosmetics" type="button">
+          <img id="nb-nav-runners" class="ss-nb-tile-img" alt="Runners" />
+          <span class="ss-nb-tile-lbl">RUNNERS</span>
+        </button>
+        <button class="ss-nb-tile" id="btn-shop" type="button">
+          <img id="nb-nav-shop" class="ss-nb-tile-img" alt="Shop" />
+          <span class="ss-nb-tile-lbl">SHOP</span>
+        </button>
+        <button class="ss-nb-tile" id="btn-badges" type="button">
+          <span class="ss-nb-tile-img" id="nav-badge-art" aria-hidden="true"></span>
+          <span class="ss-nb-tile-lbl">BADGES</span>
+          <span class="ss-notif-dot" id="badges-dot" hidden>!</span>
+        </button>
+      </div>
+    </nav>
+  </section>
+
+  <!-- ========================== TUTORIAL ========================== -->
+  <section id="screen-tutorial" class="layer screen screen-dim" hidden>
+    <div class="screen-body safe scroll">
+      <header class="screen-head"><h2 data-i18n="tut.title">How to run</h2><button class="icon-btn" id="btn-tut-back" type="button" aria-label="Close"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button></header>
+      <ul class="teach-list">
+        <li><span class="glyph" aria-hidden="true"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24"><path d="M7 8l-3 3 3 3M4 11h16M17 10l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b data-i18n="tut.laneT">Swipe left / right</b><p data-i18n="tut.laneB">Change lane. Lane blockers are solid. Go around them.</p></div></li>
+        <li><span class="glyph" aria-hidden="true"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24"><path d="M12 19V5m0 0l-5.5 5.5M12 5l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b data-i18n="tut.jumpT">Swipe up</b><p data-i18n="tut.jumpB">Jump a low barrier or a marked gap in the deck.</p></div></li>
+        <li><span class="glyph" aria-hidden="true"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24"><path d="M12 5v14m0 0l-5.5-5.5M12 19l5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b data-i18n="tut.slideT">Swipe down</b><p data-i18n="tut.slideB">Slide under an overhead bar. Amber lamps warn you early.</p></div></li>
+        <li><span class="glyph glyph-warn" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/rush.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.surgeT">The Surge</b><p data-i18n="tut.surgeB">A storm front is behind you the whole run.</p></div></li>
+        <li><span class="glyph" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/cap.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.blockT"></b><p data-i18n="tut.blockB"></p></div></li>
+        <li><span class="glyph" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/coin.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.capT">Capsule sparks</b><p data-i18n="tut.capB">Collect them for score. Risk routes carry more.</p></div></li>
+        <li><span class="glyph" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/hyper.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.puT">Power-ups</b><p data-i18n="tut.puB">Ring, shell, arrow, cluster.</p></div></li>
+        <li><span class="glyph glyph-dash" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/boost.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.dashT">The Dash button</b><p data-i18n="tut.dashB">Bottom right.</p></div></li>
+      </ul>
+      <p class="kbd-note" data-i18n="tut.keys">Desktop: arrow keys / WASD, or a gamepad. P pauses.</p>
+      <div class="btn-stack">
+        <button class="btn btn-primary" id="btn-tut-start" data-i18n="tut.start">Start the run</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================== PAUSE ============================ -->
+  <section id="screen-pause" class="layer screen screen-dim" hidden>
+    <div class="screen-body safe">
+      <div class="pz-card">
+        <h2 data-i18n="pause.title">Paused</h2>
+        <button class="btn btn-primary" id="btn-resume" type="button"><i data-ico="play"></i><span data-i18n="pause.resume">Resume</span></button>
+        <div class="ms" data-missions></div>
+        <div class="pz-row">
+          <button class="pz-btn" id="btn-pause-restart" type="button" style="--c:#e07a10"><i data-ico="restart"></i>Restart</button>
+          <button class="pz-btn" id="btn-pause-help" type="button" style="--c:#0f8f86"><i data-ico="help"></i>How to play</button>
+          <button class="pz-btn" id="btn-pause-settings" type="button" style="--c:#2595a2"><i data-ico="gear"></i><span data-i18n="home.settings">Settings</span></button>
+        </div>
+        <button class="btn btn-quiet" id="btn-quit" type="button" data-i18n="pause.quit">End run</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================== RESULTS =========================== -->
+  <section id="screen-results" class="layer screen screen-dim screen-results" hidden>
+    <div class="screen-body safe scroll res-body">
+      <div class="res-hero-head">
+        <div class="res-title-row">
+          <h2 id="results-title" data-i18n="res.title">Busted!</h2>
+          <span class="res-rank-pill" id="res-rank">STREET RUNNER</span>
+        </div>
+        <p class="res-dispatch" id="res-dispatch">Chacha Rasheed radioed every chowk across Lahore.</p>
+      </div>
+
+      <div class="result-grid">
+        <div class="result-main" id="res-score-card">
+          <div class="res-sunburst" aria-hidden="true"></div>
+          <small class="res-kicker"><img class="ui-ico ui-pic" src="./images/icons/star.webp" width="20" height="20" alt=""> <span data-i18n="hud.score">SCORE</span></small>
+          <b id="res-score">0</b>
+        </div>
+        <div class="result-side">
+          <div class="res-stat-card" style="--stagger:1">
+            <span><img class="ui-ico ui-pic" src="./images/icons/sneakers.webp" width="18" height="18" alt=""> <i data-i18n="hud.distance">DISTANCE</i></span>
+            <b id="res-distance">0m</b>
+          </div>
+          <div class="res-stat-card" style="--stagger:2">
+            <span><img class="ui-ico ui-pic" src="./images/icons/coin.webp" width="18" height="18" alt=""> <i data-i18n="res.caps">COINS</i></span>
+            <b id="res-caps">0</b>
+          </div>
+          <div class="res-stat-card" style="--stagger:3">
+            <span><img class="ui-ico ui-pic" src="./images/icons/trophy.webp" width="18" height="18" alt=""> <i data-i18n="home.best">BEST</i></span>
+            <b id="res-best">0</b>
+          </div>
+        </div>
+      </div>
+
+      <p class="pb-banner" id="res-pb" hidden><img class="ui-ico ui-pic" src="./images/icons/trophy.webp" width="22" height="22" alt=""> <span data-i18n="res.pb">NEW PERSONAL BEST: Lahore will remember that run!</span></p>
+
+      <p class="res-online" id="res-online" role="status" hidden></p>
+
+      <div class="ms" data-missions></div>
+
+      <button class="res-teaser" id="res-teaser" type="button" hidden>
+        <div class="res-teaser-top">
+          <b id="res-teaser-title">NEXT RUNNER UNLOCK</b>
+          <span id="res-teaser-cta">VIEW</span>
+        </div>
+        <div class="res-teaser-track"><i id="res-teaser-bar"></i></div>
+        <small id="res-teaser-sub"></small>
+      </button>
+
+      <div class="res-prog-summary" id="res-progression-summary" hidden></div>
+
+      <ul class="result-notes" id="res-notes"></ul>
+
+      <div class="btn-stack res-actions">
+        <button class="btn ss-btn-blue res-revive-btn" id="btn-revive" type="button">Revive &amp; Keep Running</button>
+        <button class="btn btn-primary res-retry-btn" id="btn-retry" data-i18n="res.retry">Run again</button>
+        <button class="btn res-mini-btn" id="btn-share" type="button">Share this run</button>
+        <div class="res-sub-row">
+          <button class="btn res-mini-btn" id="btn-home" data-i18n="res.home">Home</button>
+          <button class="btn res-mini-btn" id="btn-res-prog" type="button">Badges</button>
+          <button class="btn res-mini-btn" id="btn-res-shop" type="button">Shop</button>
+          <button class="btn res-mini-btn" id="btn-res-runners" type="button">Runners</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================== STORY ============================ -->
+
+  <section id="screen-map" class="layer screen modal" hidden>
+    <div class="panel map-panel">
+      <div class="panel-head">
+        <h2><img class="ui-ico ui-pic" src="./images/icons/map.webp" width="28" height="28" alt=""> COMPLETE LAHORE MAP</h2>
+        <button class="icon-btn" data-back aria-label="Close"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+      </div>
+      <p id="map-progress" class="map-progress">Explored 1 / 21 Lahore Roads &amp; Chowks</p>
+      <div id="full-map-wrap" class="full-map-wrap"></div>
+      <div class="map-selected-bar">
+        <div>
+          <div id="map-sel-name" class="map-sel-name">Lahore Junction</div>
+          <div id="map-sel-branches" class="map-sel-branches">Left: Circular Rd &nbsp;|&nbsp; Right: Mall Rd</div>
+        </div>
+        <button id="btn-map-run" class="btn primary">RUN FROM HERE</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-story" class="layer screen screen-dim" hidden>
+    <div class="screen-body safe scroll">
+      <header class="screen-head"><h2 data-i18n="story.title">The Great Shahi Gudda Heist</h2><button class="icon-btn" id="btn-story-back" type="button" aria-label="Close"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button></header>
+      <div class="story-body">
+        <p data-i18n="story.p1"></p>
+        <p data-i18n="story.p2"></p>
+        <p data-i18n="story.p3"></p>
+        <p class="story-pull" data-i18n="story.p4"></p>
+      </div>
+      <dl class="story-key">
+        <div><dt data-i18n="story.k1t">The Golden Shahi Gudda &amp; Coins</dt><dd data-i18n="story.k1d"></dd></div>
+        <div><dt data-i18n="story.k2t">Chacha Rasheed &amp; Sheru</dt><dd data-i18n="story.k2d"></dd></div>
+        <div><dt data-i18n="story.k3t">Your Ghost</dt><dd data-i18n="story.k3d"></dd></div>
+      </dl>
+      <div class="btn-stack">
+        <button class="btn btn-primary" id="btn-story-run" data-i18n="story.run">Run</button>
+        <button class="btn" id="btn-story-cutscene" type="button"><svg class="ui-ico" width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4.8l12 7.2-12 7.2V4.8z" fill="currentColor"/></svg> Watch Comic Intro</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========================== SETTINGS ========================== -->
+  <section id="screen-settings" class="layer screen screen-dim" hidden>
+    <div class="screen-body safe scroll">
+      <header class="screen-head"><h2 data-i18n="set.title">Settings</h2><button class="icon-btn" id="btn-settings-back" type="button" aria-label="Close"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button></header>
+      <div class="set-group">
+        <h3 data-i18n="set.audio">Audio</h3>
+        <label class="row"><span data-i18n="set.music">Music</span><input type="range" id="set-music" min="0" max="100" step="5" /></label>
+        <label class="row"><span data-i18n="set.sfx">Effects</span><input type="range" id="set-sfx" min="0" max="100" step="5" /></label>
+        <label class="row"><span data-i18n="set.mute">Mute all</span><input type="checkbox" id="set-mute" /></label>
+      </div>
+      <div class="set-group">
+        <h3 data-i18n="set.controls">Controls</h3>
+        <button class="btn" id="btn-tutorial" type="button">How to play</button>
+        <label class="row"><span data-i18n="set.sens">Swipe sensitivity</span><input type="range" id="set-sens" min="10" max="90" step="5" /></label>
+        <label class="row"><span data-i18n="set.tapzones">Tap zones instead of swipes</span><input type="checkbox" id="set-tapzones" /></label>
+        <label class="row"><span data-i18n="set.haptics">Haptics</span><input type="checkbox" id="set-haptics" /></label>
+      </div>
+      <div class="set-group">
+        <h3 data-i18n="set.access">Accessibility &amp; comfort</h3>
+        <label class="row"><span data-i18n="set.shake">Reduced camera shake</span><input type="checkbox" id="set-shake" /></label>
+        <label class="row"><span data-i18n="set.hicon">High-contrast hazards</span><input type="checkbox" id="set-hicon" /></label>
+        <label class="row"><span data-i18n="set.ghost">Show ghost</span><input type="checkbox" id="set-ghost" /></label>
+        <label class="row"><span data-i18n="set.quality">Graphics</span>
+          <select id="set-quality">
+            <option value="auto" data-i18n="set.qAuto">Auto</option>
+            <option value="high" data-i18n="set.qHigh">High</option>
+            <option value="medium" data-i18n="set.qMed">Medium</option>
+            <option value="low" data-i18n="set.qLow">Low (battery saver)</option>
+          </select>
+        </label>
+        <label class="row"><span data-i18n="set.fps">Show performance meter</span><input type="checkbox" id="set-fps" /></label>
+      </div>
+      <div class="set-group">
+        <h3 data-i18n="set.data">Saved data</h3>
+        <p class="footnote" data-i18n="set.dataNote">Everything is stored on this device only. No account, no network.</p>
+        <button class="btn btn-quiet" id="btn-clear-ghost" data-i18n="set.clearGhost">Delete saved ghost</button>
+        <button class="btn btn-danger" id="btn-wipe" data-i18n="set.wipe">Erase all progress</button>
+      </div>
+      <p class="footnote">Pulse Runner, a game by SavageAhsan</p>
+    </div>
+  </section>
+
+  <!-- ========================= COSMETICS ========================== -->
+  <section id="screen-cosmetics" class="layer screen rm" hidden>
+    <div class="rm-stage">
+      <div class="rm-title"><h2 id="rm-name"></h2><p id="rm-role"></p></div>
+      <img id="rm-hero" class="rm-hero" alt="" width="560" height="840">
+      <div class="rm-foot">
+        <p class="rm-power" id="rm-power"></p>
+        <button class="rm-pick" id="rm-pick" type="button"></button>
+      </div>
+    </div>
+    <div class="rm-list">
+      <header class="rm-head">
+        <button class="icon-btn" id="btn-cos-back" type="button" aria-label="Close"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+        <h3 data-i18n="cos.title">Lahore Runners</h3><span id="rm-count"></span>
+      </header>
+      <div class="rm-grid" id="cosmetic-grid"></div>
+    </div>
+  </section>
+
+  <!-- =========================== GOALS ============================ -->
+  <section id="screen-goals" class="layer screen screen-dim" hidden>
+    <div class="screen-body safe scroll">
+      <header class="screen-head"><h2 data-i18n="goals.title">Goals</h2><button class="icon-btn" id="btn-goals-back" type="button" aria-label="Close"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button></header>
+      <div class="ms" data-missions></div>
+      <h3>Today's challenges</h3>
+      <div class="prog-daily-list" id="goal-challenges"></div>
+      <h3 data-i18n="goals.daily">Today</h3>
+      <ul class="goal-list" id="goal-daily"></ul>
+      <h3 data-i18n="goals.weekly">This week</h3>
+      <ul class="goal-list" id="goal-weekly"></ul>
+    </div>
+  </section>
+
+  <!-- ======================== ONLINE SCORES ======================= -->
+  <section id="screen-ranks" class="layer screen screen-dim" hidden>
+    <div class="screen-body safe scroll">
+      <header class="screen-head"><h2>Online scores</h2><button class="icon-btn" id="btn-ranks-back" type="button" aria-label="Close"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button></header>
+      <form class="rk-join" id="ranks-join">
+        <label for="ranks-name">Pick a name to join the table. Other players will see it.</label>
+        <div><input id="ranks-name" type="text" minlength="2" maxlength="16" required autocomplete="nickname" spellcheck="false" /><button class="btn btn-primary" id="btn-ranks-join" type="submit">Join</button></div>
+        <p id="ranks-error" role="alert"></p>
+      </form>
+      <p class="rk-you" id="ranks-you" hidden>Playing as <b id="ranks-name-shown"></b> <button id="btn-ranks-leave" type="button">Leave the table</button></p>
+      <div class="rk-tabs"><button class="prog-tab" id="btn-ranks-day" type="button">Daily run</button><button class="prog-tab" id="btn-ranks-week" type="button">This week</button><button class="prog-tab" id="btn-ranks-all" type="button">All time</button></div>
+      <p class="footnote" id="ranks-note" role="status"></p>
+      <ol class="rk-list" id="ranks-list"></ol>
+    </div>
+  </section>
+
+  <!-- ============================ SHOP ============================ -->
+  <section id="screen-shop" class="layer screen screen-dim" hidden>
+    <div class="screen-body safe scroll">
+      <header class="screen-head"><h2>Shop</h2><div class="ss-pill ss-pill-gold"><span class="ss-ico"><img class="ui-ico ui-pic" src="./images/icons/coin.webp" width="22" height="22" alt=""></span><b id="shop-coins">0</b></div><button class="icon-btn" id="btn-shop-back" type="button" aria-label="Close"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button></header>
+      <div class="sh-tabs" id="shop-tabs"><button type="button" data-tab="boosts">Boosts</button><button type="button" data-tab="style">Kites &amp; rides</button><button type="button" data-tab="upgrades">Upgrades</button><button type="button" data-tab="boxes">Boxes</button></div>
+      <div id="shop-body"></div>
+    </div>
+  </section>
+
+  <div class="prize" id="prize" role="dialog" aria-label="Box prize" hidden></div>
+
+  <!-- ======================= DAILY REWARDS ======================== -->
+  <section id="screen-daily" class="layer screen screen-dim" hidden>
+    <div class="screen-body safe scroll">
+      <header class="screen-head"><h2>Daily Rewards</h2><button class="icon-btn" id="btn-daily-back" type="button" aria-label="Close"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button></header>
+      <p class="footnote" id="daily-sub">Claim your daily Pulse Runner bonus every day!</p>
+      <div class="card-grid" id="daily-grid"></div>
+      <div class="btn-stack">
+        <button class="btn btn-primary" id="btn-daily-claim" type="button">Claim Today's Reward</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= PROGRESSION ======================== -->
+  <section id="screen-progression" class="layer screen screen-dim prog-screen" hidden>
+    <div class="screen-body safe scroll prog-body">
+      <div class="prog-header">
+        <div>
+          <h2>Progression</h2>
+          <div class="prog-hdr-stats">
+            <span>Badges <b id="prog-hdr-medals">0/45</b></span>
+            <span>Achievements <b id="prog-hdr-achs">0/33</b></span>
+          </div>
+        </div>
+        <button class="icon-btn" id="btn-prog-back" type="button" aria-label="Close Progression"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+      </div>
+
+      <div class="prog-tabs" role="tablist" aria-label="Progression sections">
+        <button type="button" class="prog-tab is-active" role="tab" aria-selected="true" data-prog-tab="rank">Rank</button>
+        <button type="button" class="prog-tab" role="tab" aria-selected="false" data-prog-tab="medals">Badges</button>
+        <button type="button" class="prog-tab" role="tab" aria-selected="false" data-prog-tab="achievements">Achievements</button>
+      </div>
+
+      <div class="prog-pane" id="prog-pane-rank"></div>
+      <div class="prog-pane" id="prog-pane-medals" hidden></div>
+      <div class="prog-pane" id="prog-pane-achievements" hidden></div>
+    </div>
+
+    <div class="prog-modal-backdrop" id="prog-medal-detail" hidden>
+      <div class="prog-modal-card">
+        <button class="icon-btn prog-modal-close" id="btn-medal-detail-close" type="button" aria-label="Close"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></button>
+        <div id="prog-medal-detail-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= RANK-UP OVERLAY ======================== -->
+  <div id="rankup-overlay" class="rankup-overlay" hidden>
+    <div class="rankup-card">
+      <div class="rankup-burst" aria-hidden="true"></div>
+      <span class="rankup-kicker">Rank Up!</span>
+      <div class="rankup-emblem" id="rankup-emblem"></div>
+      <h2 class="rankup-title" id="rankup-title">Street Runner</h2>
+      <p class="rankup-desc" id="rankup-desc"></p>
+      <div class="rankup-reward-box">
+        <small>Reward Unlocked</small>
+        <b id="rankup-reward"></b>
+      </div>
+      <button class="btn btn-primary rankup-btn" id="btn-rankup-continue" type="button">Continue</button>
+    </div>
+  </div>
+
+  <div id="fps" class="fps" hidden></div>
+  <!-- ===================== STUDIO CARD + LOADING ==================== -->
+  <div id="boot" class="layer boot" role="button" tabindex="0" aria-label="Loading">
+    <div class="boot-studio" id="boot-studio"></div>
+    <div class="boot-load">
+      <div class="boot-sky" id="boot-sky" aria-hidden="true"></div>
+      <div class="boot-logo" id="boot-logo"></div>
+      <p class="boot-score" id="boot-score" aria-live="polite">Tap the kites while you wait!</p>
+      <div class="boot-foot">
+        <p class="boot-tip" id="boot-tip"></p>
+        <div class="boot-bar" id="boot-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="boot-fill"></i><span id="boot-kite"></span></div>
+        <div class="boot-row"><span id="boot-pct">0%</span><b id="boot-go">TAP TO START</b></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="boot-error" class="layer screen boot-error" hidden>
+    <div class="screen-body safe">
+      <h2>Something went wrong</h2>
+      <p id="boot-error-text" class="footnote"></p>
+      <button class="btn btn-primary" onclick="location.reload()">Reload</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
