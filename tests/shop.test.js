@@ -55,9 +55,11 @@ test('a skip finishes a mission, and the fifth raises the multiplier', () => {
 
 test('shop items survive saving, and a damaged save is repaired', () => {
   const p = rich();
-  pick(p, 'kites', 'raat'); buyBoost(p, 'ride', 5);
+  pick(p, 'kites', 'raat'); buyBoost(p, 'ride', 5); pick(p, 'paints', 'gulabi'); pick(p, 'horns', 'truck');
+  p.daily = { day: 20800, best: 512 };
   const back = sanitizeProfile(JSON.parse(JSON.stringify(p)));
   assert.deepEqual([back.bag, back.kites, back.rides, back.dealDay], [p.bag, p.kites, p.rides, p.dealDay]);
+  assert.deepEqual([back.paints, back.horns, back.daily], [p.paints, p.horns, p.daily]);
   const bad = sanitizeProfile({ ...p, bag: { ride: -4, head: 'x' }, kites: { owned: ['nope', 'rani'], selected: 'sona' }, rides: null });
   assert.equal(bad.bag.ride, 0);
   assert.deepEqual(bad.kites, { owned: ['shahi', 'rani'], selected: 'shahi' });

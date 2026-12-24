@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultProfile } from '../src/core/SaveStore.js';
 import { MAX_MULTIPLIER, MISSIONS, bankMissions, finishMission, missionView, multiplierOf, takeDone } from '../src/game/Missions.js';
+import { CHIRAGS, PowerupState } from '../src/game/Powerups.js';
 import { WORDS, lettersLeft, newHunt, takeLetter } from '../src/game/WordHunt.js';
 import { TRAP, trapPace, trapPath } from '../src/world/KiteTrap.js';
 
@@ -61,4 +62,20 @@ test('the caught officer starts where he stood, clears the runner and leaves upw
   assert.ok(Math.abs(start.ahead - 40) < 0.01 && Math.abs(start.side - 2.3) < 0.01 && start.up === 0);
   for (let t = 0; t <= TRAP.end; t += 0.05) assert.ok(trapPath(t, from).ahead > 7 && trapPace(t) > 0.4 && trapPace(t) <= 1);
   assert.ok(trapPath(TRAP.end, from).up > 25);
+  // Thrown from any distance at any pace he is never run through, and never jumps
+  for (const ahead of [2.5, 6, 20, 55]) for (const v of [15, 45]) {
+    let was = trapPath(TRAP.hit, { ...from, ahead, v });
+    for (let t = TRAP.hit; t <= TRAP.away; t += 1 / 60) {
+      const p = trapPath(t, { ...from, ahead, v });
+      assert.ok(p.ahead > 1.2 && Math.abs(p.ahead - was.ahead) < 1.6 && Math.abs(p.up - was.up) < 0.2, `${ahead} m at ${v}: ${JSON.stringify(p)}`);
+      was = p;
+    }
+  }
+});
+
+test('the fifth chirag calls the genie and the count starts again', () => {
+  const power = new PowerupState();
+  for (let i = 1; i < CHIRAGS; i++) { assert.equal(power.addChirag(), false); assert.equal(power.jetpack, false); }
+  assert.equal(power.addChirag(), true);
+  assert.equal(power.chirags, 0);
 });

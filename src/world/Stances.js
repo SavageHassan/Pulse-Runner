@@ -1,7 +1,8 @@
 /** How each of them likes to stand. Hands are in metres from the feet: x to their left, y up, z forward. */
 const hip = (s) => ({ at: [s * 0.21, 0.97, 0.05], k: 1 });
 export const STANCE = {
-  'harbor-standard': { yaw: 0.30, x: -0.2, kiteHand: 1, pose: { L: { at: [0.34, 1.08, 0.26], k: 1 }, R: hip(-1), chest: [0, -0.1, 0.04], head: [-0.04, 0.12, -0.05], legL: [-0.12, 0.16, 0.10], legR: [0.04, 0, -0.08] } },
+  // Kite resting on his shoulder side, two fingers to the cap: ready when you are
+  'harbor-standard': { yaw: -0.22, x: -0.1, kiteHand: 1, pose: { L: { at: [0.46, 1.02, 0.20], k: 1 }, R: { at: [-0.19, 1.45, 0.17], k: 1 }, chest: [-0.05, 0.10, -0.06], head: [-0.03, -0.04, 0.10], legL: [-0.10, 0.06, 0.16], legR: [0.03, 0, -0.12] } },
   'tram-works': { yaw: -0.30, pose: { L: hip(1), R: hip(-1), chest: [0, 0.12, -0.05], head: [-0.03, 0.1, 0.10], legR: [-0.18, 0.26, -0.10] } },
   seaglass: { yaw: 0.22, pose: { L: { at: [-0.10, 1.14, 0.23], k: 1 }, R: { at: [0.13, 1.19, 0.19], k: 1 }, chest: [-0.06, 0, 0], head: [-0.05, -0.1, 0.05], legL: [0, 0, 0.12], legR: [0, 0, -0.12] } },
   'basant-queen': { yaw: -0.25, pose: { R: { at: [-0.34, 1.78, 0.10], k: 1 }, L: hip(1), chest: [-0.04, 0.05, 0.07], head: [-0.08, 0, -0.08], legL: [-0.14, 0.22, 0.04] } },

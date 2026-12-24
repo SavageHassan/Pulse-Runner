@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { softShadowMaterial } from './SoftShadow.js';
-import { bakeStatic, mergeByMaterial } from './StaticBake.js';
+import { bakeStatic, glowOwnColor, mergeByMaterial } from './StaticBake.js';
 import { buildPatang } from './Patang.js';
 import { getLahoreAssets } from './LahoreTextures.js';
 import { WORK, restVendor } from './Vendor.js';
@@ -249,7 +249,7 @@ let _sharedNpcShadowMat = null;
 const _compactMats = {
   matte: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.74, metalness: 0.08 }),
   gloss: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.68 }),
-  glow: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 1.4, roughness: 0.25 })
+  glow: glowOwnColor(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 1.4, roughness: 0.25 }))
 };
 
 function compactStaticGroup(g) {
@@ -1333,19 +1333,26 @@ export function buildChaiBench() {
  */
 export function buildStreetPlanter() {
   const g = new THREE.Group();
-  const potMat = mat(0xb4532a, { roughness: 0.72 });
-  const rimMat = mat(0x9a3c19, { roughness: 0.68 });
-  const soilMat = mat(0x3e2723, { roughness: 0.95 });
-  const leafDark = mat(0x15803d, { roughness: 0.78 });
-  const leafBright = mat(0x22c55e, { roughness: 0.74 });
-
-  part(g, cyl(0.42, 0.28, 0.58, 14), potMat, { y: 0.29 });
-  part(g, cyl(0.46, 0.44, 0.10, 14), rimMat, { y: 0.57 });
-  part(g, cyl(0.38, 0.38, 0.04, 12), soilMat, { y: 0.58 });
-  part(g, sph(0.36, 10), leafDark, { y: 0.80 });
-  part(g, sph(0.26, 9), leafBright, { x: -0.18, y: 0.94, z: 0.12 });
-  part(g, sph(0.24, 9), leafBright, { x: 0.18, y: 0.90, z: -0.10 });
-  part(g, sph(0.22, 9), leafDark, { x: 0.02, y: 1.06, z: 0.04 });
+  const pot = mat(0xb4532a, { roughness: 0.72 }), rim = mat(0x9a3c19, { roughness: 0.68 });
+  const teal = mat(0x0f8f8a, { roughness: 0.5 }), cream = mat(0xfff0c9, { roughness: 0.6 });
+  const leaves = [mat(0x1c7a3c, { roughness: 0.8 }), mat(0x2f9e4b, { roughness: 0.78 }), mat(0x57b84f, { roughness: 0.76 })];
+  const blooms = [mat(0xff8a1f, { roughness: 0.7 }), mat(0xffcb2e, { roughness: 0.7 }), mat(0xe8412c, { roughness: 0.7 })];
+  part(g, cyl(0.42, 0.28, 0.58, 18), pot, { y: 0.29 });
+  part(g, cyl(0.46, 0.44, 0.10, 18), rim, { y: 0.57 });
+  part(g, cyl(0.31, 0.34, 0.06, 18), rim, { y: 0.03 });
+  part(g, cyl(0.394, 0.352, 0.15, 18), teal, { y: 0.34 });
+  part(g, cyl(0.38, 0.38, 0.04, 14), mat(0x3e2723, { roughness: 0.95 }), { y: 0.60 });
+  for (let i = 0; i < 10; i++) {   // hand-painted dots round the band
+    const a = i * Math.PI / 5;
+    part(g, sph(0.035, 6), cream, { x: Math.sin(a) * 0.372, y: 0.34, z: Math.cos(a) * 0.372 });
+  }
+  part(g, sph(0.27, 10), leaves[0], { y: 0.80 });
+  for (let i = 0; i < 26; i++) {   // leaves fan out from the middle, flowers sit on their tips
+    const a = i * 2.4, up = 0.25 + 0.75 * (i / 25), r = 0.40 * Math.sqrt(1 - up * up * 0.8);
+    const x = Math.sin(a) * r, z = Math.cos(a) * r, y = 0.70 + up * 0.44;
+    part(g, sph(0.15, 7), leaves[i % 3], { x: x * 0.85, y: y - 0.02, z: z * 0.85, rx: 0.9 * (1 - up), ry: a, sx: 0.62, sy: 0.30, sz: 1.25 });
+    if (i % 2) part(g, sph(0.062, 7), blooms[(i >> 1) % 3], { x: x * 1.12, y: y + 0.07, z: z * 1.12, sy: 0.72 });
+  }
   return compactStaticGroup(g);
 }
 
@@ -1548,10 +1555,9 @@ export function buildCD70Bike(tankHex = 0xdc2626) {
   }
 
   // ── 2. Curved Chrome Fenders (Front & Rear Mudguards) ──
-  const frontFenderGeo = new THREE.TorusGeometry(0.312, 0.042, 7, 14, Math.PI * 0.56);
-  part(g, frontFenderGeo, chromeM, { y: wheelY + 0.008, z: frontZ, rx: -Math.PI * 0.28, ry: Math.PI / 2 });
-  const rearFenderGeo = new THREE.TorusGeometry(0.315, 0.048, 7, 14, Math.PI * 0.60);
-  part(g, rearFenderGeo, chromeM, { y: wheelY + 0.012, z: rearZ, rx: -Math.PI * 0.34, ry: Math.PI / 2 });
+  const fender = (r, tube, arc) => new THREE.TorusGeometry(r, tube, 7, 14, arc).rotateZ((Math.PI - arc) / 2).rotateY(Math.PI / 2);   // centred over the wheel
+  part(g, fender(0.318, 0.036, Math.PI * 0.62), chromeM, { y: wheelY + 0.008, z: frontZ, rx: 0.22 });
+  part(g, fender(0.322, 0.044, Math.PI * 0.70), chromeM, { y: wheelY + 0.012, z: rearZ, rx: 0.42 });
   // Front fender stays
   for (const sx of [-0.072, 0.072]) {
     part(g, cyl(0.007, 0.007, 0.28, 5), chromeM, { x: sx, y: wheelY + 0.14, z: frontZ + 0.12, rx: -0.58 });

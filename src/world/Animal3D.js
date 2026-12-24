@@ -37,30 +37,30 @@ const NAMES = Object.keys(BONES), at = (n) => BONES[n][1];
 const side = (s) => (s > 0 ? 'L' : 'R');
 
 const BODY = [
-  muscle('chest', [0, 0.525, 0.12], 0.165, undefined, undefined, { s: [0.72, 1.02, 1.32], k: 0.06 }),
+  muscle('chest', [0, 0.525, 0.12], 0.176, undefined, undefined, { s: [0.72, 1.02, 1.32], k: 0.06 }),
   muscle('spine', [0, 0.565, 0.02], 0.128, [0, 0.572, -0.18], 0.105, { s: [0.88, 1, 1], k: 0.07 }),
   muscle('hips', [0, 0.562, -0.18], 0.108, [0, 0.545, -0.32], 0.092, { k: 0.06 }),
   muscle('chest', [0, 0.625, 0.14], 0.062, [0, 0.625, -0.04], 0.05, { k: 0.06 }),
   muscle('chest', [0, 0.50, 0.27], 0.07, undefined, undefined, { s: [1.05, 1.2, 0.9], k: 0.06 }),
-  muscle('neck', [0, 0.60, 0.215], 0.108, [0, 0.775, 0.365], 0.076, { s: [0.88, 1, 1], k: 0.06 }),
-  muscle('tail1', at('tail1'), 0.034, at('tail2'), 0.042, { k: 0.04 }),
-  muscle('tail2', at('tail2'), 0.042, at('tail3'), 0.040, { k: 0.02 }),
-  muscle('tail3', at('tail3'), 0.040, [0, 0.21, -0.51], 0.010, { k: 0.02 }),
+  muscle('neck', [0, 0.60, 0.215], 0.126, [0, 0.775, 0.365], 0.090, { s: [1, 1, 1], k: 0.06 }),
+  muscle('tail1', at('tail1'), 0.036, at('tail2'), 0.050, { k: 0.04 }),
+  muscle('tail2', at('tail2'), 0.050, at('tail3'), 0.047, { k: 0.02 }),
+  muscle('tail3', at('tail3'), 0.047, [0, 0.20, -0.51], 0.010, { k: 0.02 }),
   ...pair((s) => {
     const S = side(s), x = s * 0.09;
     const paw = (b, y, z) => [
-      muscle(b, [x, 0.036, z], 0.030, [x, 0.030, z + 0.028], 0.027, { s: [1.05, 0.95, 1], k: 0.014 }),
+      muscle(b, [x, 0.038, z], 0.035, [x, 0.032, z + 0.030], 0.031, { s: [1.05, 0.95, 1], k: 0.014 }),
       ...[-0.021, -0.007, 0.007, 0.021].map((o) => muscle(b, [x + o * 0.8, 0.026, z + 0.03], 0.013, [x + o * 1.1, 0.018, z + 0.058 - Math.abs(o) * 0.45], 0.0125, { k: 0.005 }))
     ];
     return [
       muscle(`armA${S}`, [s * 0.078, 0.575, 0.12], 0.062, [s * 0.09, 0.455, 0.22], 0.056, { s: [0.7, 1, 1], k: 0.05 }),
       muscle(`armA${S}`, [s * 0.088, 0.46, 0.20], 0.058, at(`armB${S}`), 0.042, { s: [0.85, 1, 1], k: 0.04 }),
-      muscle(`armB${S}`, at(`armB${S}`), 0.041, at(`armC${S}`), 0.025, { k: 0.02 }),
-      muscle(`armC${S}`, at(`armC${S}`), 0.026, [x, 0.045, 0.18], 0.024, { k: 0.015 }),
+      muscle(`armB${S}`, at(`armB${S}`), 0.045, at(`armC${S}`), 0.030, { k: 0.02 }),
+      muscle(`armC${S}`, at(`armC${S}`), 0.031, [x, 0.045, 0.18], 0.029, { k: 0.015 }),
       ...paw(`armC${S}`, 0.03, 0.185),
       muscle(`legA${S}`, [s * 0.066, 0.545, -0.275], 0.094, at(`legB${S}`), 0.052, { s: [0.62, 1, 1.05], k: 0.05 }),
-      muscle(`legB${S}`, at(`legB${S}`), 0.050, at(`legC${S}`), 0.023, { s: [0.85, 1, 1], k: 0.03 }),
-      muscle(`legC${S}`, at(`legC${S}`), 0.024, [x, 0.045, -0.335], 0.022, { k: 0.015 }),
+      muscle(`legB${S}`, at(`legB${S}`), 0.055, at(`legC${S}`), 0.028, { s: [0.85, 1, 1], k: 0.03 }),
+      muscle(`legC${S}`, at(`legC${S}`), 0.029, [x, 0.045, -0.335], 0.027, { k: 0.015 }),
       ...paw(`legC${S}`, 0.03, -0.325)
     ];
   })
@@ -68,26 +68,27 @@ const BODY = [
 const HEAD = [
   muscle('neck', [0, 0.70, 0.30], 0.090, [0, 0.80, 0.375], 0.072, { s: [0.9, 1, 1], k: 0.04 }),
   muscle('head', [0, 0.862, 0.415], 0.074, undefined, undefined, { s: [0.92, 0.84, 1.08], k: 0.03 }),
-  muscle('head', [0, 0.846, 0.47], 0.047, [0, 0.832, 0.60], 0.031, { s: [0.84, 0.86, 1], k: 0.03 }),
-  muscle('head', [0, 0.838, 0.612], 0.017, undefined, undefined, { s: [1.05, 0.9, 0.8], k: 0.008 }),
+  muscle('head', [0, 0.842, 0.47], 0.046, [0, 0.832, 0.592], 0.027, { s: [0.92, 0.84, 1], k: 0.022 }),
+  muscle('head', [0, 0.836, 0.602], 0.018, undefined, undefined, { s: [1.05, 0.9, 0.8], k: 0.01 }),
   ...pair((s) => [
-    muscle('head', [s * 0.036, 0.832, 0.425], 0.040, undefined, undefined, { k: 0.025 }),
-    muscle('head', [s * 0.030, 0.890, 0.462], 0.017, [s * 0.044, 0.884, 0.450], 0.012, { k: 0.015 }),
+    muscle('head', [s * 0.040, 0.832, 0.425], 0.043, undefined, undefined, { k: 0.025 }),
+    muscle('head', [s * 0.017, 0.879, 0.492], 0.0125, [s * 0.056, 0.897, 0.456], 0.0145, { k: 0.007 }),   // a scowl: the brow drops to the nose
+    muscle('head', [s * 0.020, 0.852, 0.535], 0.0075, [s * 0.026, 0.842, 0.572], 0.007, { k: 0.006 }),
     muscle('head', [s * 0.0135, 0.816, 0.575], 0.017, [s * 0.026, 0.816, 0.49], 0.021, { k: 0.012 }),
-    muscle('head', [s * 0.046, 0.868, 0.486], 0.011, undefined, undefined, { cut: true, k: 0.008 }),
+    muscle('head', [s * 0.045, 0.869, 0.488], 0.014, undefined, undefined, { cut: true, k: 0.008 }),
     // Ears: tall, upright, cupped forward
-    muscle(`ear${side(s)}`, [s * 0.046, 0.905, 0.395], 0.036, [s * 0.064, 1.012, 0.392], 0.009, { s: [1.25, 1, 0.42], k: 0.012 }),
+    muscle(`ear${side(s)}`, [s * 0.048, 0.905, 0.395], 0.038, [s * 0.068, 1.006, 0.392], 0.010, { s: [1.25, 1, 0.42], k: 0.012 }),
     muscle(`ear${side(s)}`, [s * 0.047, 0.925, 0.417], 0.024, [s * 0.063, 0.985, 0.407], 0.006, { s: [1.25, 1, 0.55], cut: true, k: 0.006 })
   ])
 ];
 const JAW = [
   muscle('jaw', [0, 0.800, 0.44], 0.031, [0, 0.790, 0.575], 0.015, { s: [1.05, 0.7, 1], k: 0.01 }),
 ];
-const TONGUE = [muscle('jaw', [0, 0.812, 0.47], 0.018, [0, 0.806, 0.60], 0.015, { s: [1, 0.35, 1], k: 0.01 })];
+const TONGUE = [muscle('jaw', [0, 0.806, 0.47], 0.017, [0, 0.800, 0.565], 0.013, { s: [1, 0.35, 1], k: 0.01 })];
 
 const ss = (v, a, b) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const rgb = (h) => new THREE.Color(h);
-const TAN = rgb(0xb8763a), DEEP = rgb(0x8a4f22), CREAM = rgb(0xdcb47e), BLACK = rgb(0x15110f), INNER = rgb(0x9a6a5c);
+const TAN = rgb(0xb5692a), DEEP = rgb(0x7d3f17), CREAM = rgb(0xd0a266), BLACK = rgb(0x12100f), INNER = rgb(0x6e4a40);
 
 /** Black saddle and mask over tan, cream underneath; last value is fur length. */
 function coat(x, y, z, nx, ny, nz) {
@@ -96,12 +97,14 @@ function coat(x, y, z, nx, ny, nz) {
   const body = ss(y, 0.40, 0.50);
   c.lerp(CREAM, ss(-ny, 0.15, 0.8) * 0.75);
   c.lerp(CREAM, ss(z, 0.24, 0.32) * ss(-ny + nz, 0.5, 1.2) * ss(0.70 - y, 0, 0.12) * 0.7);
-  c.lerp(BLACK, ss(y + wob - Math.max(0, z - 0.16) * 0.55, 0.535, 0.60) * ss(ny, -0.35, 0.15) * body);
-  if (z < -0.36 && y > 0.18) c.lerp(BLACK, 0.55 + 0.4 * ss(ny - nz, 0, 1));
+  c.lerp(BLACK, ss(y + wob - Math.max(0, z - 0.16) * 0.55, 0.500, 0.575) * ss(ny, -0.5, 0.05) * body);
+  if (z < -0.36 && y > 0.18) c.lerp(BLACK, 0.45 + 0.5 * ss(ny - nz, 0, 1));
+  if (z < -0.30 && z > -0.42) c.lerp(CREAM, ss(-nz, 0.35, 0.9) * ss(0.55 - y, 0, 0.08) * ss(y, 0.30, 0.38) * 0.8);   // pale breeches, seen from behind
   let fur = 0.017;
   if (y < 0.40 && z > -0.42) fur = 0.005 + 0.012 * ss(y, 0.22, 0.40);
   if (z < -0.40 && y > 0.19) fur = 0.042;
   if (z > 0.14 && y > 0.52 && y < 0.80) fur = 0.030;
+  if (Math.abs(x) < 0.05 && ny > 0.55 && y > 0.6 && z < 0.3) fur = 0.040;   // hackles up
   if (y < 0.055) { c.lerp(CREAM, 0.35); fur = 0.002; }
   return [c.r, c.g, c.b, fur];
 }
@@ -110,13 +113,13 @@ function face(x, y, z, nx, ny, nz) {
   let fur = 0.026;
   if (y > 0.80 || z > 0.42) fur = 0.011;
   c.lerp(CREAM, ss(ax, 0.03, 0.06) * ss(0.86 - y, 0, 0.04) * 0.5);
-  c.lerp(BLACK, ss(z, 0.475, 0.55) * 0.95);                                             // muzzle
-  c.lerp(BLACK, ss(0.030 - Math.hypot(ax - 0.044, y - 0.868), 0, 0.016) * ss(z, 0.43, 0.46)); // eye liner
+  c.lerp(BLACK, ss(z + (y - 0.83) * 0.9, 0.485, 0.550) * 0.95);                          // muzzle
+  c.lerp(BLACK, ss(0.023 - Math.hypot(ax - 0.044, y - 0.868), 0, 0.007) * ss(z, 0.43, 0.46)); // eye liner
+  c.lerp(BLACK, ss(y - ax * 0.45, 0.862, 0.872) * ss(z, 0.45, 0.47) * 0.75);                 // dark brow
   c.lerp(BLACK, ss(y, 0.885, 0.915) * ss(0.44 - z, 0, 0.05) * 0.7);                      // crown
   if (z < 0.40) c.lerp(BLACK, ss(ny - nz, 0.1, 1) * 0.8);
   if (z > 0.475) fur = 0.004;
-  if (y > 0.915) { fur = 0.005; c.lerp(BLACK, 0.9); if (nz > 0.45) { c.copy(INNER); fur = 0.002; } }
-  if (z > 0.608) { c.setHex(0x0b0a0a); fur = 0; }
+  if (y > 0.915) { fur = 0.005; c.lerp(BLACK, 0.9); if (nz > 0.45) { c.copy(INNER).lerp(BLACK, 0.7 * ss(y, 0.96, 1.0)); fur = 0; } }
   return [c.r, c.g, c.b, fur];
 }
 
@@ -138,14 +141,31 @@ function build() {
       return Math.max(d - 0.021, -(d - 0.006), Math.min(saddle, girth, chest));
     }
   });
-  const h = NAMES.indexOf('head'), j = NAMES.indexOf('jaw'), eyes = [], glint = [], ivory = [];
+  const h = NAMES.indexOf('head'), j = NAMES.indexOf('jaw'), eyes = [], glint = [], ivory = [], spark = [], lids = [];
   for (const s of [-1, 1]) {
-    eyes.push(rigid(new THREE.SphereGeometry(0.0125, 16, 12).translate(s * 0.0425, 0.8685, 0.4800), h));
-    glint.push(rigid(new THREE.SphereGeometry(0.0062, 10, 8).translate(s * 0.0455, 0.8690, 0.4892), h));
-    const fang = (y, z, dir, b) => ivory.push(rigid(new THREE.ConeGeometry(0.0042, 0.021, 7).rotateX(dir > 0 ? 0 : Math.PI).translate(s * 0.0165, y, z), b));
-    fang(0.803, 0.578, -1, h); fang(0.812, 0.566, 1, j);
+    eyes.push(rigid(new THREE.SphereGeometry(0.0135, 18, 14).translate(s * 0.0405, 0.8665, 0.4790), h));
+    glint.push(rigid(new THREE.SphereGeometry(0.0062, 12, 10).translate(s * 0.0425, 0.8665, 0.4882), h));
+    spark.push(rigid(new THREE.SphereGeometry(0.0020, 8, 6).translate(s * 0.0430 + 0.002, 0.8695, 0.4930), h));
+    // Upper lid: a dark cap over the eye, lowest at the nose
+    lids.push(rigid(new THREE.SphereGeometry(0.0158, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.42).rotateX(0.42).rotateZ(s * 0.5).translate(s * 0.0405, 0.8665, 0.4790), h));
+    // Nostrils sit proud of the nose as two dark commas
+    glint.push(rigid(new THREE.SphereGeometry(0.0052, 10, 8).scale(1, 0.8, 0.6).translate(s * 0.0095, 0.8390, 0.6235), h));
+    const tooth = (x, y, z, r, len, dir, b) => ivory.push(rigid(new THREE.ConeGeometry(r, len, 7).rotateX(dir > 0 ? 0 : Math.PI).translate(s * x, y, z), b));
+    tooth(0.0175, 0.800, 0.585, 0.0062, 0.034, -1, h); tooth(0.0160, 0.812, 0.571, 0.0055, 0.028, 1, j);
+    for (let i = 0; i < 4; i++) { tooth(0.0205 + i * 0.0018, 0.804, 0.562 - i * 0.017, 0.0048, 0.016, -1, h); tooth(0.0180 + i * 0.0022, 0.806, 0.552 - i * 0.017, 0.0045, 0.014, 1, j); }
+    for (const x of [0.004, 0.011]) { tooth(x, 0.806, 0.600, 0.0034, 0.013, -1, h); tooth(x, 0.803, 0.584, 0.0032, 0.011, 1, j); }
   }
+  const nose = rigid(new THREE.SphereGeometry(0.0195, 20, 14).scale(1.12, 0.82, 0.8).translate(0, 0.8405, 0.6090), h);
   const patch = [];
+  {   // Across the back, the right way up for the camera that follows the chase
+    const g = new THREE.PlaneGeometry(0.15, 0.078, 12, 6).rotateX(-Math.PI / 2).rotateY(Math.PI), P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      const q = toSkin(BODY, [P.getX(i), 0.95, P.getZ(i) + 0.005], [0, -1, 0]);
+      P.setXYZ(i, q[0] * 1.12, q[1] + 0.029, q[2]);
+    }
+    g.computeVertexNormals();
+    patch.push(rigid(g, NAMES.indexOf('chest')));
+  }
   for (const s of [-1, 1]) {
     const g = new THREE.PlaneGeometry(0.15, 0.052, 10, 4).rotateY(s * Math.PI / 2), P = g.attributes.position;
     for (let i = 0; i < P.count; i++) {
@@ -155,9 +175,19 @@ function build() {
     g.computeVertexNormals();
     patch.push(rigid(g, NAMES.indexOf('chest')));
   }
-  const collar = rigid(new THREE.TorusGeometry(0.093, 0.012, 10, 32).scale(0.95, 1.06, 1.5).rotateX(-0.86).translate(0, 0.705, 0.305), NAMES.indexOf('neck'));
-  const m = BufferGeometryUtils.mergeGeometries;
-  parts = { skin, tongue, harness, eyes: m(eyes), glint: m(glint), ivory: m(ivory), patch: m(patch), collar };
+  const collar = rigid(new THREE.TorusGeometry(0.105, 0.014, 10, 32).scale(1.02, 1.08, 1.5).rotateX(-0.86).translate(0, 0.705, 0.305), NAMES.indexOf('neck'));
+  const m = BufferGeometryUtils.mergeGeometries, chestBone = NAMES.indexOf('chest'), neckBone = NAMES.indexOf('neck');
+  const steel = [   // name tag, and the ring the lead clips to
+    rigid(new THREE.CylinderGeometry(0.026, 0.026, 0.007, 20).rotateX(Math.PI / 2 - 0.35).translate(0, 0.612, 0.378), neckBone),
+    rigid(new THREE.TorusGeometry(0.017, 0.0045, 8, 16).translate(0, 0.722, -0.052), chestBone)
+  ];
+  const studs = [];   // spikes all round the collar
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8, spike = new THREE.ConeGeometry(0.0095, 0.034, 8).rotateZ(-Math.PI / 2).translate(0.128, 0, 0).rotateZ(a);
+    studs.push(rigid(spike.scale(1.02, 1.08, 1.5).rotateX(-0.86).translate(0, 0.705, 0.305), neckBone));
+  }
+  const handle = rigid(new THREE.TorusGeometry(0.044, 0.0095, 8, 16, Math.PI).translate(0, 0.712, 0.112), chestBone);
+  parts = { skin, tongue, harness, handle, nose: m([nose, ...lids]), brass: m([...steel, ...studs]), eyes: m(eyes), glint: m(glint), spark: m(spark), ivory: m(ivory), patch: m(patch), collar };
   return parts;
 }
 
@@ -166,14 +196,28 @@ function patchTexture() {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 90;
   const x = c.getContext('2d');
-  x.fillStyle = '#10151d'; x.fillRect(0, 0, 256, 90);
-  x.strokeStyle = '#d9dde3'; x.lineWidth = 5; x.strokeRect(6, 6, 244, 78);
+  x.fillStyle = '#0c2f7a'; x.fillRect(0, 0, 256, 90);
+  for (let i = 0; i < 32; i++) { x.fillStyle = i % 2 ? '#ffffff' : '#0a1838'; x.fillRect((i >> 1) * 32 + (i % 2) * 16, 0, 16, 9); x.fillRect((i >> 1) * 32 + (1 - i % 2) * 16, 81, 16, 9); }
   x.fillStyle = '#f1f4f8'; x.font = '900 52px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillText('POLICE', 128, 48);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
+}
+
+/** Royal blue webbing with hi-vis tape at the saddle's edges and along the chest strap. */
+function harnessMaterial() {
+  const m = new THREE.MeshStandardMaterial({ color: 0x143c94, roughness: 0.62 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = `varying vec3 vRest;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vRest = position;');
+    sh.fragmentShader = `varying vec3 vRest;\n${sh.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+      float tape = vRest.y > 0.565 ? 1.0 - smoothstep(0.010, 0.013, abs(abs(vRest.z - 0.05) - 0.096)) : 0.0;
+      if (vRest.z > 0.16) tape = max(tape, 1.0 - smoothstep(0.006, 0.009, abs(vRest.y - 0.70 + vRest.z * 0.62)));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.93, 0.05), tape);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vec3(0.24, 0.28, 0.01) * tape;');
+  };
+  return m;
 }
 
 const ang = (y, z) => Math.atan2(z, y);
@@ -201,16 +245,20 @@ export class Animal3D {
     this.root.add(this.b.spine);
     this.root.updateMatrixWorld(true);
     const skeleton = new THREE.Skeleton(NAMES.map((n) => this.b[n]));
-    const fur = furShells(g.skin, 9);
+    const fur = furShells(g.skin, 9, { strand: 0.0052 });
     this.mats = {
       skin: std({ vertexColors: true, roughness: 0.8 }),
       fur: fur.material,
-      harness: std({ color: 0x1a212c, roughness: 0.78 }),
+      harness: harnessMaterial(),
+      handle: std({ color: 0x11182a, roughness: 0.7 }),
+      nose: std({ color: 0x171314, roughness: 0.28 }),
+      brass: std({ color: 0xdfe6ee, roughness: 0.2, metalness: 0.75, emissive: 0x2c3238 }),
+      spark: std({ color: 0xffffff, emissive: 0xffffff }),
       patch: std({ map: patchTexture(), roughness: 0.7 }),
-      collar: std({ color: 0x5b2a14, roughness: 0.55 }),
-      tongue: std({ color: 0xd4707c, roughness: 0.35 }),
+      collar: std({ color: 0x15100e, roughness: 0.45 }),
+      tongue: std({ color: 0xf0697c, roughness: 0.35 }),
       ivory: std({ color: 0xf3ecdc, roughness: 0.3 }),
-      eyes: std({ color: 0x4a2509, roughness: 0.05 }),
+      eyes: std({ color: 0xffa51f, roughness: 0.08, emissive: 0xff7a00, emissiveIntensity: 0.55 }),
       glint: std({ color: 0x060404, roughness: 0.03 })
     };
     for (const [k, mat] of Object.entries(this.mats)) {
@@ -223,7 +271,7 @@ export class Animal3D {
       m.bind(skeleton, new THREE.Matrix4());
     }
     this.fur = fur.geometry;
-    this.b.head.scale.setScalar(1.14);   // after binding: enlarges the head on the same skin
+    this.b.head.scale.setScalar(1.22);   // after binding: enlarges the head on the same skin
 
     const span = (a, b) => { const p = at(a), q = Array.isArray(b) ? b : at(b); return { y: q[1] - p[1], z: q[2] - p[2], len: Math.hypot(q[1] - p[1], q[2] - p[2]), a: ang(q[1] - p[1], q[2] - p[2]) }; };
     // Order: phase of each foot in a gallop (rotary) and in a walk
@@ -300,7 +348,7 @@ export class Animal3D {
     b.head.rotation.x = -b.neck.rotation.x - pitch + (barking ? -0.10 - bark * 0.22 : 0.05 * run);
     b.head.rotation.y = still * (barking ? 0 : Math.sin(t * 0.7) * 0.35) - this.lean * 0.3;
     b.head.rotation.z = still * (barking ? 0 : Math.sin(t * 0.43) * 0.10);
-    b.jaw.rotation.x = 0.10 + 0.05 * breath + run * 0.12 + bark * 0.42;
+    b.jaw.rotation.x = 0.20 + 0.04 * breath + run * (0.16 + 0.06 * Math.sin(c)) + bark * 0.42;
     for (const [n, k] of [['L', 1], ['R', -1]]) {
       const ear = b[`ear${n}`];
       ear.rotation.x = -run * (0.55 + 0.10 * Math.sin(c * 2)) - (barking ? -0.12 : 0);

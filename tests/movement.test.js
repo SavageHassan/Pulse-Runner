@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Runner, laneStep } from '../src/game/Runner.js';
 import { ACTIONS } from '../src/input/InputManager.js';
-import { CONFIG } from '../src/core/Config.js';
+import { CONFIG, LANE_X } from '../src/core/Config.js';
 
 const bus = { emit() {} };
 const track = { segments: [], crossings: () => [], activeCapsules: [], activePowerups: [] };
@@ -57,4 +57,38 @@ test('speed eases back after a stumble and into a boost instead of snapping', ()
     last = v;
   }
   assert.ok(last > steady + CONFIG.powerups.boostSpeedBonus * 0.95, 'and the boost arrives in full');
+});
+
+/** Run at a car in the middle lane, swiping left when it is `gap` metres off. */
+function swerve(gap, fps, from = 1) {
+  const car = { kind: 'blocker', lane: 1, z: 40, obj: { userData: { halfLength: 2, clearHeight: 1.4 } } }, queue = [], seen = [];
+  const street = { ...track, crossings: (a, b) => (b >= car.z - 2 && a <= car.z + 2 ? [car] : []) };
+  const input = { heldJump: false, push() {}, take: (f) => (queue.length && f(queue[0]) ? queue.shift() : null) };
+  const r = new Runner({ emit: (n, e) => { if (n === 'nearMiss' || n === 'stumble' || n === 'crash') seen.push(n); } });
+  if (from !== 1) { r.lane = r.targetLane = from; r.x = LANE_X[from]; }
+  let inside = 0, sent = false;
+  while (r.z < 50 && r.alive) {
+    if (!sent && car.z - 2 - r.z <= gap) { queue.push(from === 1 ? ACTIONS.LEFT : ACTIONS.RIGHT); sent = true; }
+    r.update(1 / fps, input, street);
+    if (Math.abs(r.z - car.z) < 1.5 && Math.abs(r.x) < 0.9) inside++;
+  }
+  return { seen, inside, x: r.x };
+}
+
+test('swerving out at the last moment is one near miss at any frame rate; early or after a hit is none', () => {
+  for (const fps of [30, 60, 120]) {
+    for (const gap of [1.5, 3, 4.5]) assert.deepEqual(swerve(gap, fps).seen, ['nearMiss'], `${fps} fps, ${gap} m`);
+    assert.deepEqual(swerve(20, fps).seen, [], 'well clear of it');
+  }
+});
+
+test('a late swerve never pulls the runner back through the car, and its side is solid', () => {
+  for (const fps of [30, 60, 120]) {
+    const late = swerve(0.6, fps);
+    assert.ok(late.x > 2, `${fps} fps ends in the clear lane, not at ${late.x}`);
+    const into = swerve(-1, fps, 2);
+    assert.deepEqual(into.seen, ['stumble']);
+    assert.equal(into.inside, 0, `${fps} fps: went through the door`);
+    assert.ok(into.x > 2, 'back in the lane it came from');
+  }
 });

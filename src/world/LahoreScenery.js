@@ -280,18 +280,30 @@ export function buildCanalBridge(M) {
 /** Gulberg / MM Alam Modern Neon Portal Arch */
 export function buildLibertyNeonArch(M) {
   const g = new THREE.Group();
-  const dark = mat(0x1e293b, { roughness: 0.42, metalness: 0.45 });
-  const cyan = mat(0x22d3ee, { emissive: 2.0, roughness: 0.2 });
-  const pink = mat(0xf43f5e, { emissive: 2.0, roughness: 0.2 });
-  const span = 13.8;
-
+  const stone = mat(0xe9d3a4, { roughness: 0.75 }), brick = mat(0xa8452f, { roughness: 0.8 }), dark = mat(0x17474e, { roughness: 0.5 });
+  const tubes = [mat(0x22d3ee, { emissive: 1.8, roughness: 0.2 }), mat(0xffc93c, { emissive: 1.6, roughness: 0.2 }), mat(0xff6a2b, { emissive: 1.8, roughness: 0.2 })];
+  const half = 6.9;
   for (const sx of [-1, 1]) {
-    add(g, box(0.9, 7.6, 1.2, 0.04), dark, { x: sx * (span / 2), y: 3.8 });
-    add(g, box(0.20, 7.4, 1.3), sx < 0 ? cyan : pink, { x: sx * (span / 2 - sx * 0.42), y: 3.8 });
+    add(g, box(1.5, 0.7, 1.7, 0.04), dark, { x: sx * half, y: 0.35 });
+    add(g, box(1.15, 5.2, 1.3, 0.04), brick, { x: sx * half, y: 3.2 });
+    for (const y of [0.85, 3.2, 5.6]) add(g, box(1.35, 0.26, 1.5, 0.04), stone, { x: sx * half, y });
+    for (const y of [2.0, 4.4]) add(g, box(0.62, 1.6, 1.4, 0.04), stone, { x: sx * half, y });
+    add(g, new THREE.SphereGeometry(0.48, 14, 10), stone, { x: sx * half, y: 6.1 });
+    add(g, new THREE.ConeGeometry(0.12, 0.7, 8), tubes[1], { x: sx * half, y: 6.85 });
+    for (const dx of [-0.36, 0.36]) add(g, box(0.07, 4.3, 0.07), tubes[sx < 0 ? 0 : 2], { x: sx * half + dx, y: 3.2, z: -0.70 });
   }
-  add(g, box(span + 1.0, 0.9, 1.3, 0.04), dark, { y: 7.4 });
-  add(g, box(span + 0.6, 0.20, 1.4), cyan, { y: 7.95 });
-  add(g, box(span - 0.6, 0.16, 1.4), pink, { y: 6.9 });
+  // Three neon rainbows over a solid arch, with bulbs along the crown
+  const arc = (r, tube, m, z) => {
+    const geo = new THREE.TorusGeometry(r, tube, 8, 40, Math.PI);
+    geo.scale(1, 0.40, 1);
+    add(g, geo, m, { y: 5.7, z });
+  };
+  arc(half, 0.34, dark, 0);
+  tubes.forEach((m, i) => arc(half + 0.22 - i * 0.26, 0.05, m, -0.42));
+  for (let i = 1; i < 16; i++) {
+    const a = i / 16 * Math.PI;
+    add(g, new THREE.SphereGeometry(0.10, 8, 6), tubes[1], { x: Math.cos(a) * (half + 0.5), y: 5.75 + Math.sin(a) * (half + 0.95) * 0.40 });
+  }
   return bakeStatic(g);
 }
 

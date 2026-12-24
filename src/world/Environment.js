@@ -4,6 +4,7 @@ import { hash3 } from './StaticBake.js';
 import { surfaceDetail, nightGlow } from './SurfaceDetail.js';
 import { PALETTE } from './Materials.js';
 import { KIT } from './WorldKit.js';
+import { getLahoreAssets } from './LahoreTextures.js';
 import { Rng } from '../core/Rng.js';
 import { log } from '../core/Log.js';
 
@@ -40,6 +41,7 @@ export class Environment {
     this._skyline();
     this.spray = null;
     if (this.q.spray) this._weather();
+    this._rainfall();
     this._envProbe();
   }
 
@@ -390,6 +392,38 @@ export class Environment {
     this.bands.push({ batch, span, rate: 0.65, items });
   }
 
+  /** Streaks of rain round the camera: one draw call, hidden when dry. */
+  _rainfall() {
+    this.wet = this.haze = 0;
+    const n = 240, at = new Float32Array(n * 6);
+    this._drops = Array.from({ length: n }, () => [(Math.random() - 0.5) * 26, Math.random() * 15, Math.random() * 42 - 8, 0.8 + Math.random() * 0.5]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(at, 3));
+    this.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xd6e8f5, transparent: true, opacity: 0, depthWrite: false }));
+    this.rain.frustumCulled = false;
+    this.rain.visible = false;
+    this.group.add(this.rain);
+    this._grey = new THREE.Color();
+    this._mix = new THREE.Color();
+    this._roads = ['road', 'roadCrosswalk'].map((k) => getLahoreAssets()[k]);
+  }
+
+  _rainOn(dt, speed) {
+    this.rain.visible = this.wet > 0.02;
+    if (!this.rain.visible) return;
+    this.rain.material.opacity = 0.5 * this.wet;
+    const p = this.rain.geometry.attributes.position, fall = 24;
+    this._drops.forEach((d, i) => {
+      d[1] -= fall * d[3] * dt;
+      d[2] -= speed * dt;
+      if (d[1] < 0) d[1] += 15;
+      if (d[2] < -8) d[2] += 42;
+      p.setXYZ(i * 2, d[0], d[1], d[2]);
+      p.setXYZ(i * 2 + 1, d[0] + 0.04, d[1] + 0.75 * d[3], d[2] + 0.75 * speed / fall);
+    });
+    p.needsUpdate = true;
+  }
+
   _weather() {
     // Warm golden dust motes / festive city sparkles with soft radial glow sprite
     const n = 56;
@@ -469,24 +503,35 @@ export class Environment {
     this.surgeTotal = seconds;
   }
 
-  update(dt, { worldX = 0, worldZ = null, distanceZ = null, playerZ = 0, speed = 0, reducedEffects = false } = {}) {
+  update(dt, { worldX = 0, worldZ = null, distanceZ = null, playerZ = 0, speed = 0, reducedEffects = false, rain = 0, smog = 0 } = {}) {
     this.time += dt;
+    this.wet += (rain - this.wet) * Math.min(1, dt * 0.7);
+    this.haze += (smog - this.haze) * Math.min(1, dt * 0.7);
+    this._rainOn(dt, speed);
+    const { wet, haze } = this, dull = Math.max(wet * 0.6, haze * 0.75);
+    this.scene.fog.far = this.q.fogFar * (1 - 0.42 * haze - 0.15 * wet);
+    this.scene.fog.near = this.q.fogFar * 0.44 * (1 - 0.72 * haze - 0.3 * wet);
+    for (const m of this._roads) { m.roughness = 0.82 - 0.6 * wet; m.color.setScalar(1 - 0.38 * wet); }
     if (this._envIn > 0 && (this._envIn -= dt) <= 0) this.refreshEnv();
     this.sky.material.uniforms.uTime.value = this.time;
     const t = this.target;
     if (t) {
       const k = Math.min(1, dt * 1.2);
       const u = this.sky.material.uniforms;
-      u.top.value.lerp(t.topC, k);
-      u.mid.value.lerp(t.midC, k);
-      u.bot.value.lerp(t.botC, k);
+      // Monsoon cloud is slate, winter smog a warm grey, each as light as the hour allows
+      const light = (t.fogC.r + t.fogC.g + t.fogC.b) / 3;
+      this._grey.setRGB(1, haze > wet ? 0.93 : 1.04, haze > wet ? 0.8 : 1.1).multiplyScalar(light * (haze > wet ? 0.92 : 0.7));
+      const dulled = (c) => this._mix.copy(c).lerp(this._grey, dull);
+      u.top.value.lerp(dulled(t.topC), k);
+      u.mid.value.lerp(dulled(t.midC), k);
+      u.bot.value.lerp(dulled(t.botC), k);
       u.sunCol.value.lerp(t.sunColC, k);
       u.cloudCol.value.lerp(t.cloudColC, k);
       u.storm.value += (t.storm - u.storm.value) * k;
-      nightGlow.value = THREE.MathUtils.smoothstep(u.storm.value, 0.05, 0.3);
-      this.sun.intensity += (t.sun * 2.1 - this.sun.intensity) * k;
+      nightGlow.value = Math.max(THREE.MathUtils.smoothstep(u.storm.value, 0.05, 0.3), dull);   // lamps come on in bad weather too
+      this.sun.intensity += (t.sun * 2.1 * (1 - 0.8 * dull) - this.sun.intensity) * k;
       this.hemi.intensity += (t.hemi * (this.scene.environment ? 0.38 : 0.9) - this.hemi.intensity) * k;
-      this.scene.fog.color.lerp(t.fogC, k);
+      this.scene.fog.color.lerp(dulled(t.fogC), k);
       u.fogCol.value.copy(this.scene.fog.color);
       this.groundMat.color.lerp(t.groundC, k);
     }
@@ -573,10 +618,11 @@ export class Environment {
     }
   }
 
-  setQuality(q) {
+  /** `live`: mid-run, so nothing that makes every material rebuild (a second-long freeze). */
+  setQuality(q, live = false) {
     const hadProbe = this.q?.envMap;
     this.q = q;
-    if (hadProbe && !q.envMap && this.pmrem) {
+    if (hadProbe && !q.envMap && this.pmrem && !live) {
       this.scene.environment = null;
       this.envTarget?.dispose();
       this.envTarget = null;
@@ -586,7 +632,9 @@ export class Environment {
     }
     this.scene.fog.near = Math.round(q.fogFar * 0.44);
     this.scene.fog.far = q.fogFar;
-    this.sun.castShadow = !!q.shadows;
+    if (!live) this.sun.castShadow = !!q.shadows;
+    this.sun.shadow.intensity = q.shadows ? 1 : 0;
+    this.renderer.shadowMap.autoUpdate = !!q.shadows;
     if (q.shadows && (this.sun.shadow.mapSize.x !== q.shadowMap || this.sun.shadow.mapSize.y !== q.shadowMap)) {
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;

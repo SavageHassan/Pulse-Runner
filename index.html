@@ -39,6 +39,7 @@
       </div>
       <div class="chip chip-caps"><img class="ui-ico ui-pic" src="./images/icons/coin.webp" width="20" height="20" alt=""> <span id="hud-caps">0</span></div>
       <div class="chip hud-word" id="hud-word" role="img"></div>
+      <div class="chip hud-chirag" id="hud-chirag" role="img"></div>
       <div class="chip chip-rush" id="hud-rush" title="Lahore Rush"><img class="ui-ico ui-pic" src="./images/icons/rush.webp" width="18" height="18" alt=""> 0%</div>
     </div>
     <div class="surge-rail safe" id="surge-rail" hidden>
@@ -135,6 +136,9 @@
           <button class="ss-gift-glow-btn" id="btn-daily" type="button" title="Daily Rewards">
             <img class="ui-ico ui-pic" src="./images/icons/boxtruck.webp" width="46" height="46" alt="">
             <span class="ss-notif-dot" id="daily-dot">!</span>
+          </button>
+          <button class="ss-story-pill" id="btn-daily-run" type="button" title="Today's street, the same for everyone">
+            <span><img class="ui-ico ui-pic" src="./images/icons/rush.webp" width="18" height="18" alt=""> DAILY RUN</span>
           </button>
           <button class="ss-story-pill" id="btn-story" type="button" title="Rumi's Escape Story">
             <span><img class="ui-ico ui-pic" src="./images/icons/scroll.webp" width="18" height="18" alt=""> STORY</span>
@@ -280,6 +284,7 @@
       <div class="btn-stack res-actions">
         <button class="btn ss-btn-blue res-revive-btn" id="btn-revive" type="button">Revive &amp; Keep Running</button>
         <button class="btn btn-primary res-retry-btn" id="btn-retry" data-i18n="res.retry">Run again</button>
+        <button class="btn res-mini-btn" id="btn-share" type="button">Share this run</button>
         <div class="res-sub-row">
           <button class="btn res-mini-btn" id="btn-home" data-i18n="res.home">Home</button>
           <button class="btn res-mini-btn" id="btn-res-prog" type="button">Badges</button>
@@ -416,7 +421,7 @@
         <p id="ranks-error" role="alert"></p>
       </form>
       <p class="rk-you" id="ranks-you" hidden>Playing as <b id="ranks-name-shown"></b> <button id="btn-ranks-leave" type="button">Leave the table</button></p>
-      <div class="rk-tabs"><button class="prog-tab" id="btn-ranks-week" type="button">This week</button><button class="prog-tab" id="btn-ranks-all" type="button">All time</button></div>
+      <div class="rk-tabs"><button class="prog-tab" id="btn-ranks-day" type="button">Daily run</button><button class="prog-tab" id="btn-ranks-week" type="button">This week</button><button class="prog-tab" id="btn-ranks-all" type="button">All time</button></div>
       <p class="footnote" id="ranks-note" role="status"></p>
       <ol class="rk-list" id="ranks-list"></ol>
     </div>

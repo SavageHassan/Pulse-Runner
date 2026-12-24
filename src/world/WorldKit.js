@@ -104,12 +104,15 @@ function flatMat(hex, opts = {}) {
   return flatMats.get(k);
 }
 
+/** Every warning lamp on the street shares this, so Track can flash them all at once. */
+export const WARN_GLOW = new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xff8a00, emissiveIntensity: 1.2, roughness: 0.3 });
+
 const JUMPABLE_CARS = VEHICLE_TYPES.filter((t) => t !== 'truck' && t !== 'monsterTruck');
 let blockerSeq = 0;
 
 /**
  * Randomized Lahore traffic blockers (from the 7 requested Sketchfab vehicle classes):
- *  - 5 jumpable cars (WagonR, Gypsy, Kizashi, Mehran, Honda City 2017): jump onto roofs or clear over!
+ *  - 5 jumpable cars (WagonR, Alto, Civic, Mehran, Honda City 2017): jump onto roofs or clear over!
  *  - 2 tall non-jumpable trucks (Cargo Box Truck, Monster Truck): MUST dodge lanes or crash!
  */
 export function buildBlocker(M, beat) {
@@ -140,35 +143,80 @@ export function buildBlocker(M, beat) {
 
 export function buildLowBarrier(M, beat) {
   const g = new THREE.Group();
-  g.add(mesh(box(2.08, 0.42, 0.28), chevrons(), { y: 0.50 }));
-  g.add(mesh(box(2.14, 0.15, 0.36), M.hazLow, { y: 0.76 }));
-  g.add(mesh(box(0.14, 0.78, 0.38), M.metalDark, { x: -0.88, y: 0.39 }));
-  g.add(mesh(box(0.14, 0.78, 0.38), M.metalDark, { x: 0.88, y: 0.39 }));
-  const coneMat = flatMat(0xff5e1a, { roughness: 0.4 });
-  const stripeMat = flatMat(0xffffff, { roughness: 0.4 });
-  for (const sx of [-0.96, 0.96]) {
-    g.add(mesh(cyl(0.05, 0.19, 0.50, 10), coneMat, { x: sx, y: 0.25, z: -0.28 }));
-    g.add(mesh(cyl(0.09, 0.13, 0.10, 10), stripeMat, { x: sx, y: 0.30, z: -0.28 }));
+  const red = flatMat(0xdc3522, { roughness: 0.42 }), white = flatMat(0xfaf6ea, { roughness: 0.42 });
+  const leg = flatMat(0x1d4f57, { roughness: 0.5 }), bag = flatMat(0xb99a66, { roughness: 0.95 });
+  g.add(mesh(box(2.14, 0.15, 0.30), M.hazLow, { y: 0.76 }));
+  g.add(mesh(box(2.04, 0.26, 0.10, 0), chevrons(), { y: 0.53, z: -0.04 }));
+  for (let i = 0; i < 7; i++) g.add(mesh(box(0.28, 0.15, 0.08, 0), i % 2 ? white : red, { x: (i - 3) * 0.285, y: 0.25, z: -0.10 }));
+  for (const sx of [-0.80, 0.80]) {
+    // Folding legs, with a sandbag across the foot bar to hold them down
+    for (const s of [-1, 1]) g.add(mesh(box(0.09, 0.80, 0.07, 0), leg, { x: sx, y: 0.38, z: s * 0.17, rx: s * -0.36 }));
+    g.add(mesh(box(0.09, 0.05, 0.62, 0), leg, { x: sx, y: 0.05 }));
+    g.add(mesh(box(0.40, 0.13, 0.20, 0.06), bag, { x: sx, y: 0.13, z: 0.16, ry: 0.12 * sx }));
+    g.add(mesh(cyl(0.05, 0.06, 0.06, 10), leg, { x: sx, y: 0.86 }));
+    g.add(mesh(sphere(0.075, 10), WARN_GLOW, { x: sx, y: 0.93, cast: false }));
   }
-  bakeStatic(g, { shadow: true, keep: [M.hazLow] });
+  for (const sx of [-1.02, 1.02]) trafficCone(g, sx, -0.36);
+  bakeStatic(g, { shadow: true, smooth: true, keep: [M.hazLow, WARN_GLOW] });
   g.userData.kind = 'low';
   return g;
+}
+
+function trafficCone(g, x, z) {
+  const orange = flatMat(0xff5e1a, { roughness: 0.4 }), white = flatMat(0xfffdf5, { roughness: 0.35 });
+  g.add(mesh(box(0.36, 0.05, 0.36, 0), flatMat(0x23272e), { x, y: 0.03, z }));
+  g.add(mesh(cyl(0.035, 0.14, 0.50, 14), orange, { x, y: 0.30, z }));
+  // Reflective collars follow the taper of the cone
+  g.add(mesh(cyl(0.084, 0.108, 0.10, 14), white, { x, y: 0.27, z }));
+  g.add(mesh(cyl(0.056, 0.072, 0.06, 14), white, { x, y: 0.41, z }));
+}
+
+let bazaarSign = null;
+function bazaarSignMat() {
+  if (bazaarSign) return bazaarSign;
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 96;
+  const x = c.getContext('2d');
+  x.fillStyle = '#0f5f66'; x.fillRect(0, 0, 512, 96);
+  x.strokeStyle = '#ffd24a'; x.lineWidth = 7; x.strokeRect(7, 7, 498, 82);
+  x.fillStyle = '#ff7a2f';
+  for (const cx of [44, 468]) for (let i = 0; i < 8; i++) { x.beginPath(); x.arc(cx + Math.cos(i * Math.PI / 4) * 15, 48 + Math.sin(i * Math.PI / 4) * 15, 9, 0, 7); x.fill(); }
+  x.fillStyle = '#ffe9a8';
+  for (const cx of [44, 468]) { x.beginPath(); x.arc(cx, 48, 10, 0, 7); x.fill(); }
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '900 40px "Avenir Next",system-ui,sans-serif'; x.fillText('BAZAAR', 172, 51);
+  x.font = '700 46px "Noto Nastaliq Urdu","Geeza Pro",serif'; x.fillText('\u0628\u0627\u0632\u0627\u0631', 350, 44);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (bazaarSign = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5 }));
 }
 
 export function buildOverhead(M, beat) {
   const g = new THREE.Group();
   const assets = getLahoreAssets();
-  const y = 1.38;
+  const y = 1.38, post = flatMat(0x0f766e, { roughness: 0.4 }), gold = flatMat(0xf5b52e, { roughness: 0.3, metalness: 0.4 });
   g.add(mesh(box(2.34, 0.40, 0.34), M.hazOver, { y }));
+  const sign = mesh(plane(2.16, 0.36), bazaarSignMat(), { y, z: -0.176, ry: Math.PI, cast: false });
+  g.add(sign);
   g.add(mesh(box(2.42, 0.12, 0.44), chevrons(), { y: y - 0.22 }));
-  g.add(mesh(cyl(0.09, 0.10, 2.35, 8), flatMat(0x0f766e), { x: -1.14, y: 1.18 }));
-  g.add(mesh(cyl(0.09, 0.10, 2.35, 8), flatMat(0x0f766e), { x: 1.14, y: 1.18 }));
-  // Vibrant striped bazaar canopy overhead
-  g.add(mesh(box(2.58, 0.10, 1.25), assets.awnings[1], { y: y + 0.72, rx: -0.16, cast: false }));
-  for (const x of [-1.14, 0, 1.14]) {
-    g.add(mesh(sphere(0.12, 8), M.amberLamp, { x, y: y + 0.28, z: -0.24, cast: false }));
+  for (const x of [-1.14, 1.14]) {
+    g.add(mesh(cyl(0.08, 0.09, 2.30, 12), post, { x, y: 1.15 }));
+    g.add(mesh(cyl(0.13, 0.18, 0.22, 12), post, { x, y: 0.11 }));
+    for (const ry of [0.26, 0.98, 1.84]) g.add(mesh(cyl(0.11, 0.11, 0.05, 12), gold, { x, y: ry }));
+    g.add(mesh(sphere(0.10, 12), gold, { x, y: 2.36 }));
+    g.add(mesh(cyl(0.004, 0.05, 0.16, 8), gold, { x, y: 2.48 }));
   }
-  bakeStatic(g, { shadow: true, keep: [M.hazOver] });
+  // Striped canopy with a scalloped edge and a string of marigolds under it
+  g.add(mesh(box(2.58, 0.10, 1.25), assets.awnings[1], { y: y + 0.72, rx: -0.16, cast: false }));
+  const flaps = [flatMat(0xf3ead0), flatMat(0xd9482b), flatMat(0xf5b52e)];
+  for (let i = 0; i < 10; i++) g.add(mesh(cyl(0.129, 0.129, 0.03, 10), flaps[i % 3], { x: (i - 4.5) * 0.258, y: y + 0.55, z: -0.63, rx: Math.PI / 2, cast: false }));
+  const petals = [flatMat(0xff9f1c, { roughness: 0.8 }), flatMat(0xffd23f, { roughness: 0.8 })];
+  for (let i = 0; i <= 20; i++) {
+    const u = (i % 10) / 10;
+    g.add(mesh(sphere(0.045, 5), petals[i % 2], { x: (i / 10 - 1) * 1.08, y: y + 0.46 - Math.sin(u * Math.PI) * 0.17, z: -0.24, cast: false }));
+  }
+  for (const x of [-1.14, 0, 1.14]) g.add(mesh(sphere(0.10, 10), M.amberLamp, { x, y: y + 0.28, z: -0.24, cast: false }));
+  bakeStatic(g, { shadow: true, smooth: true, keep: [M.hazOver] });
   g.userData.kind = 'over';
   return g;
 }
@@ -176,12 +224,15 @@ export function buildOverhead(M, beat) {
 export function buildGapEdge(M) {
   // The deck hole itself is cut by the floor builder; this is the warning frame.
   const g = new THREE.Group();
-  g.add(mesh(box(2.1, 0.12, 0.18), M.hazEdge, { z: -1.1, y: 0.06, cast: false }));
-  g.add(mesh(box(2.1, 0.12, 0.18), M.hazEdge, { z: 1.1, y: 0.06, cast: false }));
-  g.add(mesh(box(0.16, 0.5, 0.16), M.steel, { x: -1.0, y: 0.25, z: -1.1 }));
-  g.add(mesh(box(0.16, 0.5, 0.16), M.steel, { x: 1.0, y: 0.25, z: -1.1 }));
+  const red = flatMat(0xdc3522, { roughness: 0.42 }), white = flatMat(0xfaf6ea, { roughness: 0.42 });
+  for (const z of [-1.1, 1.1]) g.add(mesh(box(2.1, 0.12, 0.18), M.hazEdge, { z, y: 0.06, cast: false }));
+  for (const x of [-1.0, 1.0]) {
+    for (let i = 0; i < 4; i++) g.add(mesh(cyl(0.07, 0.07, 0.13, 12), i % 2 ? white : red, { x, y: 0.12 + i * 0.13, z: -1.1 }));
+    g.add(mesh(sphere(0.085, 10), WARN_GLOW, { x, y: 0.66, z: -1.1, cast: false }));
+    trafficCone(g, x, 1.1);
+  }
   g.add(mesh(box(2.0, 0.1, 2.0), M.slate ?? M.concreteDark, { y: -1.2, cast: false }));
-  bakeStatic(g, { keep: [M.hazEdge] });
+  bakeStatic(g, { smooth: true, keep: [M.hazEdge, WARN_GLOW] });
   g.userData.kind = 'gap';
   return g;
 }
@@ -321,11 +372,18 @@ export function buildColumn(M) {
 
 export function buildWarningLamp(M) {
   const g = new THREE.Group();
-  g.add(mesh(box(0.1, 1.5, 0.1), M.metal, { y: 0.75 }));
-  const lamp = mesh(sphere(0.13, 8), M.amberLamp, { y: 1.6, cast: false });
-  g.add(lamp);
-  lamp.name = 'warnLamp';
-  return g;
+  const post = flatMat(0x17474e, { roughness: 0.45 }), gold = flatMat(0xf5b52e, { roughness: 0.3, metalness: 0.4 });
+  g.add(mesh(cyl(0.15, 0.20, 0.16, 12), post, { y: 0.08 }));
+  g.add(mesh(cyl(0.05, 0.065, 1.75, 12), post, { y: 0.95 }));
+  for (const y of [0.20, 0.72, 1.24]) g.add(mesh(cyl(0.085, 0.085, 0.05, 12), gold, { y }));
+  // Traffic from the side: a warning triangle over two lamps that flash
+  g.add(mesh(cyl(0.40, 0.40, 0.05, 3), flatMat(0xd9301f, { roughness: 0.4 }), { y: 1.86, z: -0.07, rx: Math.PI / 2, ry: Math.PI }));
+  g.add(mesh(cyl(0.29, 0.29, 0.06, 3), flatMat(0xffe27a, { roughness: 0.4 }), { y: 1.86, z: -0.08, rx: Math.PI / 2, ry: Math.PI }));
+  g.add(mesh(box(0.05, 0.17, 0.03, 0), flatMat(0x1b1b1b), { y: 1.91, z: -0.12 }));
+  g.add(mesh(sphere(0.032, 8), flatMat(0x1b1b1b), { y: 1.77, z: -0.12 }));
+  g.add(mesh(box(0.50, 0.20, 0.12), flatMat(0x20262d), { y: 1.44, z: -0.04 }));
+  for (const x of [-0.13, 0.13]) g.add(mesh(sphere(0.078, 12), WARN_GLOW, { x, y: 1.44, z: -0.10, cast: false }));
+  return bakeStatic(g, { shadow: true, smooth: true, keep: [WARN_GLOW] });
 }
 
 export function buildCableSpan(M, width = 10, sag = 0.5) {
@@ -726,7 +784,7 @@ export function buildPowerup(M, kind = 'magnet') {
 
   const colors = {
     magnet: 0x2dd4bf, jetpack: 0x38bdf8, sneakers: 0xa3e635,
-    shield: 0x60a5fa, boost: 0xffb24d, rickshaw: 0x22c55e, cycle: 0xf43f5e, hyper: 0xa855f7, double: 0xffd400, patang: 0xe11d74
+    shield: 0x60a5fa, boost: 0xffb24d, rickshaw: 0x22c55e, cycle: 0xf43f5e, hyper: 0xa855f7, double: 0xffd400, patang: 0xe11d74, chirag: 0xffa726
   };
   const col = colors[kind] || 0xffd400;
 

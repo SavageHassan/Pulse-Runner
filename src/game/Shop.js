@@ -5,7 +5,7 @@ import { dayKey } from './Goals.js';
 export const BOOSTS = {
   ride: { name: 'Ride Pass', icon: 'cycle', price: 300, color: '#f43f5e', text: 'Tap the ride button at any time in a run. If you crash, the ride breaks instead of you.' },
   score: { name: 'Score Booster', icon: 'star', price: 800, color: '#f59e0b', start: true, text: 'Adds 5 to your score multiplier for one whole run.' },
-  head: { name: 'Carpet Start', icon: 'jetpack', price: 500, color: '#c026d3', start: true, text: 'Fly over the first stretch and scoop up the sky coins.' },
+  head: { name: 'Flying Carpet Start', icon: 'jetpack', price: 500, color: '#c026d3', start: true, text: 'Fly over the first stretch and scoop up the sky coins.' },
   shield: { name: 'Shield Start', icon: 'shield', price: 350, color: '#3b82f6', start: true, text: 'Start with a shield that takes one crash for you.' },
   trap: { name: 'Kite Trap Start', icon: 'patang', price: 300, color: '#0f9b8e', start: true, text: 'Start with a kite ready to carry off the first officer who blocks the road.' },
   revive: { name: 'Revive', icon: 'bolt', price: 150, color: '#16a34a', text: 'Carry on from where you were caught.' }
@@ -22,6 +22,20 @@ export const KITES = {
   sher: { name: 'Sher Stripes', price: 7500 },
   sona: { name: 'Royal Gold', price: 15000 }
 };
+/** Truck-art paint for both rides. Every bought one lights up the road under it. */
+export const PAINTS = {
+  asli: { name: 'Factory Paint', price: 0, body: null },
+  firozi: { name: 'Firozi Phool', price: 1200, body: '#0fa3a3', trim: '#ff7a3c', glow: '#2fe6d2', tint: 'hue-rotate(45deg)' },
+  gulabi: { name: 'Gulabi Dulhan', price: 1800, body: '#e11d74', trim: '#ffd23f', glow: '#ff5fa8', tint: 'hue-rotate(185deg) saturate(1.5)' },
+  jugnu: { name: 'Raat Ka Jugnu', price: 3000, body: '#1b1f4b', trim: '#8b5cf6', glow: '#7cf5ff', tint: 'hue-rotate(110deg) brightness(.6)' },
+  badshah: { name: 'Badshahi Gold', price: 6000, body: '#e0a010', trim: '#b91c1c', glow: '#ffd95a', tint: 'hue-rotate(-95deg) saturate(1.5) brightness(1.15)' }
+};
+export const HORNS = {
+  asli: { name: 'Plain Horn', price: 0 },
+  truck: { name: 'Truck Tune', price: 900 },
+  baraat: { name: 'Baraat Band', price: 1500 },
+  bulbul: { name: 'Bulbul', price: 1500 }
+};
 export const RIDES = {
   cycle: { name: 'Lahore Cycle', icon: 'cycle', price: 0, color: '#f43f5e', text: 'Jumps higher and hops over low obstacles.' },
   rickshaw: { name: 'Auto-Rickshaw', icon: 'rickshaw', price: 6000, color: '#16a34a', text: 'The fastest ride on the road.' }
@@ -31,10 +45,10 @@ export const RIDES = {
 export const BOXES = {
   truck: { name: 'Truck-Art Box', price: 500, color: '#e1511d', prizes: [
     { odds: 45, coins: [200, 700], text: '200 to 700 coins' }, { odds: 15, give: { revive: 1 }, text: '1 Revive' }, { odds: 14, give: { ride: 2 }, text: '2 Ride Passes' },
-    { odds: 12, give: { trap: 2 }, text: '2 Kite Trap Starts' }, { odds: 11, give: { head: 1 }, text: '1 Carpet Start' }, { odds: 3, coins: [3000, 3000], text: '3,000 coins' }] },
+    { odds: 12, give: { trap: 2 }, text: '2 Kite Trap Starts' }, { odds: 11, give: { head: 1 }, text: '1 Flying Carpet Start' }, { odds: 3, coins: [3000, 3000], text: '3,000 coins' }] },
   royal: { name: 'Royal Box', price: 1800, color: '#7c3aed', prizes: [
     { odds: 40, coins: [1000, 2400], text: '1,000 to 2,400 coins' }, { odds: 17, give: { ride: 5 }, text: '5 Ride Passes' }, { odds: 15, give: { score: 3 }, text: '3 Score Boosters' },
-    { odds: 12, give: { head: 3 }, text: '3 Carpet Starts' }, { odds: 8, give: { revive: 5 }, text: '5 Revives' }, { odds: 8, kite: true, text: 'A new kite, or 5,000 coins if you have them all' }] }
+    { odds: 12, give: { head: 3 }, text: '3 Flying Carpet Starts' }, { odds: 8, give: { revive: 5 }, text: '5 Revives' }, { odds: 8, kite: true, text: 'A new kite, or 5,000 coins if you have them all' }] }
 };
 
 /** One boost is 40% off each day, for one purchase. Null once it is used. */
@@ -74,9 +88,9 @@ export function buyBoost(profile, id, n = 1, now = new Date()) {
   return true;
 }
 
-/** Buys a kite or a ride if needed, then puts it on. */
+/** Buys a kite, ride, paint or horn if needed, then puts it on. */
 export function pick(profile, kind, id) {
-  const item = { kites: KITES, rides: RIDES }[kind]?.[id], mine = profile[kind];
+  const item = { kites: KITES, rides: RIDES, paints: PAINTS, horns: HORNS }[kind]?.[id], mine = profile[kind];
   if (!item) return false;
   if (!mine.owned.includes(id)) {
     if (!pay(profile, item.price)) return false;

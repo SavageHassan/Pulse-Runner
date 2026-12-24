@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeByMaterial } from './StaticBake.js';
+import { glowOwnColor, mergeByMaterial } from './StaticBake.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { getLahoreAssets } from './LahoreTextures.js';
 import { cloneDropInProp } from './ModelRegistry.js';
@@ -8,8 +8,8 @@ import { cloneDropInProp } from './ModelRegistry.js';
 /**
  * Contoured 7-Vehicle Traffic & Blocker Kit:
  *   0: 2013 Suzuki WagonR       (jumpable onto/over, roofY: 1.56m)
- *   1: Suzuki Gypsy 4x4         (jumpable onto/over, roofY: 1.62m)
- *   2: Suzuki Kizashi Sport     (jumpable onto/over, roofY: 1.38m)
+ *   1: Suzuki Alto 660          (jumpable onto/over, roofY: 1.48m)
+ *   2: Honda Civic 2017         (jumpable onto/over, roofY: 1.38m)
  *   3: Suzuki Mehran            (jumpable onto/over, roofY: 1.36m)
  *   4: Honda City 2017          (jumpable onto/over, roofY: 1.40m)
  *   5: Heavy Cargo Box Truck    (NON-jumpable, clearHeight: 3.20m)
@@ -193,28 +193,25 @@ function getFasciaTextureMat(brand) {
     ctx.beginPath();
     ctx.moveTo(138, 48); ctx.lineTo(118, 57); ctx.lineTo(138, 71); ctx.lineTo(118, 80);
     ctx.stroke();
-  } else if (brand === 'gypsy') {
-    // Classic 5-slot vertical Safari Jeep grille
-    ctx.fillStyle = '#111827';
-    ctx.fillRect(0, 0, 256, 128);
-    ctx.fillStyle = '#030712';
-    for (let i = 0; i < 5; i++) {
-      ctx.fillRect(18 + i * 46, 16, 32, 96);
-      ctx.strokeStyle = '#4b5563'; ctx.lineWidth = 3;
-      ctx.strokeRect(18 + i * 46, 16, 32, 96);
-    }
-  } else if (brand === 'kizashi') {
-    // Bold Kizashi honeycomb grille + chrome surround + Suzuki S
-    ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 10;
-    ctx.strokeRect(8, 8, 240, 112);
+  } else if (brand === 'alto') {
+    // Body-coloured nose: a slim slot with a chrome S
+    ctx.fillStyle = '#0b0f17'; ctx.fillRect(0, 0, 256, 128);
+    ctx.fillStyle = '#334155';
+    for (let y = 16; y < 120; y += 26) ctx.fillRect(10, y, 236, 7);
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '900 92px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('S', 128, 68);
+  } else if (brand === 'civic') {
+    // Wide black grille under one thick chrome wing that runs lamp to lamp
+    ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, 256, 128);
     ctx.fillStyle = '#1e293b';
-    for (let x = 22; x < 236; x += 18) {
-      for (let y = 20; y < 110; y += 16) ctx.fillRect(x, y, 10, 8);
-    }
-    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(140, 44); ctx.lineTo(116, 56); ctx.lineTo(140, 72); ctx.lineTo(116, 84);
-    ctx.stroke();
+    for (let y = 58; y < 124; y += 16) for (let x = (y / 16 | 0) % 2 * 8; x < 256; x += 16) ctx.fillRect(x, y, 10, 8);
+    const g = ctx.createLinearGradient(0, 8, 0, 48);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.55, '#cbd5e1'); g.addColorStop(1, '#64748b');
+    ctx.fillStyle = g; ctx.fillRect(0, 10, 256, 36);
+    ctx.fillStyle = '#05070c'; ctx.fillRect(98, 14, 60, 88);
+    ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 6; ctx.strokeRect(102, 18, 52, 80);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(114, 30, 9, 56); ctx.fillRect(133, 30, 9, 56); ctx.fillRect(114, 53, 28, 9);
   } else if (brand === 'mehran') {
     ctx.fillStyle = '#18181b';
     ctx.fillRect(0, 0, 256, 128);
@@ -468,6 +465,40 @@ function addRearCluster(parent, { w = 1.66, yBump = 0.36, yLamp = 0.74, yPlate =
   addPart(parent, rboxGeo(0.46, 0.16, 0.04, 0.01), getPlateMat(plateCode), { y: yPlate, z: zRear + 0.03, cast: false });
 }
 
+/**
+ * Doors, handles, a chrome waistline and side windows. `ww`/`yw` and `wr`/`yr` are the cabin's
+ * waist and roof from its loft, `cabin` where that shape starts and ends, `seams` the door edges.
+ */
+function addDoors(parent, { ww, yw, wr, yr, cabin, seams }, chromeM, trimM, glassM) {
+  const x0 = ww * 0.985, x1 = wr + (ww - wr) * 0.18, y1 = yr - (yr - yw) * 0.14;
+  const lean = Math.atan2(x0 - x1, y1 - yw), up = Math.hypot(x0 - x1, y1 - yw);
+  const first = seams[0], last = seams[seams.length - 1], mid = (first + last) / 2, len = last - first;
+  for (const s of [-1, 1]) {
+    addPart(parent, rboxGeo(0.024, 0.03, len + 0.4, 0.008), chromeM, { x: s * x0, y: yw - 0.005, z: mid, cast: false });
+    addPart(parent, rboxGeo(0.03, 0.07, len + 0.3, 0.01), trimM, { x: s * (ww - 0.018), y: yw * 0.5 + 0.10, z: mid, cast: false });
+    seams.forEach((z, i) => {
+      addPart(parent, rboxGeo(0.014, yw - 0.34, 0.018, 0.004), trimM, { x: s * (ww - 0.014), y: (yw + 0.26) / 2, z, cast: false });
+      if (!i) return;
+      addPart(parent, rboxGeo(0.03, 0.03, 0.13, 0.008), chromeM, { x: s * (ww + 0.002), y: yw - 0.13, z: z - 0.14, cast: false });
+      const a = Math.max(seams[i - 1], cabin[0]) + 0.035, b = Math.min(z, cabin[1]) - 0.035;
+      if (b - a > 0.12) addPart(parent, rboxGeo(0.02, up - 0.07, b - a, 0.008), glassM, { x: s * ((x0 + x1) / 2 + 0.004), y: (yw + y1) / 2, z: (a + b) / 2, rz: s * lean, cast: false });
+    });
+  }
+}
+
+/** Back window laid on the slope between two points of the body, `[height, z]` top and bottom. */
+function addBackGlass(parent, w, [yt, zt], [yb, zb], glassM) {
+  const a = Math.atan2(zb - zt, yt - yb);
+  addPart(parent, rboxGeo(w, Math.hypot(zb - zt, yt - yb) - 0.08, 0.02, 0.008), glassM,
+    { y: (yt + yb) / 2 + Math.sin(a) * 0.022, z: (zt + zb) / 2 + Math.cos(a) * 0.022, rx: -a, cast: false });
+}
+
+/** Lahore taxi lamp. */
+function addTaxiSign(parent, y, z) {
+  addPart(parent, rboxGeo(0.44, 0.13, 0.15, 0.03), pbr(0xffd23f, { emissive: 0.7, roughness: 0.4 }), { y, z, cast: false });
+  addPart(parent, rboxGeo(0.30, 0.05, 0.16, 0.01), pbr(0x161922, { roughness: 0.6 }), { y, z, cast: false });
+}
+
 function addPakPlate(parent, y, z, code = 'LEA-13') {
   addPart(parent, rboxGeo(0.46, 0.16, 0.04, 0.01), getPlateMat(code), { y, z, cast: false });
 }
@@ -591,12 +622,12 @@ function addHeadlightBeam(parent, zFront, width = 1.65) {
   return m;
 }
 
-export const VEHICLE_TYPES = ['wagonR', 'gypsy', 'kizashi', 'mehran', 'honda2017', 'truck', 'monsterTruck'];
+export const VEHICLE_TYPES = ['wagonR', 'alto', 'civic', 'mehran', 'honda2017', 'truck', 'monsterTruck'];
 
 const DROP_KEYS = {
   wagonR: 'wagonr',
-  gypsy: 'gypsy',
-  kizashi: 'kizashi',
+  alto: 'alto',
+  civic: 'civic',
   mehran: 'mehran',
   honda2017: 'honda',
   truck: 'truck',
@@ -605,7 +636,7 @@ const DROP_KEYS = {
 
 /**
  * Populate any of the 7 contoured vehicle types into `body`, registering rotating wheels.
- * Supports optional user drop-in `.glb` overrides (`wagonr.glb`, `gypsy.glb`, `kizashi.glb`,
+ * Supports optional user drop-in `.glb` overrides (`wagonr.glb`, `alto.glb`, `civic.glb`,
  * `mehran.glb`, `honda.glb`, `truck.glb`, `monster-truck.glb`) automatically.
  */
 let trimMatteMat = null;
@@ -623,6 +654,8 @@ function compactVehicleDetails(body) {
     trimEmissiveMat = new THREE.MeshStandardMaterial({
       vertexColors: true, emissive: 0xffffff, emissiveIntensity: 1.25, roughness: 0.25, metalness: 0.1
     });
+    // Each lamp glows in its own colour, not white
+    glowOwnColor(trimEmissiveMat);
   }
 
   body.updateMatrixWorld(true);
@@ -679,14 +712,14 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
   const isTruck = type === 'truck' || type === 'monsterTruck';
   const clearHeight = type === 'truck' ? 3.20
     : type === 'monsterTruck' ? 3.05
-    : type === 'gypsy' ? 1.62
+    : type === 'alto' ? 1.48
     : type === 'wagonR' ? 1.56
     : type === 'honda2017' ? 1.40
-    : type === 'kizashi' ? 1.38
+    : type === 'civic' ? 1.38
     : 1.36;
   const halfLength = type === 'truck' ? 2.45
     : type === 'monsterTruck' ? 2.15
-    : (type === 'kizashi' || type === 'honda2017') ? 2.12
+    : (type === 'civic' || type === 'honda2017') ? 2.12
     : 1.82;
 
   if (dropIn) {
@@ -710,12 +743,12 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
   const glassM = pbr(0x07111e, { roughness: 0.06, metalness: 0.55, clearcoat: 1.0, envMapIntensity: 1.65 });
   const trimBlack = pbr(0x161922, { roughness: 0.68, metalness: 0.14 });
   const chromeM = pbr(0xe2e8f0, { roughness: 0.12, metalness: 0.94, envMapIntensity: 1.55 });
-  const tailM = pbr(0xef4444, { emissive: 1.25, roughness: 0.20 });
+  const tailM = pbr(0xe01208, { emissive: 1.25, roughness: 0.20 });
   const headMat = hlM || getHeadlightMaterials().base;
   let beamMesh = null;
 
   if (type === 'wagonR') {
-    const palette = [0xd8e0e8, 0x64748b, 0x1e3a8a, 0xf8fafc, 0x60a5fa];
+    const palette = [0xf7b715, 0x18a5a0, 0xf4f1e8, 0xd9402a, 0x3d86d6];
     const paint = pbr(palette[colorIdx % palette.length], { roughness: 0.15, metalness: 0.62, clearcoat: 1.0, envMapIntensity: 1.45 });
     const hull = carLoftGeo('wr_hull_v2', [
       { z: -1.80, yb: 0.24, yw: 0.74, yr: 0.76, wb: 0.74, ww: 0.79, wr: 0.74, crown: 0.03 },
@@ -739,6 +772,9 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
     for (const sx of [-0.58, 0.58]) {
       addPart(body, cyl(0.026, 0.026, 1.98, 8), chromeM, { x: sx, y: 1.60, z: 0.45, rx: Math.PI / 2, cast: false });
     }
+    addDoors(body, { ww: 0.83, yw: 0.955, wr: 0.67, yr: 1.54, cabin: [-0.48, 1.5], seams: [-0.52, 0.30, 1.02, 1.50] }, chromeM, trimBlack, glassM);
+    addBackGlass(body, 1.18, [1.50, 1.59], [0.98, 1.795], glassM);
+    if (colorIdx % palette.length === 0) addTaxiSign(body, 1.66, -0.05);
     addSideMirrors(body, 0.92, 0.98, -0.76, paint);
     addPart(body, rboxGeo(0.84, 0.19, 0.05, 0.015), getFasciaTextureMat('wagonr'), { y: 0.62, z: -1.80, cast: false });
     addPart(body, rboxGeo(1.04, 0.13, 0.05, 0.02), trimBlack, { y: 0.36, z: -1.81, cast: false });
@@ -750,86 +786,88 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
       addWheel(body, wheels, sx, 0.29, -1.22, 0.29, 0.20, 0xd4d4d8, 6);
       addWheel(body, wheels, sx, 0.29, 1.22, 0.29, 0.20, 0xd4d4d8, 6);
     }
-  } else if (type === 'gypsy') {
-    const palette = [0x3f6212, 0xd6b57c, 0xf1f5f9, 0xb91c1c];
-    const paint = pbr(palette[colorIdx % palette.length], { roughness: 0.28, metalness: 0.32, clearcoat: 0.65 });
-    const softTopM = pbr(0x1f242d, { roughness: 0.82, metalness: 0.06 });
-    const hull = carLoftGeo('gyp_hull_v2', [
-      { z: -1.78, yb: 0.32, yw: 0.88, yr: 0.92, wb: 0.76, ww: 0.78, wr: 0.74, crown: 0.02 },
-      { z: -0.78, yb: 0.30, yw: 0.96, yr: 1.00, wb: 0.78, ww: 0.81, wr: 0.76, crown: 0.02 },
-      { z: -0.45, yb: 0.30, yw: 0.96, yr: 1.60, wb: 0.79, ww: 0.82, wr: 0.74, crown: 0.03 },
-      { z:  1.58, yb: 0.30, yw: 0.96, yr: 1.60, wb: 0.79, ww: 0.82, wr: 0.74, crown: 0.03 },
-      { z:  1.76, yb: 0.32, yw: 0.92, yr: 1.54, wb: 0.76, ww: 0.79, wr: 0.72, crown: 0.02 }
+  } else if (type === 'alto') {
+    // ---- 660cc ALTO: tiny, upright and all cabin ----
+    const palette = [0xf4f1e8, 0x2f6fc4, 0xc8372d, 0xb9c2c9];
+    const paint = pbr(palette[colorIdx % palette.length], { roughness: 0.2, metalness: 0.35, clearcoat: 0.9 });
+    const hull = carLoftGeo('alto_hull', [
+      { z: -1.70, yb: 0.24, yw: 0.70, yr: 0.76, wb: 0.68, ww: 0.71, wr: 0.67, crown: 0.03 },
+      { z: -1.46, yb: 0.22, yw: 0.84, yr: 0.92, wb: 0.73, ww: 0.76, wr: 0.71, crown: 0.04 },
+      { z: -1.00, yb: 0.21, yw: 0.90, yr: 0.97, wb: 0.73, ww: 0.76, wr: 0.70, crown: 0.03 },
+      { z: -0.44, yb: 0.21, yw: 0.91, yr: 1.45, wb: 0.72, ww: 0.76, wr: 0.63, crown: 0.035 },
+      { z:  1.30, yb: 0.21, yw: 0.93, yr: 1.45, wb: 0.72, ww: 0.76, wr: 0.63, crown: 0.035 },
+      { z:  1.60, yb: 0.22, yw: 0.92, yr: 1.36, wb: 0.72, ww: 0.75, wr: 0.62, crown: 0.02 },
+      { z:  1.70, yb: 0.25, yw: 0.84, yr: 0.94, wb: 0.69, ww: 0.72, wr: 0.67, crown: 0.02 }
     ]);
-    const glass = carLoftGeo('gyp_glass_v2', [
-      { z: -0.72, yb: 1.00, yw: 1.22, yr: 1.25, wb: 0.74, ww: 0.74, wr: 0.72, crown: 0.01 },
-      { z: -0.44, yb: 1.00, yw: 1.34, yr: 1.54, wb: 0.77, ww: 0.76, wr: 0.72, crown: 0.01 },
-      { z:  1.56, yb: 1.00, yw: 1.34, yr: 1.54, wb: 0.77, ww: 0.76, wr: 0.72, crown: 0.01 }
-    ]);
-    addPart(body, hull, paint, { noOutline: false });
-    addPart(body, glass, glassM, { cast: false });
-    addPart(body, rboxGeo(1.52, 0.24, 1.88, 0.04), softTopM, { y: 1.52, z: 0.62, cast: false });
-    addWheelWellDetails(body, 0.85, 0.36, -1.16, 1.16, 0.42, 1.70, trimBlack);
-    // Steel front bumper + tubular off-road bullbar + 5-slot Safari grille + round headlamps!
-    addPart(body, rboxGeo(1.68, 0.20, 0.24, 0.03), trimBlack, { y: 0.40, z: -1.80, cast: false });
-    addPart(body, cyl(0.035, 0.035, 0.92, 8), trimBlack, { y: 0.68, z: -1.89, rz: Math.PI / 2, cast: false });
-    for (const sx of [-0.34, 0.34]) addPart(body, cyl(0.032, 0.032, 0.34, 8), trimBlack, { x: sx, y: 0.54, z: -1.89, cast: false });
-    addPart(body, rboxGeo(0.92, 0.26, 0.06, 0.02), getFasciaTextureMat('gypsy'), { y: 0.74, z: -1.78, cast: false });
-    addLampPair(body, 0.62, 0.75, -1.78, { w: 0.24, round: true, hlM: headMat, hlMeshes });
-    addSideMirrors(body, 0.90, 1.04, -0.58, trimBlack);
-    addPakPlate(body, 0.40, -1.93, 'GYP-4X');
-    beamMesh = addHeadlightBeam(body, -1.88, 1.72);
-    addRearCluster(body, { w: 1.58, yBump: 0.40, yLamp: 0.74, yPlate: 0.56, zRear: 1.76, lampW: 0.20, lampH: 0.16, trimM: trimBlack, chromeM, tailM, plateCode: 'GYP-4X' });
-    // Signature rear-mounted spare tire on Gypsy tailgate!
-    const sp = addWheel(body, [], 0, 0.92, 1.88, 0.33, 0.20, 0x94a3b8, 5, true);
-    sp.rotation.y = Math.PI / 2;
-    for (const sx of [-0.79, 0.79]) {
-      addWheel(body, wheels, sx, 0.36, -1.16, 0.36, 0.22, 0x94a3b8, 5, true);
-      addWheel(body, wheels, sx, 0.36, 1.16, 0.36, 0.22, 0x94a3b8, 5, true);
-    }
-  } else if (type === 'kizashi') {
-    const palette = [0x991b1b, 0x111827, 0xcbd5e1, 0x1d4ed8];
-    const paint = pbr(palette[colorIdx % palette.length], { roughness: 0.14, metalness: 0.68, clearcoat: 1.0 });
-    const hull = carLoftGeo('kiz_hull_v2', [
-      { z: -2.14, yb: 0.22, yw: 0.62, yr: 0.64, wb: 0.78, ww: 0.84, wr: 0.76, crown: 0.03 },
-      { z: -1.42, yb: 0.22, yw: 0.82, yr: 0.86, wb: 0.86, ww: 0.93, wr: 0.82, crown: 0.04 },
-      { z: -0.92, yb: 0.22, yw: 0.88, yr: 0.92, wb: 0.86, ww: 0.92, wr: 0.82, crown: 0.03 },
-      { z: -0.26, yb: 0.22, yw: 0.90, yr: 1.36, wb: 0.85, ww: 0.90, wr: 0.69, crown: 0.035 },
-      { z:  0.66, yb: 0.22, yw: 0.92, yr: 1.35, wb: 0.85, ww: 0.91, wr: 0.69, crown: 0.03 },
-      { z:  1.42, yb: 0.22, yw: 0.92, yr: 0.98, wb: 0.86, ww: 0.93, wr: 0.81, crown: 0.02 },
-      { z:  2.10, yb: 0.25, yw: 0.84, yr: 0.88, wb: 0.78, ww: 0.84, wr: 0.76, crown: 0.02 }
-    ]);
-    const glass = carLoftGeo('kiz_glass_v2', [
-      { z: -0.84, yb: 0.90, yw: 1.08, yr: 1.12, wb: 0.76, ww: 0.75, wr: 0.70, crown: 0.01 },
-      { z: -0.24, yb: 0.91, yw: 1.22, yr: 1.32, wb: 0.81, ww: 0.78, wr: 0.66, crown: 0.01 },
-      { z:  0.64, yb: 0.92, yw: 1.22, yr: 1.32, wb: 0.81, ww: 0.78, wr: 0.66, crown: 0.01 },
-      { z:  1.34, yb: 0.92, yw: 1.08, yr: 1.04, wb: 0.76, ww: 0.74, wr: 0.70, crown: 0.01 }
+    const glass = carLoftGeo('alto_glass', [
+      { z: -0.95, yb: 0.92, yw: 1.02, yr: 1.05, wb: 0.68, ww: 0.67, wr: 0.64, crown: 0.01 },
+      { z: -0.43, yb: 0.93, yw: 1.24, yr: 1.41, wb: 0.71, ww: 0.69, wr: 0.61, crown: 0.01 },
+      { z:  1.28, yb: 0.94, yw: 1.24, yr: 1.40, wb: 0.70, ww: 0.67, wr: 0.60, crown: 0.01 },
+      { z:  1.66, yb: 0.96, yw: 1.12, yr: 1.32, wb: 0.68, ww: 0.67, wr: 0.60, crown: 0.01 }
     ]);
     addPart(body, hull, paint, { noOutline: false });
     addPart(body, glass, glassM, { cast: false });
-    addPart(body, rboxGeo(1.56, 0.11, 3.92, 0.02), trimBlack, { y: 0.23, cast: false });
-    addWheelWellDetails(body, 0.89, 0.30, -1.36, 1.38, 0.36, 1.82, trimBlack);
-    addSideMirrors(body, 0.96, 0.92, -0.68, paint);
-    addPart(body, rboxGeo(0.88, 0.24, 0.06, 0.02), getFasciaTextureMat('kizashi'), { y: 0.48, z: -2.14, cast: false });
-    addLampPair(body, 0.66, 0.56, -2.11, { w: 0.32, h: 0.13, drl: true, hlM: headMat, hlMeshes });
-    addPakPlate(body, 0.30, -2.17, 'KIZ-14');
-    beamMesh = addHeadlightBeam(body, -2.16, 1.80);
-    // Rear decklip spoiler + dual chrome sport exhausts!
-    addPart(body, rboxGeo(1.50, 0.05, 0.14, 0.02), paint, { y: 0.91, z: 2.04, cast: false });
-    for (const sx of [-0.52, 0.52]) {
-      addPart(body, cyl(0.055, 0.055, 0.16, 10), chromeM, { x: sx, y: 0.27, z: 2.12, rx: Math.PI / 2, cast: false });
+    addPart(body, rboxGeo(1.32, 0.11, 3.10, 0.02), trimBlack, { y: 0.22, cast: false });
+    addWheelWellDetails(body, 0.735, 0.27, -1.16, 1.18, 0.32, 1.50, trimBlack);
+    addDoors(body, { ww: 0.76, yw: 0.91, wr: 0.63, yr: 1.45, cabin: [-0.42, 1.30], seams: [-0.48, 0.38, 1.14] }, chromeM, trimBlack, glassM);
+    addSideMirrors(body, 0.83, 0.95, -0.62, paint);
+    addPart(body, rboxGeo(0.50, 0.12, 0.05, 0.015), getFasciaTextureMat('alto'), { y: 0.60, z: -1.71, cast: false });
+    addPart(body, rboxGeo(1.02, 0.15, 0.06, 0.02), trimBlack, { y: 0.35, z: -1.71, cast: false });
+    // Big eyes that climb up the wings
+    addLampPair(body, 0.48, 0.66, -1.71, { w: 0.28, h: 0.20, hlM: headMat, hlMeshes });
+    for (const sx of [-0.56, 0.56]) addPart(body, cyl(0.05, 0.05, 0.05, 10), pbr(0xfff6d5, { emissive: 0.8 }), { x: sx, y: 0.36, z: -1.73, rx: Math.PI / 2, cast: false });
+    addPakPlate(body, 0.35, -1.76, 'ALT-66');
+    beamMesh = addHeadlightBeam(body, -1.76, 1.52);
+    addPart(body, rboxGeo(1.10, 0.05, 0.20, 0.02), paint, { y: 1.43, z: 1.62, cast: false });
+    addRearCluster(body, { w: 1.48, yBump: 0.34, yLamp: 0.72, yPlate: 0.56, zRear: 1.70, lampW: 0.17, lampH: 0.30, trimM: trimBlack, chromeM, tailM, plateCode: 'ALT-66' });
+    for (const sx of [-0.70, 0.70]) {
+      addWheel(body, wheels, sx, 0.27, -1.16, 0.27, 0.17, 0xcbd5e1, 7);
+      addWheel(body, wheels, sx, 0.27, 1.18, 0.27, 0.17, 0xcbd5e1, 7);
     }
-    addRearCluster(body, { w: 1.72, yBump: 0.33, yLamp: 0.74, yPlate: 0.54, zRear: 2.11, lampW: 0.36, lampH: 0.17, trimM: trimBlack, chromeM, tailM, plateCode: 'KIZ-14' });
-    for (const sx of [-0.82, 0.82]) {
-      addWheel(body, wheels, sx, 0.30, -1.36, 0.30, 0.22, 0xe2e8f0, 6);
-      addWheel(body, wheels, sx, 0.30, 1.38, 0.30, 0.22, 0xe2e8f0, 6);
+  } else if (type === 'civic') {
+    // ---- CIVIC: long, low and wide, with the roof running down to the boot ----
+    const palette = [0xf6f6f2, 0xa31621, 0x1b2430, 0x2358b8];
+    const paint = pbr(palette[colorIdx % palette.length], { roughness: 0.14, metalness: 0.55, clearcoat: 1.0 });
+    const hull = carLoftGeo('civic_hull', [
+      { z: -2.18, yb: 0.22, yw: 0.60, yr: 0.64, wb: 0.76, ww: 0.82, wr: 0.76, crown: 0.03 },
+      { z: -1.86, yb: 0.20, yw: 0.70, yr: 0.77, wb: 0.85, ww: 0.91, wr: 0.82, crown: 0.045 },
+      { z: -0.92, yb: 0.20, yw: 0.84, yr: 0.91, wb: 0.86, ww: 0.92, wr: 0.82, crown: 0.045 },
+      { z: -0.14, yb: 0.20, yw: 0.87, yr: 1.34, wb: 0.85, ww: 0.91, wr: 0.66, crown: 0.035 },
+      { z:  0.56, yb: 0.20, yw: 0.90, yr: 1.35, wb: 0.85, ww: 0.91, wr: 0.66, crown: 0.035 },
+      { z:  1.76, yb: 0.22, yw: 0.93, yr: 1.03, wb: 0.86, ww: 0.93, wr: 0.78, crown: 0.02 },
+      { z:  2.14, yb: 0.28, yw: 0.88, yr: 0.96, wb: 0.80, ww: 0.86, wr: 0.76, crown: 0.02 }
+    ]);
+    const glass = carLoftGeo('civic_glass', [
+      { z: -0.86, yb: 0.88, yw: 0.97, yr: 1.00, wb: 0.77, ww: 0.75, wr: 0.70, crown: 0.02 },
+      { z: -0.13, yb: 0.89, yw: 1.18, yr: 1.31, wb: 0.80, ww: 0.76, wr: 0.63, crown: 0.02 },
+      { z:  0.58, yb: 0.92, yw: 1.18, yr: 1.32, wb: 0.80, ww: 0.76, wr: 0.63, crown: 0.02 },
+      { z:  1.62, yb: 0.94, yw: 1.05, yr: 1.10, wb: 0.72, ww: 0.70, wr: 0.64, crown: 0.02 }
+    ]);
+    addPart(body, hull, paint, { noOutline: false });
+    addPart(body, glass, glassM, { cast: false });
+    addPart(body, rboxGeo(1.62, 0.11, 3.96, 0.02), trimBlack, { y: 0.22, cast: false });
+    addWheelWellDetails(body, 0.895, 0.32, -1.38, 1.36, 0.375, 1.82, trimBlack);
+    addDoors(body, { ww: 0.91, yw: 0.885, wr: 0.66, yr: 1.345, cabin: [-0.12, 0.62], seams: [-0.56, 0.28, 1.06] }, chromeM, trimBlack, glassM);
+    addSideMirrors(body, 0.97, 0.92, -0.58, paint);
+    addPart(body, rboxGeo(1.16, 0.25, 0.06, 0.02), getFasciaTextureMat('civic'), { y: 0.55, z: -2.18, cast: false });
+    addPart(body, rboxGeo(1.10, 0.13, 0.06, 0.02), trimBlack, { y: 0.31, z: -2.19, cast: false });
+    for (const s of [-1, 1]) addPart(body, rboxGeo(0.22, 0.17, 0.08, 0.02), trimBlack, { x: s * 0.70, y: 0.36, z: -2.14, cast: false });
+    addLampPair(body, 0.68, 0.58, -2.185, { w: 0.32, h: 0.11, drl: true, hlM: headMat, hlMeshes });
+    addPakPlate(body, 0.33, -2.24, 'LEC-17');
+    beamMesh = addHeadlightBeam(body, -2.22, 1.80);
+    addRearCluster(body, { w: 1.74, yBump: 0.35, yLamp: 0.78, yPlate: 0.56, zRear: 2.14, lampW: 0.10, lampH: 0.28, trimM: trimBlack, chromeM, tailM, plateCode: 'LEC-17' });
+    // The bracket-shaped tail lamps everybody knows it by
+    for (const s of [-1, 1]) for (const y of [0.90, 0.67]) addPart(body, rboxGeo(0.30, 0.055, 0.07, 0.015), tailM, { x: s * 0.53, y, z: 2.15, cast: false });
+    for (const sx of [-0.83, 0.83]) {
+      addWheel(body, wheels, sx, 0.32, -1.38, 0.32, 0.22, 0xe2e8f0, 5);
+      addWheel(body, wheels, sx, 0.32, 1.36, 0.32, 0.22, 0xe2e8f0, 5);
     }
   } else if (type === 'mehran') {
-    const palette = [0xf8fafc, 0xd1d5db, 0x4b5563, 0x93c5fd];
+    const palette = [0xfaf6ea, 0xf7b715, 0xd9482b, 0x5fb3e8];
     const paint = pbr(palette[colorIdx % palette.length], { roughness: 0.24, metalness: 0.24, clearcoat: 0.85 });
     const hull = carLoftGeo('meh_hull_v2', [
-      { z: -1.68, yb: 0.22, yw: 0.68, yr: 0.70, wb: 0.72, ww: 0.75, wr: 0.71, crown: 0.02 },
-      { z: -1.12, yb: 0.22, yw: 0.78, yr: 0.82, wb: 0.75, ww: 0.78, wr: 0.73, crown: 0.02 },
+      { z: -1.68, yb: 0.22, yw: 0.74, yr: 0.78, wb: 0.72, ww: 0.75, wr: 0.71, crown: 0.02 },
+      { z: -1.12, yb: 0.22, yw: 0.80, yr: 0.85, wb: 0.75, ww: 0.78, wr: 0.73, crown: 0.02 },
       { z: -0.68, yb: 0.21, yw: 0.82, yr: 0.85, wb: 0.75, ww: 0.78, wr: 0.73, crown: 0.02 },
       { z: -0.22, yb: 0.21, yw: 0.84, yr: 1.34, wb: 0.74, ww: 0.77, wr: 0.63, crown: 0.025 },
       { z:  1.12, yb: 0.21, yw: 0.84, yr: 1.34, wb: 0.74, ww: 0.77, wr: 0.63, crown: 0.025 },
@@ -848,9 +886,12 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
     addPart(body, rboxGeo(1.60, 0.17, 0.20, 0.03), trimBlack, { y: 0.32, z: -1.70, cast: false });
     addPart(body, rboxGeo(1.60, 0.17, 0.20, 0.03), trimBlack, { y: 0.32, z: 1.70, cast: false });
     addWheelWellDetails(body, 0.75, 0.26, -1.10, 1.12, 0.31, 1.54, trimBlack);
+    addDoors(body, { ww: 0.77, yw: 0.84, wr: 0.63, yr: 1.34, cabin: [-0.20, 1.12], seams: [-0.46, 0.42, 1.10] }, chromeM, trimBlack, glassM);
+    addBackGlass(body, 1.14, [1.19, 1.54], [0.80, 1.685], glassM);
+    if (colorIdx % palette.length === 1) addTaxiSign(body, 1.42, 0.1);
     addSideMirrors(body, 0.83, 0.88, -0.48, trimBlack);
-    addPart(body, rboxGeo(0.74, 0.18, 0.05, 0.015), getFasciaTextureMat('mehran'), { y: 0.56, z: -1.69, cast: false });
-    addLampPair(body, 0.52, 0.56, -1.68, { w: 0.26, h: 0.14, hlM: headMat, hlMeshes });
+    addPart(body, rboxGeo(0.74, 0.18, 0.05, 0.015), getFasciaTextureMat('mehran'), { y: 0.60, z: -1.69, cast: false });
+    addLampPair(body, 0.52, 0.60, -1.68, { w: 0.26, h: 0.14, hlM: headMat, hlMeshes });
     addPakPlate(body, 0.32, -1.81, 'LHR-09');
     beamMesh = addHeadlightBeam(body, -1.78, 1.54);
     addRearCluster(body, { w: 1.54, yBump: 0.32, yLamp: 0.64, yPlate: 0.46, zRear: 1.70, lampW: 0.30, lampH: 0.17, trimM: trimBlack, chromeM, tailM, plateCode: 'LHR-09' });
@@ -859,7 +900,7 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
       addWheel(body, wheels, sx, 0.26, 1.12, 0.26, 0.17, 0x94a3b8, 4);
     }
   } else if (type === 'honda2017') {
-    const palette = [0x18181b, 0xf8fafc, 0x6b7280, 0x9f1239, 0xd1d5db];
+    const palette = [0x20242c, 0xf4f1e8, 0x0f8f8a, 0xb5281e, 0xf08a24];
     const paint = pbr(palette[colorIdx % palette.length], { roughness: 0.15, metalness: 0.64, clearcoat: 1.0 });
     const hull = carLoftGeo('hc17_hull_v2', [
       { z: -2.10, yb: 0.23, yw: 0.62, yr: 0.64, wb: 0.76, ww: 0.81, wr: 0.74, crown: 0.03 },
@@ -880,12 +921,14 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
     addPart(body, glass, glassM, { cast: false });
     addPart(body, rboxGeo(1.50, 0.11, 3.84, 0.02), trimBlack, { y: 0.24, cast: false });
     addWheelWellDetails(body, 0.84, 0.29, -1.34, 1.34, 0.35, 1.74, trimBlack);
+    addDoors(body, { ww: 0.87, yw: 0.91, wr: 0.68, yr: 1.375, cabin: [-0.16, 0.76], seams: [-0.56, 0.30, 1.02] }, chromeM, trimBlack, glassM);
+    addBackGlass(body, 1.16, [1.40, 0.76], [1.03, 1.42], glassM);
     addSideMirrors(body, 0.92, 0.91, -0.66, paint);
     // Signature 2017 City Shark-Fin antenna + Solid Wing Face chrome grille + LED DRLs!
     addPart(body, rboxGeo(0.05, 0.08, 0.18, 0.01), paint, { y: 1.43, z: 0.68, cast: false });
     addPart(body, rboxGeo(0.88, 0.18, 0.06, 0.015), getFasciaTextureMat('honda2017'), { y: 0.56, z: -2.10, cast: false });
     addPart(body, rboxGeo(1.12, 0.12, 0.06, 0.02), trimBlack, { y: 0.34, z: -2.12, cast: false });
-    addLampPair(body, 0.62, 0.58, -2.07, { w: 0.32, h: 0.13, drl: true, hlM: headMat, hlMeshes });
+    addLampPair(body, 0.60, 0.56, -2.11, { w: 0.32, h: 0.13, drl: true, hlM: headMat, hlMeshes });
     addPakPlate(body, 0.34, -2.14, 'LED-17');
     beamMesh = addHeadlightBeam(body, -2.14, 1.74);
     addRearCluster(body, { w: 1.66, yBump: 0.33, yLamp: 0.74, yPlate: 0.54, zRear: 2.08, lampW: 0.36, lampH: 0.17, trimM: trimBlack, chromeM, tailM, plateCode: 'LED-17' });
@@ -895,10 +938,8 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
     }
   } else if (type === 'truck') {
     // ---- HEAVY GAME-READY CARGO BOX TRUCK (NON-JUMPABLE! clearHeight: 3.20m) ----
-    const cabPalette = [0xf1f5f9, 0x1e40af, 0xb91c1c, 0xd97706];
+    const cabPalette = [0xd9402a, 0x1f62b8, 0x0f8f7a, 0xf0a01e];
     const cabPaint = pbr(cabPalette[colorIdx % cabPalette.length], { roughness: 0.22, metalness: 0.45, clearcoat: 0.90 });
-    const containerM = pbr(0xe2e8f0, { roughness: 0.42, metalness: 0.48 });
-    const containerRibM = pbr(0x94a3b8, { roughness: 0.48, metalness: 0.55 });
     const chassisM = pbr(0x111827, { roughness: 0.78, metalness: 0.25 });
 
     // Sculpted flat-nose commercial cab (-2.42 .. -0.82)
@@ -914,7 +955,7 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
     addPart(body, rboxGeo(1.76, 0.14, 0.28, 0.02), trimBlack, { y: 2.46, z: -2.26, rx: 0.18, cast: false });
     // Roof clearance amber lamps
     for (const sx of [-0.55, 0, 0.55]) {
-      addPart(body, rboxGeo(0.14, 0.08, 0.10, 0.02), pbr(0xf59e0b, { emissive: 2.2 }), { x: sx, y: 2.58, z: -2.12, cast: false });
+      addPart(body, rboxGeo(0.14, 0.08, 0.10, 0.02), pbr(0xf59e0b, { emissive: 2.2 }), { x: sx, y: 2.60, z: -2.34, cast: false });
     }
     // Heavy chrome grille + twin quad headlights + heavy steel step bumper
     addPart(body, rboxGeo(1.26, 0.36, 0.06, 0.02), getFasciaTextureMat('truck'), { y: 1.06, z: -2.42, cast: false });
@@ -926,10 +967,23 @@ function populateVehicleBody(body, wheels, type, colorIdx = 0, hlM = null, hlMes
 
     // Steel chassis rails + mudflaps
     addPart(body, rboxGeo(1.42, 0.24, 4.70, 0.02), chassisM, { y: 0.62, z: 0.05 });
-    // Towering corrugated cargo container box (-0.75 .. +2.45, top ~3.02m!)
-    addPart(body, rboxGeo(1.98, 2.22, 3.22, 0.05), containerM, { y: 1.90, z: 0.86, noOutline: false });
-    for (let zRib = -0.45; zRib <= 2.15; zRib += 0.52) {
-      addPart(body, rboxGeo(2.03, 2.12, 0.10, 0.01), containerRibM, { y: 1.90, z: zRib, cast: false });
+    // Painted cargo box (-0.75 .. +2.45, top ~3.02m), the way lorries are dressed in Pakistan
+    const art = getLahoreAssets().truckArt, goldM = pbr(0xf5b52e, { roughness: 0.3, metalness: 0.55 });
+    addPart(body, rboxGeo(1.98, 2.22, 3.22, 0.05), cabPaint, { y: 1.90, z: 0.86, noOutline: false });
+    for (const sx of [-1, 1]) {
+      for (const z of [0.08, 1.64]) addPart(body, new THREE.PlaneGeometry(1.42, 1.92), art, { x: sx * 0.997, y: 1.92, z, ry: sx * Math.PI / 2, cast: false });
+      for (const z of [-0.70, 0.86, 2.42]) addPart(body, rboxGeo(0.06, 2.16, 0.10, 0.02), goldM, { x: sx * 0.99, y: 1.90, z, cast: false });
+      for (const y of [0.86, 2.96]) addPart(body, rboxGeo(0.06, 0.09, 3.24, 0.02), goldM, { x: sx * 0.99, y, z: 0.86, cast: false });
+    }
+    addPart(body, new THREE.PlaneGeometry(1.76, 1.92), art, { y: 1.92, z: 2.475, cast: false });
+    // The crown over the cab, its little domes, and chains that jingle under the bumper
+    addPart(body, new THREE.PlaneGeometry(1.84, 0.52), art, { y: 2.84, z: -2.285, ry: Math.PI, cast: false });
+    addPart(body, rboxGeo(1.96, 0.60, 0.14, 0.05), cabPaint, { y: 2.84, z: -2.21, noOutline: false });
+    for (const y of [2.55, 3.12]) addPart(body, rboxGeo(2.02, 0.07, 0.20, 0.02), goldM, { y, z: -2.23, cast: false });
+    for (let i = -3; i <= 3; i++) {
+      addPart(body, new THREE.SphereGeometry(0.075, 8, 6), goldM, { x: i * 0.30, y: 3.18, z: -2.23, cast: false });
+      addPart(body, cyl(0.012, 0.012, 0.20, 5), chromeM, { x: i * 0.28, y: 0.32, z: -2.46, cast: false });
+      addPart(body, new THREE.SphereGeometry(0.03, 6, 5), goldM, { x: i * 0.28, y: 0.21, z: -2.46, cast: false });
     }
     addRearCluster(body, { w: 1.88, yBump: 0.54, yLamp: 0.80, yPlate: 0.60, zRear: 2.48, lampW: 0.32, lampH: 0.18, trimM: trimBlack, chromeM, tailM, plateCode: 'TRK-88' });
     // Heavy 6-wheel axle setup (front single, rear dual-tire!)
@@ -1013,8 +1067,8 @@ export function buildParkedVehicle(M, vehicleType = 'mehran', colorIdx = 0) {
 /**
  * Build one of the 7 oncoming Sketchfab-inspired vehicles:
  *   0: 2013 Suzuki WagonR    (jumpable)
- *   1: Suzuki Gypsy 4x4      (jumpable)
- *   2: Suzuki Kizashi Sport  (jumpable)
+ *   1: Suzuki Alto 660       (jumpable)
+ *   2: Honda Civic 2017      (jumpable)
  *   3: Suzuki Mehran         (jumpable)
  *   4: Honda City 2017       (jumpable)
  *   5: Heavy Cargo Box Truck (NON-jumpable!)

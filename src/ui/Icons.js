@@ -8,6 +8,7 @@ const ICONS = {
   play: `<path d="M6.5 4.8l12 7.2-12 7.2V4.8z" fill="currentColor"/>`,
   pause: `<rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/>`,
   close: `<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>`,
+  horn: `<path d="M3 10h5l9-5v14l-9-5H3z" fill="currentColor"/><path d="M20 9.2a4 4 0 0 1 0 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>`,
   check: `<path d="M5 12.5l4.4 4.4L19 7.3" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   road: `<path d="M8 3h8l4 18H4L8 3z" fill="#334155" stroke="#94a3b8" stroke-width="1.4"/><path d="M12 5.5v3M12 11.5v3M12 17.5v2" stroke="#facc15" stroke-width="2" stroke-linecap="round"/>`,
   target: `<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.1"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.9" fill="#fbbf24"/>`,
@@ -23,7 +24,7 @@ const ICONS = {
   hex: `<polygon points="12,2.8 20,7.4 20,16.6 12,21.2 4,16.6 4,7.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>`
 };
 
-const PICTURES = new Set('coin magnet jetpack sneakers double star shield boost bolt rush patang hyper rickshaw cycle skip trophy map scroll cap boxtruck boxroyal'.split(' '));
+const PICTURES = new Set('coin magnet jetpack sneakers double star shield boost bolt rush patang hyper rickshaw cycle skip trophy map scroll cap chirag boxtruck boxroyal'.split(' '));
 
 /** A picture of the model. They carry detail, so they are drawn a little larger than a line icon. */
 export function picture(name, size, cls = 'ui-ico ui-pic') {

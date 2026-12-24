@@ -46,7 +46,7 @@ const EN = {
   'toast.goal': 'GOAL COMPLETE', 'toast.unlock': 'STYLE UNLOCKED', 'toast.surge': 'GULBERG NIGHT RUSH!',
   'toast.surgeNear': 'WARDEN IS RIGHT BEHIND YOU!', 'toast.shield': 'SHIELD HELD',
   'toast.magnet': 'COIN MAGNET', 'toast.boost': 'TURBO DASH', 'toast.double': '2X COINS',
-  'toast.jetpack': 'SHEESH MAHAL CARPET!', 'toast.sneakers': 'SUPER SNEAKERS', 'toast.rickshaw': 'AUTO-RICKSHAW RIDE!',
+  'toast.jetpack': 'FLYING CARPET!', 'toast.sneakers': 'SUPER SNEAKERS', 'toast.rickshaw': 'AUTO-RICKSHAW RIDE!',
   'toast.cycle': 'LAHORE CYCLE PARKOUR!', 'toast.rickshawSave': 'RICKSHAW SAVED YOU!', 'toast.cycleSave': 'CYCLE BAIL SAVE!',
   'toast.hyper': 'SIGNATURE CORE!',
   'toast.parkour': 'PARKOUR VAULT +100',

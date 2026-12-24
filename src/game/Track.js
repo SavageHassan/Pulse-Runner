@@ -1,3 +1,5 @@
+import { deckAt, gapRows, pieceAt } from './SetPieces.js';
+import { buildCot, buildRoofs, buildWashing } from '../world/SetPieceArt.js';
 import * as THREE from 'three';
 import { restVendor, updateVendor } from '../world/Vendor.js';
 import { CONFIG, LANE_X, SEGMENT_LENGTH, ROW_SPACING, ROWS_PER_SEGMENT } from '../core/Config.js';
@@ -6,7 +8,7 @@ import { Rng } from '../core/Rng.js';
 import { log } from '../core/Log.js';
 import { cellRequirement, CHARS } from './segments.js';
 import { solveRows } from './validator.js';
-import { KIT } from '../world/WorldKit.js';
+import { KIT, WARN_GLOW } from '../world/WorldKit.js';
 import { RAIL } from '../world/RailKit.js';
 import { STREET } from '../world/StreetKit.js';
 import { LAHORE_SCENERY } from '../world/LahoreScenery.js';
@@ -19,6 +21,8 @@ const LANE_W = 2.3;
 
 const _m = new THREE.Matrix4();
 const MAX_COINS = 512;
+const INK_FAR = 45;
+const _box = new THREE.Box3(), _v = new THREE.Vector3();
 const COIN_FAR = 170;   // coins are sub-pixel in the fog beyond this
 const MAX_TILES = 480;  // ten segments of three lanes; seven are ever live
 
@@ -27,6 +31,11 @@ function outlined(obj, ratio) {
   addOutline(obj, { ratio });
   return obj;
 }
+
+const GATES = ['delhiGate', 'footbridge', 'neonArch'];
+
+/** Lamps per 48 m of street: about nine a kilometre, so five take most of one to find. */
+const CHIRAG_CHANCE = 0.3;
 
 /**
  * Streams authored segments in front of the player and recycles them behind.
@@ -78,9 +87,18 @@ export class Track {
       pu_rickshaw: P(() => outlined(KIT.buildPowerup(this.M, 'rickshaw'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0.38, 0); }, 'pu_rickshaw'),
       pu_cycle: P(() => outlined(KIT.buildPowerup(this.M, 'cycle'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0.42, 0); }, 'pu_cycle'),
       pu_hyper: P(() => outlined(KIT.buildPowerup(this.M, 'hyper'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_hyper'),
+      pu_chirag: P(() => outlined(KIT.buildPowerup(this.M, 'chirag'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_chirag'),
       pu_patang: P(() => outlined(KIT.buildPowerup(this.M, 'patang'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_patang'),
       fork: P(() => this._makeForkGantry(), (o) => { o.visible = true; if (o.userData.armLeft) o.userData.armLeft.visible = true; if (o.userData.armRight) o.userData.armRight.visible = true; }, 'fork'),
       mysteryBox: P(() => outlined(KIT.buildMysteryBox(), 0.02), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'mysteryBox'),
+      roofUp: P(() => buildRoofs('up'), (o) => { o.visible = true; }, 'roofUp'),
+      roofDown: P(() => buildRoofs('down'), (o) => { o.visible = true; }, 'roofDown'),
+      roof: P(() => buildRoofs('flat'), (o) => { o.visible = true; }, 'roof'),
+      roof21: P(() => buildRoofs('flat', [21]), (o) => { o.visible = true; }, 'roof21'),
+      roof33: P(() => buildRoofs('flat', [33]), (o) => { o.visible = true; }, 'roof33'),
+      cot: P(() => outlined(buildCot(), 0.03), (o) => { o.visible = true; o.rotation.set(0, 0, 0); }, 'cot'),
+      washing: P(() => outlined(buildWashing(), 0.02), (o) => { o.visible = true; }, 'washing'),
+      leap: P(() => new THREE.Object3D(), (o) => { o.visible = true; }, 'leap'),   // the gap itself is cut in the roof
       wordLetter: P(() => KIT.buildWordLetter('L'), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'wordLetter')
     };
     this.coinField = KIT.buildCoinField(MAX_COINS);
@@ -107,6 +125,7 @@ export class Track {
         for (const p of made) this.propPools[k].release(p);
       }
     });   // kind -> prebuilt variations, cloned only to fill a pool
+    this._far = [];
     this.activeTrams = [];
     this.activeCapsules = [];
     this.activePowerups = [];
@@ -399,9 +418,8 @@ export class Track {
     for (const o of blockers) this.pools.blocker.release(o);
     this._shuffleIdlePool('tram');
     this._shuffleIdlePool('blocker');
-    for (const k of ['low', 'over', 'gap', 'capsule', 'kerb', 'fork', 'mysteryBox', 'wordLetter', 'pu_hyper']) {
-      const o = this.pools[k].acquire();
-      this.pools[k].release(o);
+    for (const [k, pool] of Object.entries(this.pools)) {
+      if (k !== 'segment' && !pool.free.length) pool.release(pool.acquire());
     }
   }
 
@@ -413,7 +431,7 @@ export class Track {
   warmSet() {
     const g = new THREE.Group();
     const pools = [...Object.values(this.pools), ...Object.values(this.propPools)];
-    for (const pool of pools) for (const o of pool.free.slice(-2)) { o.visible = true; g.add(o); }
+    for (const pool of pools) for (const o of pool.free.slice(-14)) { o.visible = true; g.add(o); }
     return g;
   }
 
@@ -427,7 +445,7 @@ export class Track {
   }
 
   refreshDropInVehicles() {
-    const keys = ['wagonr', 'gypsy', 'kizashi', 'mehran', 'honda', 'truck', 'monsterTruck'];
+    const keys = ['wagonr', 'alto', 'civic', 'mehran', 'honda', 'truck', 'monsterTruck'];
     if (!keys.some((k) => getDropInGltf(k))) return;
     if (this.pools?.tram?.free) {
       this.pools.tram.free.length = 0;
@@ -498,6 +516,14 @@ export class Track {
       reward: desc.reward, index: desc.index, cells: [], capsules: [], powerups: [], snatches: [], props: [], extras: [],
       group: this.pools.segment.acquire()
     };
+    const piece = pieceAt(zStart), roof = piece?.kind === 'roofs';
+    if (roof) {
+      const cut = gapRows(desc.rows)[0], pool = zStart === piece.start ? 'roofUp' : zStart + SEGMENT_LENGTH === piece.end ? 'roofDown' : cut ? `roof${cut}` : 'roof';
+      const obj = this.pools[pool].acquire();
+      obj.position.set(0, 0, 0);
+      seg.group.add(obj);
+      seg.extras.push({ pool, obj });
+    }
     const h = HEADINGS[this.heading & 3];
     seg.group.position.set(seg.originX, 0, seg.originZ);
     seg.group.rotation.y = h.yaw;
@@ -535,6 +561,7 @@ export class Track {
         let spawnZ = z;
         let tramEntry = null;
         if (ch === CHARS.BLOCK) { obj = this.pools.blocker.acquire(); this._showVariant(obj, beatId); }
+        else if (roof) obj = this.pools[ch === CHARS.LOW ? 'cot' : ch === CHARS.OVER ? 'washing' : 'leap'].acquire();
         else if (ch === CHARS.LOW) { obj = this.pools.low.acquire(); this._showVariant(obj, beatId); }
         else if (ch === CHARS.OVER) { obj = this.pools.over.acquire(); this._showVariant(obj, beatId); }
         else if (ch === CHARS.GAP) { obj = this.pools.gap.acquire(); }
@@ -581,13 +608,12 @@ export class Track {
           lamp.position.set(curbSide * 3.85, 0.22, Math.max(0, z - ROW_SPACING * 1.5));
           seg.group.add(lamp);
           seg.props.push(lamp);
-          this.animLamps.push(lamp.userData?.lamp ? lamp : null);
         }
         if (!obj) continue;
-        obj.position.set(LANE_X[l], 0, spawnZ);
+        obj.position.set(LANE_X[l], deckAt(zStart + spawnZ), spawnZ);
         seg.group.add(obj);
         const kind = ch === CHARS.BLOCK ? 'blocker' : ch === CHARS.LOW ? 'low' : ch === CHARS.OVER ? 'over' : ch === CHARS.GAP ? 'gap' : 'tram';
-        if (kind !== 'tram') seg.extras.push({ pool: kind, obj });
+        if (kind !== 'tram') seg.extras.push({ pool: !roof ? kind : { low: 'cot', over: 'washing', gap: 'leap' }[kind], obj });
         const cell = { row: r, lane: l, ch, z: zStart + spawnZ, kind, obj };
         if (tramEntry) tramEntry.cell = cell;
         seg.cells.push(cell);
@@ -598,7 +624,8 @@ export class Track {
     this._layCapsules(seg, desc, rng, speed);
     this._maybePowerup(seg, desc, rng);
     this._maybeMysteryOrWord(seg, desc, rng);
-    this._spawnRoadsideSnatch(seg, desc, rng);
+    this._maybeChirag(seg, desc, rng);
+    if (!roof) this._spawnRoadsideSnatch(seg, desc, rng);
 
     // ---- fork gantry -------------------------------------------------------
     if (false && desc.isFork) { // Turns/forks disabled per user request: pure uninterrupted Lahore street running
@@ -622,9 +649,42 @@ export class Track {
 
     // ---- side dressing -----------------------------------------------------
     this._dress(seg, beatId, rng);
+    this._holdFar(seg);
     this.segments.push(seg);
     this._layRoad();
     return seg;
+  }
+
+  /**
+   * Keep what the haze hides out of the frame. The street is built further ahead than
+   * anyone can see, and that was over half of every frame's draw calls. Big things
+   * show from further off than small ones; ink lines only where they are wider than a pixel.
+   */
+  _holdFar(seg) {
+    for (const o of seg.group.children) {
+      const u = o.userData;
+      if (u.isCrowd || !o.children.length) continue;   // the crowd has its own rule, coins are drawn together
+      if (u.seenFrom == null) {
+        const r = _box.setFromObject(o).getSize(_v).length() / 2;
+        u.seenFrom = Math.min(1.12, Math.max(u.kind ? 0.8 : 0, 0.55 + 0.05 * r));
+        u.ink = [];
+        o.traverse((m) => { if (m.userData.isOutline) u.ink.push(m); });
+      }
+      const z = seg.zStart + o.position.z;
+      o.visible = false;
+      this._far.push({ o, seg, z, from: u.seenFrom });
+      for (const m of u.ink) { m.visible = false; this._far.push({ o: m, seg, z, from: 0 }); }
+    }
+  }
+
+  _showNear(playerZ) {
+    const fog = this.q?.fogFar ?? 215;
+    this._far = this._far.filter((f) => {
+      if (f.seg.gone) return false;
+      if (f.z - playerZ > (f.from ? f.from * fog : INK_FAR)) return true;
+      f.o.visible = true;
+      return false;
+    });
   }
 
   /** Place one capsule and register it for collection and recycling. */
@@ -650,6 +710,7 @@ export class Track {
   }
 
   _capsuleAt(seg, row, lane, worldZ, y) {
+    if (y < 5) y += deckAt(worldZ);   // sky coins hang where the carpet flies
     const cap = this.pools.capsule.acquire();
     cap.position.set(LANE_X[lane], y, worldZ - seg.zStart);
     cap.userData.baseY = y;
@@ -694,7 +755,7 @@ export class Track {
       if (rng.chance(0.7)) this._capsuleAt(seg, step.r, step.lane, z + ROW_SPACING / 2, 1.0);
     }
 
-    if (!seg.risk) return;
+    if (!seg.risk && !['roofs', 'basant'].includes(pieceAt(seg.zStart)?.kind)) return;
     // risk route: a second, denser trail so the reward is legible from a distance
     for (let r = 1; r < ROWS_PER_SEGMENT - 1; r++) {
       const row = desc.rows[r];
@@ -782,6 +843,20 @@ export class Track {
       kind = this._puBag.pop();
     }
     this._puCooldown = (cfg.minCooldownSegments ?? 2) + Math.floor(rng.next() * 2);
+    this._placePowerup(seg, spot, kind);
+  }
+
+  _maybeChirag(seg, desc, rng) {
+    if (desc.index < 2 || !rng.chance(CHIRAG_CHANCE)) return;
+    const busy = [...seg.powerups, ...(seg.mysteryBoxes || []), ...(seg.wordLetters || [])], options = [];
+    for (let r = 2; r < ROWS_PER_SEGMENT - 1; r++) for (let l = 0; l < 3; l++) {
+      const z = seg.zStart + (r + 0.5) * ROW_SPACING;
+      if (cellRequirement(desc.rows[r][l]) === 'free' && !busy.some((b) => b.lane === l && Math.abs(b.z - z) < 1)) options.push({ r, l });
+    }
+    if (options.length) this._placePowerup(seg, options[Math.floor(rng.next() * options.length)], 'chirag');
+  }
+
+  _placePowerup(seg, spot, kind) {
     const worldZ = seg.zStart + spot.r * ROW_SPACING + ROW_SPACING / 2;
 
     // clear any capsule sharing the spot so the pickup reads on its own
@@ -849,7 +924,10 @@ export class Track {
   }
 
   _dress(seg, beatId, rng) {
+    const piece = pieceAt(seg.zStart);
     const place = (kind, x, z, ry = 0, scale = 1, y = 0) => {
+      // Nothing across the road under the kites or the bike, and only buildings beside the roofs
+      if (piece && (piece.kind === 'roofs' ? Math.abs(x) < 12 : x === 0)) return null;
       const p = this._prop(kind);
       p.position.set(x, y, z);
       p.rotation.y = ry;
@@ -1028,6 +1106,7 @@ export class Track {
   }
 
   _recycle(seg) {
+    seg.gone = true;
     for (const p of seg.props) {
       seg.group.remove(p);
       p.visible = false;
@@ -1088,7 +1167,7 @@ export class Track {
         // One zebra crossing per block, on a row with no hole in it
         const k = r === 4 && !row.includes(CHARS.GAP) ? 1 : 0;
         for (let l = 0; l < 3; l++) {
-          if (row[l] === CHARS.GAP || counts[k] >= MAX_TILES) continue;
+          if ((row[l] === CHARS.GAP && !deckAt(s.zStart + r * ROW_SPACING)) || counts[k] >= MAX_TILES) continue;
           _m.makeTranslation(LANE_X[l], 0, r * ROW_SPACING + ROW_SPACING / 2).premultiply(s.group.matrixWorld);
           this.roadField[k].setMatrixAt(counts[k]++, _m);
         }
@@ -1188,6 +1267,16 @@ export class Track {
     return 'free';
   }
 
+  /** Metres to the nearest thing spanning the road between z0 and z1, or Infinity. */
+  gateBetween(z0, z1) {
+    let best = Infinity;
+    for (const s of this.segments) for (const p of s.props) {
+      const z = s.zStart + p.position.z;
+      if (GATES.includes(p.userData.propKind) && z >= z0 && z <= z1) best = Math.min(best, z);
+    }
+    return best;
+  }
+
   segmentAt(z) {
     return this.segments.find((s) => z >= s.zStart && z < s.zStart + SEGMENT_LENGTH) || null;
   }
@@ -1217,6 +1306,7 @@ export class Track {
 
   update(dt, playerZ, speed, freezeTraffic = false) {
     this._syncJunctionOcclusion(playerZ);
+    this._showNear(playerZ);
     this.time = (this.time || 0) + dt;
     // Pedestrians get on with their day until the chase reaches them, then react to it
     const t = this.time;
@@ -1384,7 +1474,7 @@ export class Track {
       }
       const pz = p.z - playerZ;
       if (pz < -6 || pz > 75) continue;
-      o.position.y = 1.25 + Math.sin(this.time * 2.8 + p.z) * 0.14;
+      o.position.y = deckAt(p.z) + 1.25 + Math.sin(this.time * 2.8 + p.z) * 0.14;
       const u = o.userData;
       if (u.core) {
         u.core.rotation.y += dt * 2.1;
@@ -1417,7 +1507,7 @@ export class Track {
       const mz = mb.z - playerZ;
       if (mz < -6 || mz > 75) continue;
       o.rotation.y += dt * 1.8;
-      o.position.y = 0.78 + Math.sin(this.time * 2.8 + mb.z) * 0.12;
+      o.position.y = deckAt(mb.z) + 0.78 + Math.sin(this.time * 2.8 + mb.z) * 0.12;
       if (o.userData.ring) {
         o.userData.ring.scale.setScalar(1 + Math.sin(this.time * 4.5 + mb.z) * 0.12);
       }
@@ -1439,7 +1529,7 @@ export class Track {
       const wz = wl.z - playerZ;
       if (wz < -6 || wz > 75) continue;
       o.rotation.y += dt * 2.3;
-      o.position.y = 1.18 + Math.sin(this.time * 3.1 + wl.z) * 0.14;
+      o.position.y = deckAt(wl.z) + 1.18 + Math.sin(this.time * 3.1 + wl.z) * 0.14;
       if (o.userData.ring) {
         o.userData.ring.scale.setScalar(1 + Math.sin(this.time * 5.0 + wl.z) * 0.10);
       }
@@ -1451,7 +1541,7 @@ export class Track {
         if (c._tripped && c.obj) {
           c._tripT = (c._tripT || 0) + dt;
           c.obj.rotation.x = Math.min(1.22, c._tripT * 8.5);
-          c.obj.position.y = Math.max(0, Math.sin(Math.min(Math.PI, c._tripT * 11)) * 0.24);
+          c.obj.position.y = deckAt(c.z) + Math.max(0, Math.sin(Math.min(Math.PI, c._tripT * 11)) * 0.24);
         }
       }
     }
@@ -1512,6 +1602,7 @@ export class Track {
       tr.obj.rotation.y = 0;
     }
     const flash = (Math.sin(this.time * 7) > 0) ? 1.5 : 0.25;
+    WARN_GLOW.emissiveIntensity = flash;
     for (const l of this.animLamps) {
       if (!l) continue;
       const lamps = l.userData?.lamps || (l.userData?.lamp ? [l.userData.lamp] : []);

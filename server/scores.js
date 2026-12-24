@@ -18,6 +18,8 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 
 /** Monday 00:00 UTC, as a day number: one table week for everyone. */
 export const weekOf = (ms) => { const day = Math.floor(ms / 86400000); return day - (day + 3) % 7; };
+/** The daily run changes at 00:00 UTC, the same moment for everyone. */
+const dayOf = (ms) => Math.floor(ms / 86400000);
 const keyOf = (id) => createHash('sha256').update(id).digest('hex');
 const foldName = (n) => n.normalize('NFKC').toLowerCase();
 
@@ -30,7 +32,7 @@ export function checkEntry(b) {
   if (!Number.isSafeInteger(score) || score < 0 || !Number.isFinite(distance) || distance < 0 || distance > 200000) return 'bad score';
   // Every multiplier at once is ×280; far above that no run can go
   if (score > 20000 + distance * 1500) return 'impossible score';
-  return { id: b.id, name, score, distance: Math.floor(distance), runner: RUNNERS.test(b.runner) ? b.runner : 'harbor-standard', career: b.career === true };
+  return { id: b.id, name, score, distance: Math.floor(distance), runner: RUNNERS.test(b.runner) ? b.runner : 'harbor-standard', career: b.career === true, daily: b.daily === true };
 }
 
 export function createScores(file, now = Date.now) {
@@ -62,7 +64,7 @@ export function createScores(file, now = Date.now) {
     return list.length > 60;
   }
   function table(period, key) {
-    const week = weekOf(now()), pick = period === 'week' ? (r) => (r.week === week ? r.weekBest : null) : (r) => r.best;
+    const week = weekOf(now()), day = dayOf(now()), pick = period === 'day' ? (r) => (r.day === day ? r.dayBest : null) : period === 'week' ? (r) => (r.week === week ? r.weekBest : null) : (r) => r.best;
     const all = [...rows].map(([k, r]) => ({ k, name: r.name, ...pick(r) })).filter((r) => r.score > 0).sort((a, b) => b.score - a.score || a.at - b.at);
     const show = ({ k, at, ...r }, i) => ({ rank: i + 1, me: k === key, ...r }), mine = all.findIndex((r) => r.k === key);
     return { players: all.length, rows: all.slice(0, TOP).map(show), me: mine < 0 ? null : show(all[mine], mine) };
@@ -97,9 +99,13 @@ export function createScores(file, now = Date.now) {
       if (row.week !== week) { row.week = week; row.weekBest = null; }
       // A career best sent on joining was not necessarily run this week
       if (!e.career && !(row.weekBest?.score >= e.score)) row.weekBest = run;
+      if (e.daily) {
+        if (row.day !== dayOf(now())) { row.day = dayOf(now()); row.dayBest = null; }
+        if (!(row.dayBest?.score >= e.score)) row.dayBest = run;
+      }
       rows.set(key, row);
       await save();
-      send(200, { week: table('week', key).me?.rank ?? null, all: table('all', key).me?.rank ?? null });
+      send(200, { week: table('week', key).me?.rank ?? null, all: table('all', key).me?.rank ?? null, ...(e.daily && { day: table('day', key).me?.rank ?? null }) });
     } catch (err) {
       console.error('[scores]', err);
       if (!res.headersSent) send(500, { error: 'The score table had a problem' });

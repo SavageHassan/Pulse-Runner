@@ -100,8 +100,33 @@ const BUILD = {
       rug.add(part(box(0.84, 0.08, 0.07, 0.03), gold(), 0, wave(z), z));
       for (let i = 0; i < 7; i++) rug.add(part(new THREE.CapsuleGeometry(0.03, 0.1, 3, 8), paint(i % 2 ? 0xffd34d : 0xff3d7f), -0.36 + i * 0.12, wave(z) - 0.02, z + Math.sign(z) * 0.09, Math.PI / 2 - Math.sign(z) * 0.25));
     }
-    rug.rotation.set(0.62, 0.62, 0.05);
+    // A raised gold medallion, so it still reads as a carpet when it is button-sized
+    for (const [k, m, y] of [[0.24, gold(), 0.03], [0.16, paint(0x14b8a6), 0.042], [0.08, gold(), 0.054]]) {
+      const d = part(puff(kiteOutline(k), 0.02, 0.012, 4), m, 0, wave(0) + y, 0, -Math.PI / 2 - 0.4);
+      d.scale.y = 1.35;
+      rug.add(d);
+    }
+    rug.rotation.set(0.95, 0.42, 0.1);
     g.add(rug);
+  },
+  chirag(g) {   // an oil lamp off a Lahori shelf, lit
+    const brass = gold(), deep = paint(0xe08a12, 0.4, 0.25, 0.2), gem = paint(0x12b5a6, 0.1, 0.12, 0.35);
+    const turn = (pts) => new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), 36);
+    g.add(part(turn([[0, -0.40], [0.22, -0.40], [0.24, -0.36], [0.09, -0.29], [0.08, -0.24], [0.24, -0.17], [0.33, -0.05], [0.31, 0.06], [0.2, 0.14], [0.15, 0.15], [0, 0.15]]), brass, -0.04));
+    g.add(part(turn([[0.17, 0.14], [0.18, 0.17], [0.1, 0.24], [0.03, 0.28], [0, 0.28]]), deep, -0.04), part(new THREE.SphereGeometry(0.05, 16, 12), gem, -0.04, 0.31));
+    // The spout swells out of the bowl and lifts to a lip
+    const spout = new THREE.CatmullRomCurve3([v(0.16, -0.08), v(0.34, -0.06), v(0.45, 0.04), v(0.52, 0.13)]), tube = new THREE.TubeGeometry(spout, 20, 1, 14), P = tube.attributes.position, c = v(0, 0);
+    for (let i = 0; i <= 20; i++) {
+      spout.getPointAt(i / 20, c);
+      const r = 0.15 - 0.09 * Math.sin(i / 20 * Math.PI / 2);
+      for (let j = 0; j <= 14; j++) { const n = i * 15 + j; P.setXYZ(n, c.x + (P.getX(n) - c.x) * r, c.y + (P.getY(n) - c.y) * r, c.z + (P.getZ(n) - c.z) * r); }
+    }
+    tube.computeVertexNormals();
+    g.add(part(tube, brass), part(new THREE.TorusGeometry(0.062, 0.02, 8, 20), deep, 0.52, 0.13, 0, Math.PI / 2, 0.75));
+    g.add(rope([v(-0.3, 0.05), v(-0.46, 0.16), v(-0.56, 0.02), v(-0.48, -0.14), v(-0.32, -0.12)], 0.036, brass));
+    for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5; g.add(part(new THREE.SphereGeometry(0.034, 10, 8), i % 2 ? gem : paint(0xe5233f), -0.04 + Math.cos(a) * 0.325, -0.03, Math.sin(a) * 0.325)); }
+    const flame = (k) => (s) => { s.moveTo(0, 0.3 * k); s.bezierCurveTo(0.05 * k, 0.16 * k, 0.13 * k, 0.1 * k, 0.11 * k, 0); s.bezierCurveTo(0.09 * k, -0.09 * k, -0.09 * k, -0.09 * k, -0.11 * k, 0); s.bezierCurveTo(-0.12 * k, 0.09 * k, -0.02 * k, 0.12 * k, 0, 0.3 * k); };
+    [[1, 0xff5a1f, 0.05], [0.62, 0xffd84a, 0.11]].forEach(([k, col, d]) => g.add(part(puff(flame(k), d, 0.025), paint(col, 0, 0.3, 0.6), 0.54, 0.24)));
   },
   sneakers(g) {
     const teal = paint(0x12b5a6), white = paint(0xffffff, 0, 0.35, 0.1), pink = paint(0xff2f7d);

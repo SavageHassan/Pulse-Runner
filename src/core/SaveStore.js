@@ -1,5 +1,5 @@
 import { log } from './Log.js';
-import { KITES, RIDES } from '../game/Shop.js';
+import { KITES, RIDES, PAINTS, HORNS } from '../game/Shop.js';
 
 export const SAVE_VERSION = 3;
 export const GHOST_VERSION = 2;
@@ -47,6 +47,9 @@ export function defaultProfile() {
     bag: { ride: 3, score: 1, head: 1, shield: 1, trap: 0 },   // boosts in stock; a few to try first
     kites: { owned: ['shahi'], selected: 'shahi' },
     rides: { owned: ['cycle'], selected: 'cycle' },
+    paints: { owned: ['asli'], selected: 'asli' },
+    horns: { owned: ['asli'], selected: 'asli' },
+    daily: { day: 0, best: 0 },   // the daily run: UTC day number and best score on it
     dealDay: null,
     taught: { jump: false, slide: false, lane: false },   // first-run hints already learned
     upgrades: { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1, cycle: 1, patang: 1 },
@@ -122,11 +125,12 @@ export function sanitizeProfile(raw) {
   p.coins = Math.max(0, num(raw.coins, 250));
   p.revives = Math.max(0, Math.min(99, num(raw.revives, 2)));
   if (raw.bag && typeof raw.bag === 'object') for (const k of Object.keys(base.bag)) p.bag[k] = Math.max(0, Math.min(99, Math.floor(num(raw.bag[k], 0))));
-  for (const [k, all] of [['kites', KITES], ['rides', RIDES]]) {
+  for (const [k, all] of [['kites', KITES], ['rides', RIDES], ['paints', PAINTS], ['horns', HORNS]]) {
     if (!Array.isArray(raw[k]?.owned)) continue;
     p[k].owned = [...new Set([...p[k].owned, ...raw[k].owned.filter((id) => Object.hasOwn(all, id))])];
     if (p[k].owned.includes(raw[k].selected)) p[k].selected = raw[k].selected;
   }
+  if (raw.daily && typeof raw.daily === 'object') p.daily = { day: Math.max(0, Math.floor(num(raw.daily.day, 0))), best: Math.max(0, Math.floor(num(raw.daily.best, 0))) };
   p.dealDay = typeof raw.dealDay === 'string' ? raw.dealDay : null;
   if (raw.taught && typeof raw.taught === 'object') for (const k of Object.keys(base.taught)) p.taught[k] = !!raw.taught[k];
   if (raw.upgrades && typeof raw.upgrades === 'object') {

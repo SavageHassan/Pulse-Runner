@@ -23,6 +23,7 @@ import { Runner } from './Runner.js';
 /** The street already runs this far back when a run starts, so nobody ever sees it begin. */
 const PIVOT = 0.42;   // seconds an officer takes to turn round and give chase
 const START_Z = -240;
+const DAILY_COINS = 200;
 import { solveArrestLayout } from './ArrestLayout.js';
 import {
   HEIST, STALL, TRIP_TIME, arrestAt, arrestBeats, arrestPace, heistCamera, heistCop, heistRunner, ramp, tripPose, vendorTurn
@@ -37,11 +38,13 @@ import { trailAt } from './Trail.js';
 import { FALL_TIME, STANCES, beatPace, findBlock, meetOfficer, officerFall } from './RoadBlock.js';
 import { buildGoody } from '../world/Goodies.js';
 import { Chaser } from './Chaser.js';
-import { PowerupState, POWERUPS, upgradeCost } from './Powerups.js';
+import { PowerupState, POWERUPS, upgradeCost, CHIRAGS } from './Powerups.js';
 import { KIT } from '../world/WorldKit.js';
 import { evaluateUnlocks, cosmeticById, characterMeta } from './Cosmetics.js';
 import { paintPatang, patangPicture } from '../world/Patang.js';
-import { BOOSTS, buyBoost, buySkip, openBox, pick } from './Shop.js';
+import { BOOSTS, PAINTS, buyBoost, buySkip, openBox, pick } from './Shop.js';
+import { Pieces } from './Pieces.js';
+import { dayNo, daySeed, pieceAt, weatherAt } from './SetPieces.js';
 import { STANCE, livingPose } from '../world/Stances.js';
 import { AudioManager } from '../audio/AudioManager.js';
 import { UI } from '../ui/UI.js';
@@ -296,6 +299,7 @@ export class Game {
     this._standOfficer();
     this._nextFlankDistance = 260;
     this.vfx = new VFX(this.scene);
+    this.pieces = new Pieces(this);
 
     this._buildOpeningStall();
 
@@ -318,6 +322,7 @@ export class Game {
   /** Draw every kind of object once behind the menu. See Track.warmSet. */
   _warmGpu() {
     if (this.state === STATE.RUN || !this.track || !this.post) return;
+    this.pieces.build();
     const set = this.track.warmSet();
     const items = [...set.children];
     set.position.set(this.camRig.position.x, 0, this.camRig.position.z + 40);
@@ -521,11 +526,17 @@ export class Game {
     on('ui:revive', () => this._reviveRun());
     on('ui:openShop', () => this.ui.renderShop(this.profile, patangPicture));
     on('ui:buyBoost', ({ id, n }) => this._shopDone(buyBoost(this.profile, id, n), `+${n} ${BOOSTS[id].name.toUpperCase()}`));
-    on('ui:pick', ({ kind, id }) => this._shopDone(pick(this.profile, kind, id)));
+    on('ui:pick', ({ kind, id }) => {
+      const ok = pick(this.profile, kind, id);
+      this._shopDone(ok);
+      if (ok && kind === 'horns') this.bus.emit('sfx', id === 'asli' ? 'rickshawHorn' : `horn_${id}`);   // hear it
+    });
     on('ui:upgrade', (id) => this._upgradePowerup(id));
     on('ui:skipMission', () => this._skipMission());
     on('ui:openBox', (kind) => this._openBox(kind));
     on('ui:useBoost', (id) => this._useBoost(id));
+    on('ui:wish', (id) => this.pieces.wish(id));
+    on('ui:dailyRun', () => { this.pieces.reset(); this.startRun(true); });
     on('ui:openDaily', () => this.ui.renderDaily(this.profile));
     on('ui:claimDaily', () => this._claimDailyReward());
     on('lahoreRush', () => {
@@ -604,7 +615,7 @@ export class Game {
       this.power.addRush(14);
       this.bus.emit('sfx', 'nearMiss');
       const sideSign = lane != null ? Math.sign(LANE_X[lane] - this.runner.x) : 0;
-      this.vfx?.nearMissBurst(this.runner.worldX, this.runner.y, this.runner.worldZ, sideSign);
+      this.vfx?.nearMissBurst(this.runner.worldX, this.runner.y, this.runner.worldZ, sideSign, this.runner.heading);
       this._nearMissFovT = 0.24;
       const now = performance.now();
       if (now - (this._lastNearPop || 0) > 850) {
@@ -633,6 +644,7 @@ export class Game {
       this._haptic([24, 30, 24]);
     });
     on('powerupPickup', ({ kind }) => {
+      if (kind === 'chirag') return this._takeChirag();
       this.power.grant(kind);
       this.progression?.handleEvent('POWERUP_USED', { kind });
       const def = POWERUPS[kind];
@@ -655,9 +667,7 @@ export class Game {
           this.power.grant('boost'); this.power.grant('sneakers');
         } else if (style === 'dervish') {
           this.power.grant('jetpack'); this.power.grant('shield');
-          const fromZ = Math.max(this.runner.z, this._skyCoinsUntil || 0);
-          this.track.spawnSkyCoins?.(fromZ, 130);
-          this._skyCoinsUntil = fromZ + 130;
+          this._skyCoins();
         } else if (style === 'ustad') {
           this.power.grant('rickshaw'); this.power.grant('double');
         } else if (style === 'warden_runner') {
@@ -672,9 +682,7 @@ export class Game {
           this.power.grant('sneakers'); this.power.grant('double');
         } else {
           this.power.grant('jetpack'); this.power.grant('magnet');
-          const fromZ = Math.max(this.runner.z, this._skyCoinsUntil || 0);
-          this.track.spawnSkyCoins?.(fromZ, 130);
-          this._skyCoinsUntil = fromZ + 130;
+          this._skyCoins();
         }
         const spName = (meta.specialName || 'Signature Core').toUpperCase();
         this.ui.toast(`${spName}!`, 'good');
@@ -684,9 +692,7 @@ export class Game {
         return;
       }
       if (kind === 'jetpack') {
-        const fromZ = Math.max(this.runner.z, this._skyCoinsUntil || 0);
-        this.track.spawnSkyCoins?.(fromZ, 130);
-        this._skyCoinsUntil = fromZ + 130;
+        this._skyCoins();
       }
       if (kind === 'boost') {
         // Banked, not spent: the Surge is pushed back when it is *fired*.
@@ -794,7 +800,7 @@ export class Game {
       if (sneakers) {
         this.vfx?.sneakerBurst(this.runner.worldX, 0.12, this.runner.worldZ, 10);
       } else {
-        this.vfx?.dustPuff(this.runner.worldX, 0, this.runner.worldZ, impact > 10 ? 8 : 4);
+        this.vfx?.dustPuff(this.runner.worldX, this.runner.deck, this.runner.worldZ, impact > 10 ? 8 : 4);
       }
       // Scale the squash by how hard the landing was, capped so a dive reads
       // heavier than a hop without turning the courier into a pancake.
@@ -856,6 +862,32 @@ export class Game {
   }
 
   /** Everything that multiplies score: power-ups, a spelled word, and finished missions. */
+  /** Coins up where the carpet flies. */
+  _skyCoins() {
+    const fromZ = Math.max(this.runner.z, this._skyCoinsUntil || 0);
+    this.track.spawnSkyCoins?.(fromZ, 130);
+    this._skyCoinsUntil = fromZ + 130;
+  }
+
+  /** A lamp off the street. The last of the set calls the genie. */
+  _takeChirag() {
+    this.runChirags++;
+    const last = this.power.addChirag(), n = last ? CHIRAGS : this.power.chirags;
+    this.progression?.handleEvent('SPECIAL_COLLECTIBLE', { kind: 'chirag' });
+    this.vfx?.powerBurst(this.runner.worldX, this.runner.y + 0.8, this.runner.worldZ, 0xffa726);
+    this.ui.setChirags(this.power.chirags);
+    if (last) {
+      this.pieces.summon();
+      this.ui.arcadePop?.('MAKE A WISH!', 'combo');
+      this.bus.emit('sfx', 'pb');
+    } else {
+      if (this.runChirags === 1) this.ui.toast(`FIND ${CHIRAGS} CHIRAGS TO CALL THE GENIE`, 'good');
+      this.ui.arcadePop?.(`CHIRAG ${n}/${CHIRAGS}`, 'gold');
+      this.audio.playSfx('powerup');
+    }
+    this._haptic(last ? 24 : 12);
+  }
+
   get _multiplier() { return this.power.scoreMultiplier * this.runWordHuntMultiplier * (this.runMultiplier + this.runBoost); }
 
   _notices() {
@@ -1154,7 +1186,8 @@ export class Game {
   }
 
   // ============================================================= run cycle
-  startRun() {
+  /** @param {boolean} daily today's street, the same one for everybody */
+  startRun(daily = false) {
     // Audio unlock is fire-and-forget on purpose: on mobile the AudioContext
     // only resumes inside a user gesture, and awaiting it would stall the run
     // forever whenever a run is started from code (tutorial hand-off, tests).
@@ -1163,10 +1196,11 @@ export class Game {
     // Idempotent reset: safe to call from a rapid restart, a crash screen, or
     // a pause, without leaking pooled objects or doubling a reward.
     this.runActive = false;
-    this.seed = randomSeed();
+    this.daily = daily === true;
+    this.seed = this.daily ? daySeed() : randomSeed();
     seedHills(this.seed);
     this.generator.reset(this.seed);
-    this.mapNode = this.startMapNode || 'junction';
+    this.mapNode = this.daily ? 'junction' : this.startMapNode || 'junction';
     this.mapVisited = new Set([this.mapNode]);
     this._markRoadDiscovered?.(this.mapNode);
     this.wordHunt = newHunt(this.wordHunt.word);   // before the street is laid: its letters come from this word
@@ -1191,14 +1225,21 @@ export class Game {
     if (this._arrestCuffs) this._arrestCuffs.visible = false;
     this.cleanRunStart = 0;
     this.bestClean = 0;
-    this.runBlocks = this.runSnatches = this.runLetters = this.runWords = this.runTraps = 0;
+    this.runBlocks = this.runSnatches = this.runLetters = this.runChirags = this.runWords = this.runTraps = 0;
     this.runCoins = 0;
     this.ui.revivePrice = 1;
     this.ui.setWord(this.wordHunt);
+    this.ui.setChirags(0);
     this.runMultiplier = multiplierOf(this.profile);
     this.runBoost = 0;
     this._offered = null;
     this.ui.setOffers([]);
+    this.ui.setWishes(null);
+    this.pieces.reset();
+    this._camDeck = 0;
+    this._wasRiding = false;
+    this.courier.setRidePaint?.(PAINTS[this.profile.paints.selected]);
+    if (this.daily) this.ui.toast("TODAY'S STREET: THE SAME FOR EVERYONE", 'gold');
     this.runMoves = { slide: 0, jump: 0, late: 0, smash: 0, dodge: 0 };
     this._missionFrom = [];   // the run's figures when each open mission was handed out
     this._startMultiplier = this.runMultiplier;
@@ -1266,7 +1307,7 @@ export class Game {
     this.comboMult = 1;
     this.chaseHeat = 0;
     this._skyCoinsUntil = 0;
-    this.mapNode = this.startMapNode || 'junction';
+    this.mapNode = this.daily ? 'junction' : this.startMapNode || 'junction';
     this.mapVisited = new Set([this.mapNode]);
     this._markRoadDiscovered?.(this.mapNode);
     this.track.overrideBeat = (LAHORE_NODES[this.mapNode]?.beat) || null;
@@ -1327,7 +1368,7 @@ export class Game {
     return {
       distance: z, score: Math.floor(this.accumScore), capsules: r.stats.capsules, coins: r.stats.capsules,
       nearMisses: r.stats.nearMisses, jumps: r.stats.over, rolls: r.stats.under, powerups: r.stats.powerups,
-      blocks: this.runBlocks, traps: this.runTraps, snatches: this.runSnatches, letters: this.runLetters, words: this.runWords,
+      blocks: this.runBlocks, traps: this.runTraps, snatches: this.runSnatches, letters: this.runLetters, chirags: this.runChirags, words: this.runWords,
       mysteryBoxes: this.runMysteryBoxes, cleanDistance: Math.max(this.bestClean, z - this.cleanRunStart), cleanStart: this.cleanRunStart,
       caps: this.runMoves.jump, legs: this.runMoves.slide, misses: this.runMoves.late, smashes: this.runMoves.smash, runsDelta: 1
     };
@@ -1364,6 +1405,8 @@ export class Game {
 
   goHome() {
     this.state = STATE.HOME;
+    this.pieces.reset();
+    this.audio.setRain(0);
     this.ui.setCinematic(false);
     this.input.setEnabled(false);
     this.audio.startMusic('menu');
@@ -1411,6 +1454,9 @@ export class Game {
   endRun(reason = 'crash') {
     if (!this.runActive) return;
     this.runActive = false;
+    this.pieces.reset();
+    this.ui.setWishes(null);
+    this.audio.setRain(0);
     this.ui.setCinematic(false);
     this.input.setEnabled(false);
     this.audio.stopMusic(0.8);
@@ -1466,6 +1512,14 @@ export class Game {
     this.profile.coins += earnedCoins - this._bankedCoins;
     this._bankedCoins = earnedCoins;
 
+    let dailyNote = null;
+    if (this.daily) {
+      const d = this.profile.daily, today = dayNo(), first = d.day !== today, best = !first && d.best >= score ? d.best : score;
+      this.profile.daily = { day: today, best };
+      if (first) this.profile.coins += DAILY_COINS;
+      dailyNote = `Daily run: your best today is ${best.toLocaleString()}${first ? `. +${DAILY_COINS} coins for running it` : ''}`;
+    }
+
     // goals
     const runStats = { ...this._runStats(), ghostLead: Math.max(0, ghostLead ?? 0) };
     const completed = this.goals.applyRun(runStats);
@@ -1496,6 +1550,9 @@ export class Game {
     else if (ghostLead >= 0) notes.push(t('res.ghostLead', { v: Math.round(ghostLead) }));
     else notes.push(t('res.ghostBehind', { v: Math.round(-ghostLead) }));
     if (raised) notes.unshift(`Missions raised your score multiplier: every score is now ×${multiplierOf(this.profile)}.`);
+    if (dailyNote) notes.unshift(dailyNote);
+    if (this.pieces.cuts) notes.push(`Kites cut: ${this.pieces.cuts}`);
+    if (this.pieces.chases) notes.push(`Chacha outridden: ${this.pieces.chases}`);
     if (this.runWords) notes.push(`Words spelled: ${this.runWords}`);
     for (const g of completed) notes.push(`${t('toast.goal')}: ${g.text} (${g.reward} coins to claim)`);
     for (const id of fresh) notes.push(`${t('toast.unlock')}: ${cosmeticById(id).name}`);
@@ -1544,7 +1601,7 @@ export class Game {
       log.error('showResults failed — forcing results screen', err);
       this.ui.show('results');
     }
-    if (this.profile.player.name) submitScore(this.profile, { score, distance }).then((r) => this.ui.setOnlineRank(r?.week)).catch(() => {});
+    if (this.profile.player.name) submitScore(this.profile, { score, distance, daily: this.daily }).then((r) => this.ui.setOnlineRank(r?.day ?? r?.week, r?.day != null)).catch(() => {});
     if (progressionSummary?.rankUps?.length && this.ui.showRankUps) {
       setTimeout(() => {
         if (this.state === STATE.RESULTS) {
@@ -1650,7 +1707,7 @@ export class Game {
       this.hitStop = Math.max(0, this.hitStop - dtRaw);
     } else if (this.state === STATE.RUN) {
       const fs = this.flankState;
-      this._updateRun(dt * (fs?.phase === 'kite' ? trapPace(fs.t) : fs?.phase === 'beaten' ? beatPace(fs.t) : 1));
+      this._updateRun(this.pieces.pace * dt * (fs?.phase === 'kite' ? trapPace(fs.t) : fs?.phase === 'beaten' ? beatPace(fs.t) : 1));
     } else {
       this._updateIdle(dt);
     }
@@ -1746,6 +1803,7 @@ export class Game {
     this.track.update(dt, runner.z, runner.speed, !alive);
     this.vfx?.update(dt);
     this._syncBeat(runner.z);
+    this.pieces.update(dt);
 
     if (this.power?.jetpack && runner.z + 90 > (this._skyCoinsUntil || 0)) {
       const fromZ = Math.max(runner.z, this._skyCoinsUntil || 0);
@@ -1809,6 +1867,7 @@ export class Game {
 
     // ---- the Surge -------------------------------------------------------
     this.power.update(dt);
+    if (this.pieces.chasing || runner.deck > 0) this.chaser.grace = Math.max(this.chaser.grace || 0, 0.5);   // nobody is behind you up there
     const surge = this.chaser.update(simDt, {
       distance: runner.z, alive: runner.alive, boosting: this.power.boost
     });
@@ -1817,6 +1876,8 @@ export class Game {
     this._teach(alive && !inOpening);
     if (this._offered?.length && ((this._offerT -= dt) <= 0 || !alive)) this.ui.setOffers(this._offered = []);
     const riding = this.power.rickshaw || this.power.cycle || this.power.jetpack;
+    if (riding && !this._wasRiding && !this.power.jetpack && this.profile.horns.selected !== 'asli') this.bus.emit('sfx', `horn_${this.profile.horns.selected}`);
+    this._wasRiding = riding;
     this.ui.setRide(alive && !inOpening && !riding ? this.profile.bag.ride : 0, this.profile.rides.selected);
     this.ui.setPowerups(this.power.active);
     this.ui.setRush(this.power.rush, this.power.rushActive);
@@ -1852,8 +1913,9 @@ export class Game {
         this._playArrest(dt);
       } else {
         this.outroT += dt;
+        if (runner.deck > 0 && this._crashCell?.kind === 'gap') runner.y = Math.max(0, runner.deck - 11 * this.outroT ** 2);   // down between the roofs
         this.courier.root.position.set(runner.worldX, runner.y, runner.worldZ);
-        this.courier.update(dt, { speed: 0, mode: 'crash', lean: 0, y: runner.y, groundY: 0 });
+        this.courier.update(dt, { speed: 0, mode: 'crash', lean: 0, y: runner.y, groundY: runner.deck });
       }
     } else {
       const bodyYaw = HEADINGS[runner.heading & 3].yaw + (heist?.yaw || 0);
@@ -1900,7 +1962,7 @@ export class Game {
         noKite: !!heist && !heist.held,
         kiteHand: heist?.held ? heist.inHand : 0,
         lean: runner.lean,
-        y: runner.y, vy: runner.vy, groundY: runner.grounded ? runner.y : 0,
+        y: runner.y, vy: runner.vy, groundY: runner.grounded ? runner.y : runner.deck,
         slideT: runner.slideT || 0,
         slideDur: CONFIG.move.slideTime,
         rollSeq: runner.rollSeq || 0,
@@ -1939,12 +2001,15 @@ export class Game {
     }
 
     this._camera(dt);
+    const air = weatherAt(runner.z, this.seed);
+    this.audio.setRain(air.rain);
     this.env.update(dt, {
       worldX: runner.worldX,
       worldZ: runner.worldZ,
       distanceZ: runner.z,
       playerZ: runner.worldZ,
       speed: runner.speed,
+      ...air,
       reducedEffects: this.quality === CONFIG.quality.low
     });
 
@@ -2183,6 +2248,7 @@ export class Game {
       this.ui.setCinematic(true, false);
       if (this._dogLeash) this._dogLeash.visible = false;
       if (this.flankOfficer) this.flankOfficer.root.visible = false;
+      this._kiteTrap?.hide();
     }
     const A = this._arrest, was = this.outroT || 0;
     dt *= arrestPace(was, A.beats);
@@ -2262,6 +2328,13 @@ export class Game {
     if (this.state !== STATE.RUN) return;
     const r = this.runner;
     if (!r.alive && r.crashKind !== 'fall') return;   // _playArrest has them
+    if (this.pieces.chasing || r.deck > 0.3) {   // he is on his bike up ahead, or they are left down in the street
+      if (p) p.root.visible = false;
+      if (w && !this.pieces.chasing) w.root.visible = false;
+      if (this._dogLeash) this._dogLeash.visible = false;
+      this.pursuerBack = 11;
+      return;
+    }
     const wWasVis = w ? w.root.visible : false;
     const pWasVis = p ? p.root.visible : false;
     const inOpening = (this.openingT || 0) > 0, heistT = HEIST.end - (this.openingT || 0);
@@ -2495,6 +2568,7 @@ export class Game {
     if (this.state !== STATE.RUN || !this.runner.alive) return;
     if (this.flankState && this.flankState.phase !== 'retire') return;
     if (!this.flankOfficer) return;
+    if (pieceAt(this.runner.z) || pieceAt(this.runner.z + 80)) return;   // not in the middle of a set piece
     this._standOfficer();
     block ||= findBlock((a, b) => this.track.crossings(a, b), this.runner.z, this.runner.targetLane);
 
@@ -2680,11 +2754,14 @@ export class Game {
     this.runTraps++;
     this.runBlocks++;
     this.runCoins += 25;
-    fs.from = { ahead: fs.curZ - r.z, side: fs.latX, out: Math.sign(fs.latX) || fs.side };
+    const v = r.effSpeed || r.speed, ahead = fs.curZ - r.z;
+    fs.from = { ahead, side: fs.latX, out: Math.sign(fs.latX) || fs.side, v, low: fs.block.stance === 'low' };
     fs.block = null;
     fs.passedShoutDone = true;
     fs.phase = 'kite';
-    fs.t = 0;
+    fs.t = Math.max(0, TRAP.hit - Math.max(0, ahead - 2.5) / v);   // thrown from close by, it lands before the runner does
+    fs.hd = r.heading;
+    fs.fix = new THREE.Vector3();
     this._blockMark.visible = this._blockArrow.visible = false;
     this._kiteTrap ??= new KiteTrap(this.scene);
     this.bus.emit('sfx', 'rustle');
@@ -2712,14 +2789,30 @@ export class Game {
 
   _updateKiteTrap(fs, dt) {
     const r = this.runner, o = this.flankOfficer, was = fs.t, yaw = HEADINGS[r.heading & 3].yaw;
-    fs.t += dt;
-    const hit = (at) => was < at && fs.t >= at, p = trapPath(fs.t, fs.from);
-    const at = (ahead, side, up) => { const w = localToWorld(r.segOriginX, r.segOriginZ, r.heading, r.z + ahead - r.segZStart, side); return new THREE.Vector3(w.x, up, w.z); };
-    const man = at(p.ahead, p.side, p.up), caught = fs.t >= TRAP.hit;
-    o.update(dt, { speed: caught ? 9 : 0, mode: caught ? 'run' : 'alert', lean: caught ? Math.sin(fs.t * 7) * 1.2 : 0, alertActive: !caught, y: p.up, groundY: 0 });
+    // He goes up only where the sky is clear, and is pulled low to pass under a gate
+    fs.clock = (fs.clock ?? fs.t) + dt;
+    const manZ = r.z + (fs.ahead ?? 8), gate = this.track.gateBetween(manZ - 7, manZ + 40), away = fs.t - TRAP.away;
+    fs.t = away < 0 ? Math.min(fs.t + dt, gate < Infinity ? TRAP.away - 0.001 : Infinity) : fs.t + dt;
+    fs.duck = (fs.duck || 0) + ((away < 0 && gate < manZ + 17 ? 1 : 0) - (fs.duck || 0)) * (1 - Math.exp(-7 * dt));
+    const sky = { clock: fs.clock, duck: fs.duck };
+    const caught = fs.t >= TRAP.hit, since = Math.max(0, fs.t - TRAP.hit), grip = Math.min(1, since / 0.22);
+    if (!caught) fs.from.ahead = fs.curZ - r.z;   // he stands his ground until the string has him
+    const hit = (at) => was < at && fs.t >= at, p = trapPath(fs.t, fs.from, sky);
+    fs.ahead = p.ahead;
+    const here = (ahead, side, up) => { const w = localToWorld(r.segOriginX, r.segOriginZ, r.heading, r.z + ahead - r.segZStart, side); return new THREE.Vector3(w.x, up, w.z); };
+    // Round a corner he swings after the runner instead of jumping to the new street
+    if (r.heading !== fs.hd) { fs.hd = r.heading; const now = here(p.ahead, p.side, 0); fs.fix.set(o.root.position.x - now.x, 0, o.root.position.z - now.z); }
+    fs.fix.multiplyScalar(Math.exp(-4 * dt));
+    const at = (...a) => here(...a).add(fs.fix), man = at(p.ahead, p.side, p.up);
+    const face = yaw + Math.PI + Math.sin(since * 3.1) * 0.7;
+    if (grip < 1) {
+      const crouch = fs.from.low ? 1 - grip : 0, arms = { L: { at: [0.62, 0.62, 0.42], k: crouch }, R: { at: [-0.62, 0.62, 0.42], k: crouch } };
+      o.update(dt, { speed: 0, mode: 'idle', y: 0, groundY: 0, pose: { crouch: 0.75 * crouch, chest: [0.55 * crouch, 0, 0], head: [-0.4 * crouch, 0, 0], ...arms } });
+    } else o.update(dt, { speed: 9, mode: 'run', lean: Math.sin((since - 0.22) * 7) * 1.2, y: p.up, groundY: 0 });
     o.root.position.copy(man);
-    o.root.rotation.y = yaw + Math.PI + (caught ? Math.sin(fs.t * 3.1) * 0.7 : 0);
+    o.root.rotation.y += shortestAngleDelta(o.root.rotation.y, face) * Math.min(1, dt * 14);
     o.root.visible = true;
+    if (!caught && !fs.from.low) this._bracedArms(yaw);
     if (caught) {
       // Both arms up, clinging to the string
       o.root.updateMatrixWorld(true);
@@ -2727,12 +2820,12 @@ export class Game {
         const [arm, fore, hand] = ['Arm', 'ForeArm', 'Hand'].map((n) => o._getBone?.(S + n));
         if (!arm || !fore || !hand) break;
         const wave = Math.sin(fs.t * 13 + k) * 0.3, x = Math.cos(o.root.rotation.y) * k, z = -Math.sin(o.root.rotation.y) * k;
-        LAHORE_CROWD.aim(arm, fore, new THREE.Vector3(x * (0.5 + wave), 1, z * (0.5 + wave)).normalize(), 1);
-        LAHORE_CROWD.aim(fore, hand, new THREE.Vector3(-x * 0.35, 1, -z * 0.35).normalize(), 1);
+        LAHORE_CROWD.aim(arm, fore, new THREE.Vector3(x * (0.5 + wave), 1, z * (0.5 + wave)).normalize(), fs.from.low ? grip : 1);
+        LAHORE_CROWD.aim(fore, hand, new THREE.Vector3(-x * 0.35, 1, -z * 0.35).normalize(), fs.from.low ? grip : 1);
       }
     }
-    const hand = at(0.3, r.x + 0.35, r.y + 1.3);
-    this._kiteTrap.update(fs.t, yaw, hand, man, at);
+    const hand = here(0.3, r.x + 0.35, r.y + 1.3);
+    this._kiteTrap.update(fs.t, yaw, hand, man, at, sky);
     if (hit(TRAP.hit)) {
       const pts = Math.round(500 * this._multiplier);
       this.accumScore += pts;
@@ -3092,9 +3185,13 @@ export class Game {
       rig.position.x = wx - camFwdX * this._camDist;
       rig.position.z = wz - camFwdZ * this._camDist;
     }
+    // The roofs carry the camera up with them; only what is on top of that is eased
+    const deck = idle ? 0 : r.deck;
+    rig.position.y += deck - (this._camDeck || 0);
+    this._camDeck = deck;
     const targetY = inJet
       ? (r.y + 1.85)
-      : (c.offset.y + (idle ? 0.6 : Math.min(1.4, r.y * 0.45))
+      : (deck + c.offset.y + (idle ? 0.6 : Math.min(1.4, (r.y - deck) * 0.45))
         + (idle ? 0 : Math.min(0.45, (r.speed - CONFIG.run.startSpeed) * 0.02)) + threat * 0.5);
     rig.position.y += (targetY - rig.position.y) * ease(inJet ? 11 : 6);
 
@@ -3132,7 +3229,7 @@ export class Game {
     const lookDist = inJet ? 11.5 : c.lookAhead;
     look.set(
       wx + camFwdX * lookDist,
-      inJet ? (r.y + 0.35) : (1.3 + (idle ? 0.35 : r.y * 0.28)),
+      inJet ? (r.y + 0.35) : (1.3 + deck + (idle ? 0.35 : (r.y - deck) * 0.28)),
       wz + camFwdZ * lookDist
     );
     this.camera.parent.updateMatrixWorld();
@@ -3176,17 +3273,14 @@ export class Game {
         this.lowFpsFor = 0;
         const order = [CONFIG.quality.high, CONFIG.quality.medium, CONFIG.quality.low];
         const i = order.indexOf(this.quality);
-        if (i === order.length - 1 && this.post?.enabled) {
-          // Already on the lowest tier and still dropping frames: shed the
-          // whole post-processing stack rather than let the game stutter.
-          // The game is flatter but completely playable.
-          this.post.enabled = false;
-          log.warn(`frame pacing still low (${avg.toFixed(0)} fps) — post-processing disabled`);
+        if (i === order.length - 1) {
+          // Already on the lowest tier: draw fewer pixels. Dropping the post stack instead
+          // rebuilt every material at once, a freeze of over a second mid-run.
+          if (this.renderer.getPixelRatio() > 0.75) { this.renderer.setPixelRatio(0.75); this.resize(); }
         } else if (i >= 0 && i < order.length - 1) {
           this.quality = order[i + 1];
           this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, this.quality.pixelRatioCap));
-          this.renderer.shadowMap.enabled = this.quality.shadows;
-          this.env.setQuality(this.quality);
+          this.env.setQuality(this.quality, true);
           this.track.setQuality(this.quality);
           this.post?.setQuality(this.quality);
           this.resize();

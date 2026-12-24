@@ -159,6 +159,23 @@ export class AudioManager {
     try { spec(this.ctx, this.sfxBus, now); } catch (err) { log.once('sfx', 3, 'sfx failed', err?.name); }
   }
 
+  /** Steady rain, 0 to 1. */
+  setRain(level) {
+    if (!this.ready || (!this._rain && !level)) return;
+    if (!this._rain) {
+      const len = this.ctx.sampleRate * 2, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter();
+      src.buffer = buf; src.loop = true;
+      f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.4;
+      this._rain = this.ctx.createGain();
+      this._rain.gain.value = 0;
+      src.connect(f).connect(this._rain).connect(this.sfxBus);
+      src.start();
+    }
+    this._rain.gain.setTargetAtTime(level * 0.12, this.ctx.currentTime, 0.4);
+  }
+
   suspend() {
     if (this.ready && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
   }
@@ -245,6 +262,9 @@ const SFX = {
       tone(c, b, t + dt, { type: 'triangle', f0: 523, f1: 518, dur: 0.11, gain: 0.09, filter: { freq: 1600 } });
     }
   },
+  horn_truck: (c, b, t) => { [392, 523, 659, 523, 659, 784].forEach((f, i) => { tone(c, b, t + i * 0.12, { type: 'sawtooth', f0: f, dur: i === 5 ? 0.34 : 0.12, gain: 0.08, filter: { freq: 1900 } }); tone(c, b, t + i * 0.12, { type: 'square', f0: f * 1.5, dur: 0.1, gain: 0.03, filter: { freq: 1700 } }); }); },
+  horn_baraat: (c, b, t) => { [587, 622, 740, 784, 740, 622, 587].forEach((f, i) => tone(c, b, t + i * 0.1, { type: 'sawtooth', f0: f * 0.985, f1: f, dur: 0.13, gain: 0.08, filter: { freq: 2400 } })); for (const d of [0, 0.2, 0.3, 0.5, 0.6]) tone(c, b, t + d, { type: 'sine', f0: 150, f1: 70, dur: 0.12, gain: 0.25 }); },
+  horn_bulbul: (c, b, t) => { for (let i = 0; i < 7; i++) tone(c, b, t + i * 0.075, { type: 'sine', f0: 2100 + (i % 3) * 420, f1: 2900 - (i % 2) * 500, dur: 0.065, gain: 0.1 }); },
   rickshawHorn: (c, b, t) => {
     tone(c, b, t, { type: 'triangle', f0: 660, f1: 740, dur: 0.08, gain: 0.11, filter: { freq: 2100 } });
     tone(c, b, t + 0.11, { type: 'triangle', f0: 680, f1: 780, dur: 0.11, gain: 0.11, filter: { freq: 2100 } });

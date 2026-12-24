@@ -109,7 +109,7 @@ export const COSMETICS = [
     unlock: { stat: 'nearMisses', value: 1500, label: 'Get 1,500 near misses' }
   },
   {
-    id: 'noor-mughal', name: 'Noor - Royal Heritage',
+    id: 'noor-mughal', name: 'Noori - Royal Heritage',
     blurb: 'Shahi Fort explorer in embroidered emerald Mughal kameez-shalwar, crimson shoulder capelet, and rooftop boots.',
     jacket: 0x047857, accent: 0xfacc15, trousers: 0x881337, shoes: 0xfde047, pack: 0x9f1239, capsule: 0xfde047,
     unlock: { stat: 'mysteryBoxes', value: 120, label: 'Open 120 truck-art boxes' }
@@ -179,7 +179,7 @@ export const UNLOCK_HOW = {
   rolls: 'Swipe down under signs and barriers. Every run counts.',
   capsules: 'Pick them up on the road. Every run counts.',
   traps: 'Pick up a kite, then tap it when an officer blocks the road.',
-  nearMisses: 'Pass close to cars and carts without touching them. Every run counts.',
+  nearMisses: 'Swerve away from a car at the last moment, or just clear what you jump. Every run counts.',
   mysteryBoxes: 'Run into the painted trunks on the road. Every run counts.',
   bestScore: 'All in a single run. Missions raise your score multiplier.',
   bestClean: 'All in a single run, without hitting anything.',

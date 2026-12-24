@@ -63,6 +63,8 @@ export const POWERUPS = {
 
 // The Signature Core only hands out other power-ups, so it has no level of its own
 export const POWERUP_IDS = Object.keys(POWERUPS).filter((id) => id !== 'hyper');
+/** Chirags (oil lamps) to find in one run before the genie comes. */
+export const CHIRAGS = 5;
 export const upgradeCost = (lv) => 250 * lv * lv;
 
 export class PowerupState {
@@ -84,6 +86,7 @@ export class PowerupState {
     this.rush = 0;       // 0..100 Lahore Rush meter
     this.rushTimer = 0;  // active Lahore Rush countdown
     this.collected = 0;
+    this.chirags = 0;
     this.dashesFired = 0;
   }
 
@@ -118,6 +121,13 @@ export class PowerupState {
       this.timers[id] = Math.max(this.timers[id] || 0, this._dur(id));
     }
     this.bus?.emit('powerup', { id });
+    return true;
+  }
+
+  /** One more lamp found: true when it was the last one and the genie is due. */
+  addChirag() {
+    if (++this.chirags < CHIRAGS) return false;
+    this.chirags = 0;
     return true;
   }
 

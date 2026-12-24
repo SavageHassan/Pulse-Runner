@@ -25,7 +25,11 @@ test('the table ranks players, guards names and ids, and starts each week clean'
     const all = await get('?period=all', id('a'));
     assert.deepEqual(all.rows.map((r) => [r.rank, r.name, r.score, r.me]), [[1, 'Zara', 900, false], [2, 'Ali', 500, true]]);
     assert.ok(!JSON.stringify(all).includes(id('a').slice(0, 8)), 'ids stay secret');
-    clock += 7 * DAY;
+    assert.equal((await get('?period=day')).players, 0, 'only daily runs count for the day');
+    assert.equal((await post({ id: id('b'), name: 'Zara', score: 300, distance: 200, daily: true }))[1].day, 1);
+    clock += DAY;
+    assert.equal((await get('?period=day')).players, 0);
+    clock += 6 * DAY;
     assert.equal((await get('?period=week')).players, 0);
     assert.equal((await get('?period=all')).players, 2);
     await post({ id: id('a') }, 'DELETE');

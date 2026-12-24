@@ -14,7 +14,7 @@ const BIG = 720, EDGE = 13;
 const TURN = {
   coin: [0.05, -0.42, 0.06], magnet: [0.1, -0.35, 0.42], jetpack: [0.1, 0, 0], sneakers: [0.18, -0.45, 0.12], double: [0.05, -0.25, 0.06], star: [0.05, -0.35, 0.1], shield: [0.05, -0.42, 0.05],
   boost: [0, -0.4, -0.08], bolt: [0.05, -0.35, 0.06], rush: [0, -0.3, 0], patang: [0, -0.3, 0.12], hyper: [0.38, 0.2, 0.1], rickshaw: [0.24, -0.62, 0], cycle: [0.08, -0.5, 0.05], skip: [0, -0.35, 0.08],
-  cap: [0.12, -0.45, -0.06],
+  chirag: [0.2, -0.22, 0.04], cap: [0.12, -0.45, -0.06],
   trophy: [0.18, -0.3, 0.04], map: [0.1, -0.2, 0.04], scroll: [0, -0.35, 0.1], boxtruck: [0.32, -0.52, 0], boxroyal: [0.32, -0.52, 0]
 };
 let studio = null;
@@ -57,7 +57,17 @@ export function drawIcon(kind, { size = 192, lid = 0, face = false } = {}) {
   e.fillStyle = '#35091f';
   e.fillRect(0, 0, BIG, BIG);
   if (!face) { o.drawImage(edge, 0, 6); o.drawImage(edge, 0, 0); }
-  o.drawImage(renderer.domElement, 0, 0);
+  // Print finish: light falling from the top left, a warm shadow underneath
+  const art = sheet(), a = art.getContext('2d');
+  a.filter = 'saturate(1.18) contrast(1.05)';
+  a.drawImage(renderer.domElement, 0, 0);
+  a.filter = 'none';
+  a.globalCompositeOperation = 'source-atop';
+  const glow = a.createRadialGradient(BIG * 0.3, BIG * 0.2, 0, BIG * 0.3, BIG * 0.2, BIG * 0.62), dusk = a.createLinearGradient(0, BIG * 0.5, 0, BIG);
+  glow.addColorStop(0, 'rgba(255,255,255,.2)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+  dusk.addColorStop(0, 'rgba(90,10,50,0)'); dusk.addColorStop(1, 'rgba(90,10,50,.38)');
+  for (const f of [glow, dusk]) { a.fillStyle = f; a.fillRect(0, 0, BIG, BIG); }
+  o.drawImage(art, 0, 0);
   const small = Object.assign(document.createElement('canvas'), { width: size, height: size }), s = small.getContext('2d');
   s.imageSmoothingQuality = 'high';
   s.drawImage(out, 0, 0, size, size);

@@ -16,7 +16,7 @@ export const newPlayerId = () => [...crypto.getRandomValues(new Uint8Array(16))]
 export const loadBoard = (period, id) => call(`?period=${period}`, { headers: id ? { 'x-player': id } : {} });
 
 /** `career` marks a best from before joining, which must not count for this week. */
-export const submitScore = (profile, { score, distance, career = false }, player = profile.player) =>
-  send('POST', { ...player, score: Math.floor(score), distance, runner: profile.cosmetics.selected, career });
+export const submitScore = (profile, { score, distance, career = false, daily = false }, player = profile.player) =>
+  send('POST', { ...player, score: Math.floor(score), distance, runner: profile.cosmetics.selected, career, daily });
 
 export const leaveBoard = (id) => send('DELETE', { id });

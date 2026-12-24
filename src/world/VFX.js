@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { localToWorld } from '../game/DirectionSystem.js';
 
 const _dummy = new THREE.Object3D();
 const _col = new THREE.Color();
@@ -343,14 +344,16 @@ export class VFX {
   }
 
   /** Crisp cyan-gold speed sparks when grazing/vaulting oncoming vehicles or hazards! */
-  nearMissBurst(x, y, z, sideSign = 0) {
+  nearMissBurst(x, y, z, sideSign = 0, heading = 0) {
+    const o = localToWorld(0, 0, heading, 0, 0), s = localToWorld(0, 0, heading, 0, 1), f = localToWorld(0, 0, heading, 1, 0);   // the street's own axes
+    const sx = s.x - o.x, sz = s.z - o.z, fx = f.x - o.x, fz = f.z - o.z;
     for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
+      const a = (i / 10) * Math.PI * 2, across = Math.cos(a) * 2.4 + sideSign * 2.2, back = -2.2 - Math.random() * 2.0;
       this._spawn(
-        x + sideSign * 0.25, y + 0.65 + Math.random() * 0.4, z,
-        Math.cos(a) * 2.4 + sideSign * 2.2,
+        x + sx * sideSign * 0.25, y + 0.65 + Math.random() * 0.4, z + sz * sideSign * 0.25,
+        sx * across + fx * back,
         1.2 + Math.random() * 1.8,
-        -2.2 - Math.random() * 2.0,
+        sz * across + fz * back,
         i % 2 === 0 ? 0x38bdf8 : 0xfef08a,
         0.28,
         1.0, 0.8, 1.85, 4.2

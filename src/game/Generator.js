@@ -1,6 +1,7 @@
 import { CONFIG, beatForDistance, bandForDistance } from '../core/Config.js';
 import { Rng } from '../core/Rng.js';
 import { TEMPLATES, RISK_TEMPLATES, FALLBACK_TEMPLATE } from './segments.js';
+import { pieceRows } from './SetPieces.js';
 import { validateTemplate, validateSeam } from './validator.js';
 
 /**
@@ -61,7 +62,8 @@ export class Generator {
     let reason = null;
 
     if (isFork) this.stats.forks++;
-    const pool = this.candidates(beat, band, risk);
+    // A set piece brings its own street
+    const pool = pieceRows(distance)?.map((t) => ({ ...t })) || this.candidates(beat, band, risk);
     // Try up to 10 weighted draws with seeded 3-lane permutation and occasional
     // traffic thinning so cars arrive in random solo/staggered waves as well as convoys.
     for (let attempt = 0; attempt < 10 && !chosen; attempt++) {

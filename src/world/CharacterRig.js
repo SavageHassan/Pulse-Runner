@@ -474,6 +474,18 @@ function resolveClips(names) {
   return out;
 }
 
+
+let glowTex = null;
+/** A soft pool of light. */
+function glowTexture() {
+  if (glowTex) return glowTex;
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = c.height = 64;
+  const g = x.createRadialGradient(32, 32, 4, 32, 32, 32);
+  g.addColorStop(0, '#fff'); g.addColorStop(0.55, '#777'); g.addColorStop(1, '#000');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return (glowTex = new THREE.CanvasTexture(c));
+}
 export class CharacterRig {
   /**
    * @param {object} gltf        loaded glTF (shared; the scene is cloned)
@@ -995,6 +1007,15 @@ export class CharacterRig {
     cyc.visible = false;
     this.tilt.add(cyc);
     this.cycleGear = cyc;
+    const lights = [[rickRoot, 1.5, 2.1], [cyc, 1.0, 1.9]].map(([ride, w, l]) => {
+      const light = new THREE.Mesh(new THREE.PlaneGeometry(w, l), new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }));
+      light.rotation.x = -Math.PI / 2;
+      light.position.y = 0.04;
+      light.visible = false;
+      ride.add(light);
+      return light;
+    });
+    this._ridePaint = { body: [rkGreen, cyRed], trim: [rkMagenta, cyGold], lights };
 
     // 4. Lahore Express / Rush Solar Supersonic Speed-Cone Aura
     this._boostAura = buildBoostSpeedAura();
@@ -2491,6 +2512,19 @@ export class CharacterRig {
     this.stateT = 0;
   }
 
+  /** Truck-art paint and road lights on both rides; no `body` means as they left the factory. */
+  setRidePaint({ body, trim, glow }) {
+    const p = this._ridePaint;
+    if (!p) return;
+    for (const m of [...p.body, ...p.trim]) m.userData.asli ??= [m.color.getHex(), m.emissive.getHex()];
+    for (const [list, c] of [[p.body, body], [p.trim, trim]]) for (const m of list) {
+      m.color.set(c || m.userData.asli[0]);
+      m.emissive.set(c || m.userData.asli[1]);
+    }
+    this._painted = !!body;
+    for (const l of p.lights) { l.visible = !!glow; if (glow) l.material.color.set(glow); }
+  }
+
   setPowerGear(flags = {}) {
     this._powerFlags = flags;
   }
@@ -3194,7 +3228,7 @@ export class CharacterRig {
       if (merged.shield) this._shieldAura.update(now, dt);
     }
     if (ridingRickshaw && !this._wasRidingRickshaw) {
-      this._rickVariant = ((this._rickVariant ?? -1) + 1) % 2;
+      this._rickVariant = this._painted ? 0 : ((this._rickVariant ?? -1) + 1) % 2;   // paint goes on the truck-art one
       if (this._rickLahore) this._rickLahore.visible = (this._rickVariant === 0);
       if (this._rickVintage) this._rickVintage.visible = (this._rickVariant === 1);
     }

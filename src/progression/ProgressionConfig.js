@@ -361,7 +361,7 @@ export const MEDALS = [
     id: 'power_player',
     title: 'Power Player',
     category: 'skill',
-    description: 'Activate magnets, shields, boots, jetpacks, and boosts across your runs.',
+    description: 'Activate magnets, shields, boots, flying carpets, and boosts across your runs.',
     unit: 'uses',
     stat: 'totalPowerUpsUsed',
     mode: 'lifetime',

@@ -16,6 +16,7 @@ const _lit = new THREE.Color(0xffd58a);
 
 let matte = null;
 let glass = null;
+let painted = null;
 function sharedMats() {
   if (!matte) {
     matte = surfaceDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.0 }));
@@ -57,6 +58,14 @@ function bakeColors(geo, base, isGlass) {
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
 }
 
+/** Merged lamps share one material: make each glow in its own vertex colour, not white. */
+export function glowOwnColor(mat) {
+  mat.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vColor.rgb;');
+  };
+  return mat;
+}
+
 /**
  * Merge the meshes under `root` that already share a material, leaving everything
  * else alone. For props whose exact materials matter; animated parts must not be
@@ -87,14 +96,15 @@ export function mergeByMaterial(root) {
   return root;
 }
 
-/** `keep` lists materials that change at runtime and so must survive as themselves. */
-export function bakeStatic(root, { singleMesh = false, shadow = false, keep = [] } = {}) {
+/** `keep` lists materials that change at runtime and so must survive as themselves; `smooth` is painted metal, without brick or plaster. */
+export function bakeStatic(root, { singleMesh = false, shadow = false, keep = [], smooth = false } = {}) {
   root.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
   const rel = new THREE.Matrix4();
   const buckets = new Map();
   const push = (mat, geo) => { if (!buckets.has(mat)) buckets.set(mat, []); buckets.get(mat).push(geo); };
   const mats = sharedMats();
+  const body = !smooth ? mats.matte : (painted ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 }));
 
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.geometry || !obj.material) return;
@@ -107,7 +117,7 @@ export function bakeStatic(root, { singleMesh = false, shadow = false, keep = []
     if (own) { push(m, geo); return; }
     const isGlass = (m.metalness || 0) >= 0.2 && (m.roughness ?? 1) < 0.3;
     if (!m.vertexColors) bakeColors(geo, m.color, isGlass);
-    push(isGlass && !singleMesh ? mats.glass : mats.matte, geo);
+    push(isGlass && !singleMesh && !smooth ? mats.glass : body, geo);
   });
 
   root.clear();

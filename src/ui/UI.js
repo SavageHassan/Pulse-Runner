@@ -1,14 +1,15 @@
 import { renderMedalSvg } from './ProgressionArt.js';
 import { t, applyStaticStrings } from './i18n.js';
 import { COSMETICS, UNLOCK_HOW, cosmeticById, characterMeta, unlockProgress } from '../game/Cosmetics.js';
-import { POWERUPS, POWERUP_IDS, upgradeCost } from '../game/Powerups.js';
+import { CHIRAGS, POWERUPS, POWERUP_IDS, upgradeCost } from '../game/Powerups.js';
 import { MAX_MULTIPLIER, MISSIONS, PER_LEVEL, multiplierOf } from '../game/Missions.js';
 import { leaveBoard, loadBoard, newPlayerId, submitScore } from '../core/Scores.js';
 import { dailyStreak, dayKey } from '../game/Goals.js';
 import { ART_ASSETS } from '../world/ArtAssets.js';
-import { BOOSTS, BOXES, KITES, PACK, RIDES, boostPrice, dealOf, skipPrice, skippable } from '../game/Shop.js';
+import { BOOSTS, BOXES, HORNS, KITES, PACK, PAINTS, RIDES, boostPrice, dealOf, skipPrice, skippable } from '../game/Shop.js';
 import { MENU_ART } from '../world/MenuArt.js';
 import { logoSvg } from './Brand.js';
+import { shareRun } from './ShareCard.js';
 import { STORY_PANELS } from '../world/StoryArt.js';
 import { LAHORE_NODES, LAHORE_NODE_LIST, renderLahoreMiniMap, renderFullLahoreMap } from '../world/LahoreMap.js';
 import { picture, svgIcon } from './Icons.js';
@@ -21,7 +22,7 @@ const boxPic = (kind, size) => `<span class="box-pic">${picture(`box${kind}`, si
 /** Which sound a tap makes. Null where the action has its own (buying, boosts) or nothing was pressed. */
 export function tapSound(target) {
   const b = target.closest('button, a[href], select, summary, input, [role="button"]');
-  if (!b || b.disabled || b.matches('#btn-dash, #btn-ride, [data-boost], #shop-body .sh-buy, input[type=text], .boot *')) return null;
+  if (!b || b.disabled || b.matches('#btn-dash, #btn-ride, [data-boost], [data-wish], #shop-body .sh-buy, input[type=text], .boot *')) return null;
   if (b.matches('[aria-label="Close"], .btn-quiet, .cs-skip, #btn-skip-intro') || /back|close|quit|home/.test(b.id)) return 'uiBack';
   if (b.matches('.btn-primary, .ss-play-hero, .ss-tap-zone, #rm-pick, .pz-out .sh-buy') || /again|revive|claim|run$/.test(b.id)) return 'uiGo';
   if (b.matches('[data-tab], .prog-tab, [role=tab], select, input')) return 'uiTab';
@@ -121,13 +122,13 @@ export class UI {
       if (b) { const [act, arg] = JSON.parse(b.dataset.act); this.bus.emit(`ui:${act}`, arg); }
     });
     // Pressed, not clicked: a run does not wait for the finger to lift
-    $('start-boosts').addEventListener('pointerdown', (e) => { const b = e.target.closest('[data-boost]'); if (b) { e.stopPropagation(); this.bus.emit('ui:useBoost', b.dataset.boost); } });
+    $('start-boosts').addEventListener('pointerdown', (e) => { const b = e.target.closest('button'); if (b) { e.stopPropagation(); this._tapOffer(b); } });
     $('btn-ride').addEventListener('pointerdown', (e) => { e.stopPropagation(); this.bus.emit('ui:useBoost', 'ride'); });
     window.addEventListener('keydown', (e) => {
       if (e.repeat || e.target.matches?.('input')) return;
       if (e.code === 'KeyR') this.bus.emit('ui:useBoost', 'ride');
       const b = /^Digit[1-4]$/.test(e.code) && $('start-boosts').children[e.code[5] - 1];
-      if (b && !$('start-boosts').hidden) this.bus.emit('ui:useBoost', b.dataset.boost);
+      if (b && !$('start-boosts').hidden) this._tapOffer(b);
     });
     click('btn-shop-back', () => {
       const ret = this.shopReturn || 'home';
@@ -172,6 +173,9 @@ export class UI {
     click('btn-ranks', () => { this.show('ranks'); this._loadRanks('week'); });
     click('btn-ranks-back', () => this.show('home'));
     click('btn-ranks-week', () => this._loadRanks('week'));
+    click('btn-ranks-day', () => this._loadRanks('day'));
+    click('btn-daily-run', () => this.bus.emit('ui:dailyRun'));
+    click('btn-share', () => shareRun(this._lastResults, this._lastProfile).then((said) => said && this.toast(said, 'good')).catch(() => this.toast('COULD NOT MAKE THE PICTURE', 'warn')));
     click('btn-ranks-all', () => this._loadRanks('all'));
     click('btn-ranks-leave', () => this._leaveRanks());
     $('ranks-join').addEventListener('submit', (e) => { e.preventDefault(); this._joinRanks(); });
@@ -266,6 +270,13 @@ export class UI {
     const el = $('hud-word');
     el.setAttribute('aria-label', `Word hunt: ${word}, ${got.filter(Boolean).length} of ${word.length} letters`);
     el.innerHTML = [...word].map((c, i) => `<i${got[i] ? ' class="on"' : ''}>${c}</i>`).join('');
+  }
+
+  setChirags(n) {
+    const el = $('hud-chirag');
+    el.setAttribute('aria-label', `Chirags: ${n} of ${CHIRAGS} for a Flying Carpet`);
+    el.innerHTML = `${picture('chirag', 22)}<b>${n}/${CHIRAGS}</b>`;
+    el.classList.toggle('near', n === CHIRAGS - 1);
   }
 
   /** One-line lesson over the road; null clears it. */
@@ -808,7 +819,10 @@ export class UI {
       style: () => `<h3 class="sh-h">Kites</h3><div class="sh-grid">${Object.entries(KITES).map(([id, d]) => wear('kites', id, d, `<img class="sh-kite" src="${kitePicture(id)}" alt="">`, '#7cc7ef')).join('')}</div>
           <p class="footnote">Your runner steals it and carries it all the way. Mehki, the Cyber-Bot and Rex don't wear one on their backs.</p>
           <h3 class="sh-h">Rides</h3><div class="sh-grid">${Object.entries(RIDES).map(([id, d]) => wear('rides', id, d, picture(d.icon, 88), d.color, d.text)).join('')}</div>
-          <p class="footnote">This is what a Ride Pass gives you.</p>`,
+          <p class="footnote">This is what a Ride Pass gives you.</p>
+          <h3 class="sh-h">Ride paint and lights</h3><div class="sh-grid">${Object.entries(PAINTS).map(([id, d]) => wear('paints', id, d, `<i class="sh-paint" style="--b:${d.body || '#16a34a'};--t:${d.trim || '#ec4899'};--g:${d.glow || 'transparent'};--f:${d.tint || 'none'}">${picture('rickshaw', 72)}</i>`, d.body || '#7cc7ef')).join('')}</div>
+          <p class="footnote">Goes on the cycle and the rickshaw. Every bought paint lights up the road.</p>
+          <h3 class="sh-h">Horns</h3><div class="sh-grid">${Object.entries(HORNS).map(([id, d]) => wear('horns', id, d, svgIcon('horn', 64), '#f59e0b')).join('')}</div>`,
       upgrades: () => `<div class="sh-grid">${POWERUP_IDS.map((id) => {
         const d = POWERUPS[id], lv = profile.upgrades[id] || 1, price = upgradeCost(lv);
         return card(`#${d.color.toString(16).padStart(6, '0')}`, picture(id, 88), d.name, d.blurb,
@@ -840,6 +854,18 @@ export class UI {
     row.hidden = !ids.length;
     row.style.setProperty('--gone', `${left - 6}s`);
     row.innerHTML = ids.map((id, i) => `<button type="button" data-boost="${id}" style="--c:${BOOSTS[id].color}" aria-label="Use ${BOOSTS[id].name}">${picture(BOOSTS[id].icon, 48)}<i>${bag[id]}</i><b>${BOOSTS[id].name.replace(/ (Start|Booster|Trap Start)$/, '')}</b><kbd>${i + 1}</kbd></button>`).join('');
+  }
+
+  _tapOffer(b) { b.dataset.wish ? this.bus.emit('ui:wish', b.dataset.wish) : this.bus.emit('ui:useBoost', b.dataset.boost); }
+
+  /** The genie's three, in the same row. Null puts them away. */
+  setWishes(wishes, secs = 6) {
+    const row = $('start-boosts');
+    if (!wishes) { if (row.querySelector('[data-wish]')) { row.hidden = true; row.innerHTML = ''; } return; }
+    row.hidden = false;
+    row.classList.add('in');
+    row.style.setProperty('--gone', `${secs - 6}s`);
+    row.innerHTML = Object.entries(wishes).map(([id, w], i) => `<button type="button" data-wish="${id}" style="--c:${w.color}" aria-label="Wish for ${w.name}">${picture(w.icon, 48)}<b>${w.name}</b><kbd>${i + 1}</kbd></button>`).join('');
   }
 
   setRide(n, ride) {
@@ -905,16 +931,16 @@ export class UI {
   }
 
   // ------------------------------------------------------ online scores -----
-  setOnlineRank(rank) {
+  setOnlineRank(rank, today = false) {
     const el = $('res-online');
     el.hidden = !rank;
-    if (rank) el.innerHTML = `${svgIcon('trophy', 15)} You are number ${rank.toLocaleString()} online this week`;
+    if (rank) el.innerHTML = `${svgIcon('trophy', 15)} You are number ${rank.toLocaleString()} online ${today ? "on today's street" : 'this week'}`;
   }
 
   async _loadRanks(period) {
     this._period = period;
     const player = this._profile.player, list = $('ranks-list'), note = $('ranks-note');
-    for (const [id, p] of [['btn-ranks-week', 'week'], ['btn-ranks-all', 'all']]) $(id).setAttribute('aria-pressed', p === period);
+    for (const [id, p] of [['btn-ranks-day', 'day'], ['btn-ranks-week', 'week'], ['btn-ranks-all', 'all']]) $(id).setAttribute('aria-pressed', p === period);
     $('ranks-join').hidden = !!player.name;
     $('ranks-you').hidden = !player.name;
     $('ranks-name-shown').textContent = player.name;
@@ -926,7 +952,7 @@ export class UI {
       return;
     }
     if (this._period !== period) return;
-    note.textContent = board.players ? `${board.players.toLocaleString()} ${board.players === 1 ? 'runner' : 'runners'} ${period === 'week' ? 'this week' : 'so far'}` : 'Nobody is on the table yet. Be the first.';
+    note.textContent = board.players ? `${board.players.toLocaleString()} ${board.players === 1 ? 'runner' : 'runners'} ${{ day: "on today's street", week: 'this week', all: 'so far' }[period]}` : period === 'day' ? 'Nobody has run the daily street yet today. Be the first.' : 'Nobody is on the table yet. Be the first.';
     const row = (r) => {
       const li = document.createElement('li');
       li.className = `rk${r.me ? ' me' : ''}${r.rank <= 3 ? ` top${r.rank}` : ''}`;
