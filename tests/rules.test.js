@@ -61,3 +61,9 @@ test('a beaten officer starts on his feet and never sinks into the road', () => 
     for (let t = 0; t <= FALL_TIME; t += 0.05) assert.ok(officerFall(kind, t).up > 0.14 && beatPace(t) > 0.3 && beatPace(t) <= 1, `${kind} ${t}`);
   }
 });
+
+test('a diving officer stays in his own lane and is left behind', () => {
+  let fwd = 0;
+  for (let t = 0; t <= 0.6; t += 1 / 60) { const f = officerFall('late', t); fwd += f.carry / 60; assert.ok(f.side + 0.8 * Math.sin(f.pitch) * Math.sin(0.4) < 1.15, `${t}`); }
+  assert.ok(fwd < 0.36);   // under 60% of the ground the runner covers
+});

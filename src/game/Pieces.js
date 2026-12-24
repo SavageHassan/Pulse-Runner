@@ -87,7 +87,12 @@ export class Pieces {
       this.throwAt = 2.6;
       this.thrown = 0;
       this.side = this.g.runner.x > 0.5 ? LANE_X[0] : LANE_X[2];
-      this.x = this.to = this.side;
+      this.to = this.side;
+      // On screen already, he pulls out from where he is; otherwise he comes from behind the camera
+      const { warden: w, runner: r } = this.g, seen = w?.root.visible, yaw = HEADINGS[r.heading & 3].yaw;
+      const dx = seen ? w.root.position.x - r.worldX : 0, dz = seen ? w.root.position.z - r.worldZ : 0;
+      this.x = seen ? r.x + dx * Math.cos(yaw) - dz * Math.sin(yaw) : this.side;
+      this.back = seen ? -(dx * Math.sin(yaw) + dz * Math.cos(yaw)) : 8;
       this._mount();
       bus.emit('sfx', 'horn');
       ui.arcadePop?.('CHACHA ON HIS 125!', 'warn');
@@ -151,10 +156,13 @@ export class Pieces {
   _chase(dt) {
     const g = this.g, r = g.runner, w = g.warden, v = r.effSpeed || r.speed, left = (this.on.end - r.z) / v;
     const out = left < 1.3;   // his tank runs dry and he drops back
-    const ahead = -8 + (LEAD + 8) * smooth(this.t / 1.7) - (LEAD + 9) * smooth((1.3 - left) / 1.3);
+    const ahead = -this.back + (LEAD + this.back) * smooth(this.t / 1.7) - (LEAD + 9) * smooth((1.3 - left) / 1.3);
     if (out) this.to = Math.abs(r.x - LANE_X[0]) > Math.abs(r.x - LANE_X[2]) ? LANE_X[0] - 0.4 : LANE_X[2] + 0.4;
     const dx = this.to - this.x;
     this.x += dx * (1 - Math.exp(-4.5 * dt));
+    // Drawing level he gives the runner room, on the side he is already on
+    const gap = this.x - r.x;
+    if (Math.abs(ahead) < 2.6 && Math.abs(gap) < 1.3) this.x = r.x + (Math.sign(gap) || Math.sign(this.side)) * Math.min(1.3, Math.abs(gap) + 9 * dt);
     if (w) {
       const at = this._at(ahead, this.x, 0);
       w.root.visible = true;

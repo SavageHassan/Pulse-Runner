@@ -109,8 +109,8 @@ export function runBoot() {
     async follow(g) {
       game = g;
       show(12);
-      // shortcut: after 25 s let the player in anyway; stand-ins are drawn for whatever is still missing
-      await Promise.race([g.ready, new Promise((r) => setTimeout(r, 25000))]);
+      // shortcut: after 60 s let the player in anyway; stand-ins are drawn for whatever is still missing
+      await Promise.race([g.ready, new Promise((r) => setTimeout(r, 60000))]);
       show(100);
       ready = true;
       $('boot-go').classList.add('on');

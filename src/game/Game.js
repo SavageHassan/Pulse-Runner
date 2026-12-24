@@ -119,7 +119,7 @@ export class Game {
     if (this.isSoftwareGl && this.profile.settings.quality === 'auto') {
       this.quality = CONFIG.quality.low;
     }
-    this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, this.quality.pixelRatioCap));
+    this.renderer.setPixelRatio(this._pixelRatio(this.quality));
     this.renderer.shadowMap.enabled = this.quality.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -177,17 +177,25 @@ export class Game {
     if (this._waiting) return;
     this._waiting = true;
     this.audio.unlock().catch(() => {});   // must happen inside the tap
-    if (!this._castIn) {
+    if (!this._allIn) {
       this.ui.toast(t('toast.loading'), 'ghost');
-      await Promise.race([this._castReady, new Promise((r) => setTimeout(r, 15000))]);
+      await Promise.race([this.ready, new Promise((r) => setTimeout(r, 30000))]);
     }
     this._waiting = false;
     if (this.state !== STATE.RUN) this.startRun();
   }
 
+  /** A phone is held close and has few pixels to fill, so it is drawn finer than a desktop window. */
+  _pixelRatio(q) {
+    const phone = Math.min(screen.width, screen.height) < 500;
+    return Math.min(globalThis.devicePixelRatio || 1, phone ? q.phoneRatioCap : q.pixelRatioCap);
+  }
+
   _resolveQuality() {
     const pref = this.profile.settings.quality;
     if (pref !== 'auto') return CONFIG.quality[pref] || CONFIG.quality.medium;
+    // Safari hides the memory size, so a good iPhone used to pass for a weak phone. 3x screens are the Pro and Plus kind.
+    if (/^Apple/.test(navigator.vendor) && navigator.maxTouchPoints > 1) return devicePixelRatio >= 3 ? CONFIG.quality.high : CONFIG.quality.medium;
     const mem = navigator.deviceMemory || 4;
     const cores = navigator.hardwareConcurrency || 4;
     if (mem <= 2 || cores <= 2) return CONFIG.quality.low;
@@ -274,9 +282,9 @@ export class Game {
     });
     // The shopkeeper is one of the crowd: rebuilt once their models are in
     const crowdReady = preloadCrowdModels().then(() => { if (this.state !== STATE.RUN) this._buildOpeningStall(); });
-    this._castReady = Promise.allSettled([rigsReady, wardenReady, crowdReady]).then(() => { this._castIn = true; });
+    this._castReady = Promise.allSettled([rigsReady, wardenReady, crowdReady]);
     /** Everyone and everything is loaded and has been drawn once. */
-    this.ready = Promise.allSettled([this._castReady, dropInsReady]).then(() => this._warmGpu());
+    this.ready = Promise.allSettled([this._castReady, dropInsReady]).then(() => { this._warmGpu(); this._allIn = true; });
 
     // The pursuer is a wild animal, not a second courier. It exists from the
     // first frame rather than waiting on any model load.
@@ -857,6 +865,8 @@ export class Game {
         this.audio.resume();
       }
     });
+    // iOS may refuse to bring the sound back until the next touch
+    globalThis.addEventListener('pointerdown', () => { if (this.state !== STATE.PAUSE) this.audio.resume(); });
     globalThis.addEventListener('pagehide', () => { this.store.flushIfPending(); this.audio.suspend(); });
     globalThis.addEventListener('blur', () => { if (this.state === STATE.RUN) this.pause(); });
   }
@@ -922,7 +932,7 @@ export class Game {
     const q = this._resolveQuality();
     if (q !== this.quality) {
       this.quality = q;
-      this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, q.pixelRatioCap));
+      this.renderer.setPixelRatio(this._pixelRatio(q));
       this.renderer.shadowMap.enabled = q.shadows;
       this.env?.setQuality(q);
       this.track?.setQuality(q);
@@ -1859,7 +1869,7 @@ export class Game {
 
     // Periodic dynamic flank intercept from side alleyways / corners!
     if (alive && runner.z > (this._nextFlankDistance || 260) && !this.flankState && !inOpening) {
-      const block = findBlock((a, b) => this.track.crossings(a, b), runner.z, runner.targetLane);
+      const block = this._findBlock();
       // Nowhere fair to stand yet: look again a few strides on
       this._nextFlankDistance = runner.z + (block ? 170 + Math.random() * 130 : 12);
       if (block) this._triggerFlankOfficer('periodic', Math.sign(LANE_X[block.lane]) || (Math.random() > 0.5 ? 1 : -1), 'STOP RIGHT THERE!', block);
@@ -1989,7 +1999,8 @@ export class Game {
       if (f) {
         // It remembers metres run and place across the street: the street itself turns
         const on = f.z - runner.segZStart, at = on >= 0 ? localToWorld(runner.segOriginX, runner.segOriginZ, runner.heading, on, f.x) : trailAt(this.chaseTrail, f.z);
-        this.ghostCourier.root.visible = !!at && Math.abs(f.z - runner.z) < 60;
+        // Not in the opening scene, and never drawn through the runner's own body
+        this.ghostCourier.root.visible = !!at && !inOpening && Math.abs(f.z - runner.z) < 60 && Math.hypot(at.x - runner.worldX, at.z - runner.worldZ) > 1.2;
         if (at) this.ghostCourier.root.position.set(at.x, f.y, at.z);
         this.ghostCourier.root.rotation.y = HEADINGS[runner.heading & 3].yaw;
         this.ghostCourier.update(dt, { speed: runner.speed, mode: ghostModeName(f.state), lean: 0, y: f.y, groundY: 0 });
@@ -2403,6 +2414,15 @@ export class Game {
       obj.position.y = 0;
       return dt > 0.0001 ? step / dt : 0;
     };
+    // Across the street they keep to the very path the runner took past each car; easing cut the corner through its boot
+    const keepPath = (obj, tx, tz, ahead, side) => {
+      const lag = (tx - obj.position.x) * Math.sin(cyaw) + (tz - obj.position.z) * Math.cos(cyaw);
+      const q = inOpening ? null : trailAt(this.chaseTrail, wantDist + ahead - Math.max(0, lag));
+      if (!q) return;
+      const off = ((q.x - obj.position.x) * clx + (q.z - obj.position.z) * clz + side) * Math.min(1, dt * 20);
+      obj.position.x += clx * off;
+      obj.position.z += clz * off;
+    };
 
     if (w) {
       {
@@ -2414,6 +2434,7 @@ export class Game {
         const rSpd = r.effSpeed || r.speed || 10;
         const maxCatchSpd = Math.max(11.0, rSpd * (pullingAhead ? 0.92 : 1.18) + (stumbling ? 9 : 0));   // a trip is his chance
         const actualWSpd = moveClamped(w.root, tx, tz, maxCatchSpd, hot || inIntro ? 13 : 7.6);
+        keepPath(w.root, tx, tz, 0, 0);
         const wdx = tx - w.root.position.x;
         const wdz = tz - w.root.position.z;
         const wWantYaw = (inOpening && Math.hypot(wdx, wdz) > 0.55) ? Math.atan2(wdx, wdz) : cyaw;
@@ -2436,6 +2457,7 @@ export class Game {
         const rSpd = r.effSpeed || r.speed || 10;
         const maxCatchSpd = Math.max(11.6, rSpd * (pullingAhead ? 0.96 : 1.22) + (stumbling ? 9 : 0));
         const actualPSpd = moveClamped(p.root, pxTarget, pzTarget, maxCatchSpd, hot || inIntro ? 13 : 7.6);
+        keepPath(p.root, pxTarget, pzTarget, 0.48, -0.82);
         const pdx = pxTarget - p.root.position.x;
         const pdz = pzTarget - p.root.position.z;
         const pWantYaw = (inOpening && Math.hypot(pdx, pdz) > 0.55) ? Math.atan2(pdx, pdz) : cyaw;
@@ -2570,7 +2592,8 @@ export class Game {
     if (!this.flankOfficer) return;
     if (pieceAt(this.runner.z) || pieceAt(this.runner.z + 80)) return;   // not in the middle of a set piece
     this._standOfficer();
-    block ||= findBlock((a, b) => this.track.crossings(a, b), this.runner.z, this.runner.targetLane);
+    block ||= this._findBlock();
+    if (!block) return;   // nowhere fair to stand: without a lane of his own he ran into the runner
 
     const side = sideSign || (Math.random() > 0.5 ? 1 : -1);
     const runner = this.runner;
@@ -2685,6 +2708,8 @@ export class Game {
       stance, inLane: Math.abs(r.x - LANE_X[lane]) < 0.95, sliding: r.sliding, y: r.y,
       smashing: p.boost || p.rickshaw || p.cycle, flying: p.jetpack, safe: r.invulnT > 0, changedFrom: fs.dodgedAt
     });
+    // Body to body: he reels off to the other side instead of standing in the runner
+    if (Math.abs(r.x - LANE_X[lane]) < 0.95) fs.shove = Math.sign(LANE_X[lane] - LANE_X[out]);
     if (how === 'caught') { r.hitOfficer(out); return; }
     if (!how) return;
     this.runBlocks++;
@@ -2722,7 +2747,7 @@ export class Game {
   _updateBeaten(fs, dt) {
     const o = this.flankOfficer, r = this.runner, f = officerFall(fs.how, fs.t += dt);
     fs.fwd += f.carry * (r.effSpeed || r.speed) * dt;
-    const yaw = HEADINGS[fs.heading & 3].yaw, dive = fs.how === 'late' ? fs.towards * 0.9 : 0;
+    const yaw = HEADINGS[fs.heading & 3].yaw, dive = fs.how === 'late' ? fs.towards * 0.4 : 0;
     const face = fs.how === 'late' ? yaw + dive : yaw + Math.PI;
     const at = localToWorld(fs.originX, fs.originZ, fs.heading, fs.curZ + fs.fwd - fs.zStart, fs.latX + f.side * fs.towards);
     // Turned about his middle, so the feet go round it
@@ -2737,6 +2762,12 @@ export class Game {
     o.root.visible = false;
     fs.active = false;
     this.flankState = null;
+  }
+
+  /** A spot clear of what stands in the road and of every car still driving down to it. */
+  _findBlock() {
+    const { track, runner } = this;
+    return findBlock((a, b) => [...track.crossings(a, b), ...track.activeTrams.filter((c) => c.minZ - 3 <= b && c.z + 3 >= a)], runner.z, runner.targetLane);
   }
 
   _standOfficer() {
@@ -2947,10 +2978,11 @@ export class Game {
         // Where they were when they last left his lane
         if (Math.abs(r.targetLane - fs.block.lane) > 0) fs.dodgedAt ??= fs.curZ - r.z; else fs.dodgedAt = undefined;
       }
-      if (fs.block && r.z >= fs.curZ - 0.5) { this._meetRoadBlock(fs, wp); if (fs.phase === 'beaten') return; }
+      // Before the turn below, or a fast frame could skip the meeting and he ran through them
+      if (fs.block && r.z >= fs.curZ - 0.9) { this._meetRoadBlock(fs, wp); if (fs.phase === 'beaten') return; }
 
       // When runner closes on the intercept line, plant & pivot into chase with a dust skid
-      if (r.z >= fs.curZ - 0.6) {
+      if (r.z >= fs.curZ - 0.9) {
         fs.phase = 'pivot';
         fs.pivotTimer = PIVOT;
         fs.pivotTargetYaw = hYaw;
@@ -2969,8 +3001,9 @@ export class Game {
       const pivotK = 1 - Math.max(0, fs.pivotTimer / PIVOT);
       // Off the way the runner went, faster the further round he has turned
       const forwardPush = 7.2 * pivotK * pivotK;
-      const moveX = Math.sin(fs.pivotTargetYaw) * forwardPush * safeDt;
-      const moveZ = Math.cos(fs.pivotTargetYaw) * forwardPush * safeDt;
+      const aside = (fs.shove || 0) * 2.8 / PIVOT * (1 - pivotK);   // 1.4 m by the end of the turn
+      const moveX = (Math.sin(fs.pivotTargetYaw) * forwardPush + Math.cos(fs.pivotTargetYaw) * aside) * safeDt;
+      const moveZ = (Math.cos(fs.pivotTargetYaw) * forwardPush - Math.sin(fs.pivotTargetYaw) * aside) * safeDt;
       const [nx, nz] = giveWay(fs.prevX + moveX, fs.prevZ + moveZ, fs.pivotTargetYaw);
 
       const yawDelta = shortestAngleDelta(fs.curYaw, fs.pivotTargetYaw);
@@ -3069,11 +3102,11 @@ export class Game {
   /** Height to aim at so the top of the runner's head sits just under the logo. */
   _headBelowLogo(h) {
     const size = `${window.innerWidth}x${h}`;
-    if (this._logoFor !== size) {
+    // Looked at again now and then: the notch margin and the fonts settle after the first frame
+    if (this._logoFor !== size || this.frame % 30 === 0) {
       const box = document.getElementById('home-logo')?.getBoundingClientRect();
-      if (!box?.height) return 1.30;   // another screen is up
-      this._logoFor = size;
-      this._logoBottom = box.bottom;
+      if (box?.height) { this._logoFor = size; this._logoBottom = box.bottom; }
+      else if (!this._logoBottom) return 1.30;   // another screen is up
     }
     const top = (characterMeta(this.profile.cosmetics.selected).targetHeight || 1.64) + 0.06, metre = h / 2 / 1.93;
     return Math.max(1.0, Math.min(1.8, top - (h / 2 - this._logoBottom - 6) / metre));
@@ -3266,11 +3299,21 @@ export class Game {
       );
     }
 
-    if (this.profile.settings.quality !== 'auto' || this.state !== STATE.RUN) return;
+    // The opening does not count: a stutter while things settle is not the phone's pace
+    if (this.profile.settings.quality !== 'auto' || this.state !== STATE.RUN || this._rateHeld || this.openingT > 0) { this.lowFpsFor = 0; return; }
     if (avg < CONFIG.perf.lowFpsThreshold) {
       this.lowFpsFor += dtRaw;
       if (this.lowFpsFor > CONFIG.perf.lowFpsSeconds) {
         this.lowFpsFor = 0;
+        // The last step down gained nothing: the phone itself holds the rate (Low Power Mode is 30), so give the picture back
+        if (performance.now() - this._droppedAt < 8000 && avg < this._fpsAtDrop * 1.08) {
+          this._rateHeld = true;
+          this._setLiveQuality(this._qualityBeforeDrop);
+          return;
+        }
+        this._fpsAtDrop = avg;
+        this._droppedAt = performance.now();
+        this._qualityBeforeDrop = this.quality;
         const order = [CONFIG.quality.high, CONFIG.quality.medium, CONFIG.quality.low];
         const i = order.indexOf(this.quality);
         if (i === order.length - 1) {
@@ -3278,12 +3321,7 @@ export class Game {
           // rebuilt every material at once, a freeze of over a second mid-run.
           if (this.renderer.getPixelRatio() > 0.75) { this.renderer.setPixelRatio(0.75); this.resize(); }
         } else if (i >= 0 && i < order.length - 1) {
-          this.quality = order[i + 1];
-          this.renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, this.quality.pixelRatioCap));
-          this.env.setQuality(this.quality, true);
-          this.track.setQuality(this.quality);
-          this.post?.setQuality(this.quality);
-          this.resize();
+          this._setLiveQuality(order[i + 1]);
           log.warn(`frame pacing low (${avg.toFixed(0)} fps) — dropped to ${this.qualityName()} quality`);
           this.ui.toast('GRAPHICS LOWERED', 'warn');
         }
@@ -3291,6 +3329,17 @@ export class Game {
     } else {
       this.lowFpsFor = Math.max(0, this.lowFpsFor - dtRaw);
     }
+  }
+
+  /** Change tier mid-run without rebuilding any material. */
+  _setLiveQuality(q) {
+    this.quality = q;
+    this.renderer.setPixelRatio(this._pixelRatio(q));
+    this.env.setQuality(q, true);
+    this.track.setQuality(q);
+    this.post?.setQuality(q);
+    this.resize();
+    this.frameTimes.length = 0;
   }
 
   qualityName() {

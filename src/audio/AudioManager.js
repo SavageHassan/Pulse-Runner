@@ -36,7 +36,7 @@ export class AudioManager {
     if (!AC) { this.failed = true; log.warn('WebAudio unavailable — running silent'); return false; }
     try {
       this.ctx ??= new AC();
-      if (this.ctx.state === 'suspended') await this.ctx.resume();
+      if (this.ctx.state !== 'running') await this.ctx.resume();
       if (this.ready) return true;   // a second tap got here while the first was waiting
 
       const comp = this.ctx.createDynamicsCompressor();   // music and effects together never clip
@@ -80,7 +80,7 @@ export class AudioManager {
   /** @param {'run'|'menu'} track */
   async startMusic(track = 'run') {
     if (!this.ready) return;
-    if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     if (this.musicOn && this.track === track) return;
     this.stopMusic(0.25);
     this.musicOn = true;
@@ -180,7 +180,8 @@ export class AudioManager {
     if (this.ready && this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
   }
   resume() {
-    if (this.ready && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    // An iPhone says 'interrupted', not 'suspended', after a call or a spell in another app
+    if (this.ready && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
   }
   dispose() {
     try { this.ctx?.close(); } catch { /* ignore */ }

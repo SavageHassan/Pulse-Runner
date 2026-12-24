@@ -732,7 +732,7 @@ export class UI {
     if (!el) return;
     el.classList.toggle('active', !!active);
     el.innerHTML = active
-      ? `${svgIcon('rush', 14)} LAHORE RUSH 2X!`
+      ? `${svgIcon('rush', 14)} RUSH 2X!`
       : `${svgIcon('rush', 14)} ${Math.floor(pct)}%`;
   }
 
@@ -948,6 +948,7 @@ export class UI {
     list.replaceChildren();
     let board;
     try { board = await loadBoard(period, player.id); } catch (e) {
+      $('ranks-join').hidden = true;   // nothing to join
       if (this._period === period) note.textContent = e.said || 'The score table cannot be reached right now. Your runs still count on this device.';
       return;
     }
