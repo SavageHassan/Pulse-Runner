@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LANE_X } from '../core/Config.js';
 import { HEADINGS, localToWorld } from './DirectionSystem.js';
+import { GIFTS, genieGift, stock } from './Shop.js';
 import { pieceAt, rivalKites, throwLanes } from './SetPieces.js';
 import { LAHORE_CROWD } from '../world/LahoreCrowd.js';
 import { buildPatang } from '../world/Patang.js';
@@ -8,12 +9,7 @@ import { buildChappal, buildGenie, buildKiteSky, buildMatka, buildTarget } from 
 
 const smooth = (v) => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k); };
 const LEAD = 6, FLIGHT = 0.8, WARN = 1.15;   // metres Chacha rides ahead; seconds a chappal flies; seconds you see where it will land
-const SKY = 70, WISH_TIME = 5;
-export const WISHES = {
-  carpet: { name: 'Carpet', icon: 'jetpack', color: '#c026d3' },
-  coins: { name: '300 Coins', icon: 'coin', color: '#e0a010' },
-  double: { name: '2x Score', icon: 'double', color: '#e5398c' }
-};
+const SKY = 70, WISH_TIME = 2;
 
 /** Plays the set pieces that need more than a street: Basant, Chacha's bike chase, and the genie. */
 export class Pieces {
@@ -46,7 +42,7 @@ export class Pieces {
   reset() {
     this._stop();
     this.cuts = this.chases = 0;
-    this.wishT = this.genieT = 0;
+    this.wishT = this.genieT = this.giftT = 0;
     if (this.genie) this.genie.visible = false;
   }
 
@@ -281,34 +277,41 @@ export class Pieces {
   }
 
   // ------------------------------------------------------------ the genie ---
-  /** Out of the last lamp: three wishes on screen, one of them granted. */
+  /** Out of the last lamp: gifts flick past on screen, and he hands over the one they stop on. */
   summon() {
     this.build();
     this.wishT = WISH_TIME;
     this.genieT = 0;
-    this.g.ui.setWishes(WISHES, WISH_TIME);
-    this.g.ui.showOfficerCallout?.('KYA HUKUM HAI MERE AAQA? AIK KHWAHISH!', 'CHIRAG KA JINN');
+    this.g.ui.showOfficerCallout?.('KYA HUKUM HAI MERE AAQA?', 'CHIRAG KA JINN');
   }
 
-  wish(id) {
-    if (!(this.wishT > 0) || !WISHES[id]) return false;
-    const g = this.g;
+  _grant() {
+    const g = this.g, gift = genieGift((id) => g.power.adds(id));
     this.wishT = 0;
     this.genieT = Math.max(this.genieT, 90);   // off in a puff
-    g.ui.setWishes(null);
-    if (id === 'coins') { this._pay(300, 0); g.ui.arcadePop?.('+300 COINS!', 'gold'); }
-    else { g.power.grant(id === 'carpet' ? 'jetpack' : 'double'); g.power.collected--; g.bus.emit('sfx', 'pb'); }
-    if (id === 'carpet') { g._skyCoins(); g.ui.arcadePop?.('FLYING CARPET!', 'combo'); }
-    return true;
+    g.ui.setGift(gift, true);
+    this.giftT = 1.8;
+    if (gift.coins) this._pay(gift.coins, 0);
+    else {
+      if (gift.power) { g.power.grant(gift.power); g.power.collected--; }
+      else { stock(g.profile, gift.give); g.store.save(); }
+      g.bus.emit('sfx', 'pb');
+    }
+    if (gift.power === 'jetpack') g._skyCoins();
+    g.ui.arcadePop?.(`GENIE'S GIFT: ${gift.name.toUpperCase()}!`, 'combo');
+    g.ui.showOfficerCallout?.('YE LIJIYE, MERE AAQA!', 'CHIRAG KA JINN');
   }
 
   _genie(dt, alive) {
     const o = this.genie;
+    if (this.giftT > 0 && (this.giftT -= dt) <= 0) this.g.ui.setGift(null);
     if (!o || (!this.wishT && !o.visible)) return;
     if (this.wishT > 0) {
-      if (!alive) { this.wishT = 0; this.g.ui.setWishes(null); o.visible = false; return; }
+      if (!alive) { this.wishT = 0; this.g.ui.setGift(null); o.visible = false; return; }
       this.wishT -= dt / this.pace;   // counted in real seconds
-      if (this.wishT <= 0) { this.wishT = 0.01; this.wish('carpet'); }
+      const n = Math.floor((WISH_TIME - this.wishT) * 9);
+      if (n !== this._flick) this.g.ui.setGift(GIFTS[(this._flick = n) % GIFTS.length]);
+      if (this.wishT <= 0) this._grant();
     }
     this.genieT += dt;
     const leaving = this.genieT >= 90, k = leaving ? 1 - (this.genieT - 90) / 0.4 : smooth(this.genieT / 0.5);

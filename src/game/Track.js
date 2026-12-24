@@ -35,7 +35,7 @@ function outlined(obj, ratio) {
 const GATES = ['delhiGate', 'footbridge', 'neonArch'];
 
 /** Lamps per 48 m of street: about nine a kilometre, so five take most of one to find. */
-const CHIRAG_CHANCE = 0.3;
+const CHIRAG_CHANCE = 0.3, CHIRAG_GAP = 4;   // segments with none after each lamp, about one lamp in 350 m
 
 /**
  * Streams authored segments in front of the player and recycles them behind.
@@ -468,6 +468,7 @@ export class Track {
     this.activeCapsules.length = 0;
     this.activePowerups.length = 0;
     this.activeMysteryBoxes.length = 0;
+    this._chiragFrom = 0;
     this.activeWordLetters.length = 0;
     this._puBag.length = 0;
     this._puCooldown = 1;
@@ -847,13 +848,15 @@ export class Track {
   }
 
   _maybeChirag(seg, desc, rng) {
-    if (desc.index < 2 || !rng.chance(CHIRAG_CHANCE)) return;
+    if (desc.index < 2 || desc.index < (this._chiragFrom || 0) || !rng.chance(CHIRAG_CHANCE)) return;
     const busy = [...seg.powerups, ...(seg.mysteryBoxes || []), ...(seg.wordLetters || [])], options = [];
     for (let r = 2; r < ROWS_PER_SEGMENT - 1; r++) for (let l = 0; l < 3; l++) {
       const z = seg.zStart + (r + 0.5) * ROW_SPACING;
       if (cellRequirement(desc.rows[r][l]) === 'free' && !busy.some((b) => b.lane === l && Math.abs(b.z - z) < 1)) options.push({ r, l });
     }
-    if (options.length) this._placePowerup(seg, options[Math.floor(rng.next() * options.length)], 'chirag');
+    if (!options.length) return;
+    this._placePowerup(seg, options[Math.floor(rng.next() * options.length)], 'chirag');
+    this._chiragFrom = desc.index + 1 + CHIRAG_GAP;
   }
 
   _placePowerup(seg, spot, kind) {
@@ -895,7 +898,7 @@ export class Track {
     const spot = options[Math.floor(rng.next() * options.length)];
     const worldZ = seg.zStart + spot.r * ROW_SPACING + ROW_SPACING / 2;
 
-    const isBox = rng.chance(0.24);
+    const isBox = rng.chance(0.12);
     if (isBox) {
       const obj = this.pools.mysteryBox.acquire();
       obj.position.set(LANE_X[spot.l], 0.78, spot.r * ROW_SPACING + ROW_SPACING / 2);

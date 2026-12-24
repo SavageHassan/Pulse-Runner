@@ -2465,3 +2465,8 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 /* A phone has room for what matters in the run: the record is on the results, the ghost is on the street */
 @media (max-width:480px){#hud-best{display:none}.hud-top-2{gap:5px}.hud-top-2 .chip{padding-inline:7px}.hud-top-2:has(.chip-rush.active) .chip-ghost{display:none}}
 @media (max-width:380px){.hud-top-2 .chip-ghost{display:none}}
+
+.start-boosts:has(.gift){padding:0}
+.gift{position:relative;display:grid;place-items:center;width:84px;height:84px;border-radius:26px;background:linear-gradient(#3aa0ff,#1b4f9c);border:4px solid #fff3cf;box-shadow:0 0 0 3px #092427,0 8px 18px rgba(9,20,39,.45)}
+.gift.won{background:linear-gradient(#ffd95a,#e0801a);animation:giftWon .45s cubic-bezier(.2,1.8,.4,1)}
+@keyframes giftWon{from{scale:.6}}

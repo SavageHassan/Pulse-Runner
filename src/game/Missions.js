@@ -21,10 +21,10 @@ const ROWS = [
   ],
   [
     { text: 'Collect {v} coins in one run', field: 'capsules', from: 130, to: 1000 },
-    { text: 'Open {v} truck-art boxes', field: 'mysteryBoxes', from: 5, to: 50, total: true },
-    { text: 'Find {v} chirags', field: 'chirags', from: 5, to: 90, total: true },
+    { text: 'Open {v} truck-art boxes', field: 'mysteryBoxes', from: 3, to: 25, total: true },
+    { text: 'Find {v} chirags', field: 'chirags', from: 3, to: 40, total: true },
     { text: 'Find {v} word letters', field: 'letters', from: 12, to: 200, total: true },
-    { text: 'Pick up {v} power-ups in one run', field: 'powerups', from: 6, to: 20 },
+    { text: 'Pick up {v} power-ups in one run', field: 'powerups', from: 4, to: 14 },
     { text: 'Collect {v} coins in total', field: 'capsules', from: 1000, to: 40000, total: true },
     { text: 'Spell {v} words', field: 'words', from: 2, to: 30, total: true },
     { text: 'Snatch {v} snacks from stalls', field: 'snatches', from: 10, to: 150, total: true }

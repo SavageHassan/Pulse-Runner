@@ -51,6 +51,20 @@ export const BOXES = {
     { odds: 12, give: { head: 3 }, text: '3 Flying Carpet Starts' }, { odds: 8, give: { revive: 5 }, text: '5 Revives' }, { odds: 8, kite: true, text: 'A new kite, or 5,000 coins if you have them all' }] }
 };
 
+/** What the genie may bring. `power` starts at once, `give` is kept for later runs. */
+export const GIFTS = [
+  { odds: 24, coins: 500, icon: 'coin', name: '500 Coins' }, { odds: 5, coins: 2500, icon: 'coin', name: '2,500 Coins' },
+  { odds: 14, power: 'jetpack', icon: 'jetpack', name: 'Flying Carpet' }, { odds: 12, power: 'double', icon: 'double', name: '2x Score' },
+  { odds: 10, power: 'shield', icon: 'shield', name: 'Shield' }, { odds: 9, power: 'patang', icon: 'patang', name: 'Kite Trap' },
+  { odds: 10, give: { revive: 1 }, icon: 'bolt', name: 'Revive' }, { odds: 9, give: { ride: 1 }, icon: 'cycle', name: 'Ride Pass' }, { odds: 7, give: { score: 1 }, icon: 'star', name: 'Score Booster' }
+];
+/** @param {(id:string) => boolean} adds would this power-up be of any use now? */
+export function genieGift(adds, rnd = Math.random) {
+  const open = GIFTS.filter((g) => !g.power || adds(g.power));
+  let roll = rnd() * open.reduce((s, g) => s + g.odds, 0);
+  return open.find((g) => (roll -= g.odds) < 0) || open[0];
+}
+
 /** One boost is 40% off each day, for one purchase. Null once it is used. */
 export function dealOf(profile, now = new Date()) {
   const key = dayKey(now), ids = Object.keys(BOOSTS);
@@ -69,7 +83,7 @@ export function skippable(profile) {
   return open.sort((a, b) => a.have / a.target - b.have / b.target)[0] || null;
 }
 
-function add(profile, give) {
+export function stock(profile, give) {
   for (const [id, n] of Object.entries(give)) {
     if (id === 'revive') profile.revives = Math.min(99, profile.revives + n);
     else profile.bag[id] = Math.min(99, profile.bag[id] + n);
@@ -84,7 +98,7 @@ export function buyBoost(profile, id, n = 1, now = new Date()) {
   const deal = n === 1 && dealOf(profile, now) === id;
   if (!pay(profile, boostPrice(profile, id, n, now))) return false;
   if (deal) profile.dealDay = dayKey(now);
-  add(profile, { [id]: n });
+  stock(profile, { [id]: n });
   return true;
 }
 
@@ -113,7 +127,7 @@ export function openBox(profile, kind, rnd = Math.random) {
   let roll = rnd() * 100;
   const prize = box.prizes.find((p) => (roll -= p.odds) < 0) || box.prizes[0];
   if (prize.give) {
-    add(profile, prize.give);
+    stock(profile, prize.give);
     const id = Object.keys(prize.give)[0];
     return { icon: BOOSTS[id].icon, text: prize.text };
   }

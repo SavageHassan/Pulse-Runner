@@ -22,7 +22,7 @@ const boxPic = (kind, size) => `<span class="box-pic">${picture(`box${kind}`, si
 /** Which sound a tap makes. Null where the action has its own (buying, boosts) or nothing was pressed. */
 export function tapSound(target) {
   const b = target.closest('button, a[href], select, summary, input, [role="button"]');
-  if (!b || b.disabled || b.matches('#btn-dash, #btn-ride, [data-boost], [data-wish], #shop-body .sh-buy, input[type=text], .boot *')) return null;
+  if (!b || b.disabled || b.matches('#btn-dash, #btn-ride, [data-boost], #shop-body .sh-buy, input[type=text], .boot *')) return null;
   if (b.matches('[aria-label="Close"], .btn-quiet, .cs-skip, #btn-skip-intro') || /back|close|quit|home/.test(b.id)) return 'uiBack';
   if (b.matches('.btn-primary, .ss-play-hero, .ss-tap-zone, #rm-pick, .pz-out .sh-buy') || /again|revive|claim|run$/.test(b.id)) return 'uiGo';
   if (b.matches('[data-tab], .prog-tab, [role=tab], select, input')) return 'uiTab';
@@ -274,7 +274,7 @@ export class UI {
 
   setChirags(n) {
     const el = $('hud-chirag');
-    el.setAttribute('aria-label', `Chirags: ${n} of ${CHIRAGS} for a Flying Carpet`);
+    el.setAttribute('aria-label', `Chirags: ${n} of ${CHIRAGS} to call the genie`);
     el.innerHTML = `${picture('chirag', 22)}<b>${n}/${CHIRAGS}</b>`;
     el.classList.toggle('near', n === CHIRAGS - 1);
   }
@@ -856,16 +856,15 @@ export class UI {
     row.innerHTML = ids.map((id, i) => `<button type="button" data-boost="${id}" style="--c:${BOOSTS[id].color}" aria-label="Use ${BOOSTS[id].name}">${picture(BOOSTS[id].icon, 48)}<i>${bag[id]}</i><b>${BOOSTS[id].name.replace(/ (Start|Booster|Trap Start)$/, '')}</b><kbd>${i + 1}</kbd></button>`).join('');
   }
 
-  _tapOffer(b) { b.dataset.wish ? this.bus.emit('ui:wish', b.dataset.wish) : this.bus.emit('ui:useBoost', b.dataset.boost); }
+  _tapOffer(b) { this.bus.emit('ui:useBoost', b.dataset.boost); }
 
-  /** The genie's three, in the same row. Null puts them away. */
-  setWishes(wishes, secs = 6) {
+  /** What the genie holds out, in the same row; `won` when it is theirs. Null puts it away. */
+  setGift(gift, won = false) {
     const row = $('start-boosts');
-    if (!wishes) { if (row.querySelector('[data-wish]')) { row.hidden = true; row.innerHTML = ''; } return; }
+    if (!gift) { if (row.querySelector('.gift')) { row.hidden = true; row.innerHTML = ''; } return; }
     row.hidden = false;
-    row.classList.add('in');
-    row.style.setProperty('--gone', `${secs - 6}s`);
-    row.innerHTML = Object.entries(wishes).map(([id, w], i) => `<button type="button" data-wish="${id}" style="--c:${w.color}" aria-label="Wish for ${w.name}">${picture(w.icon, 48)}<b>${w.name}</b><kbd>${i + 1}</kbd></button>`).join('');
+    row.classList.remove('in');
+    row.innerHTML = `<div class="gift${won ? ' won' : ''}">${picture(gift.icon, 64)}<b>${gift.name}</b></div>`;
   }
 
   setRide(n, ride) {

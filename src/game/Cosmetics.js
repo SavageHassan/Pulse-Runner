@@ -112,7 +112,7 @@ export const COSMETICS = [
     id: 'noor-mughal', name: 'Noori - Royal Heritage',
     blurb: 'Shahi Fort explorer in embroidered emerald Mughal kameez-shalwar, crimson shoulder capelet, and rooftop boots.',
     jacket: 0x047857, accent: 0xfacc15, trousers: 0x881337, shoes: 0xfde047, pack: 0x9f1239, capsule: 0xfde047,
-    unlock: { stat: 'mysteryBoxes', value: 120, label: 'Open 120 truck-art boxes' }
+    unlock: { stat: 'mysteryBoxes', value: 60, label: 'Open 60 truck-art boxes' }
   },
   {
     id: 'cyber-bot', name: 'Cyber-Bot X-7',

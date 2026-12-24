@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultProfile, sanitizeProfile } from '../src/core/SaveStore.js';
-import { BOOSTS, BOXES, KITES, boostPrice, buyBoost, buySkip, dealOf, openBox, pick } from '../src/game/Shop.js';
+import { SaveStore, defaultProfile, sanitizeProfile } from '../src/core/SaveStore.js';
+import { BOOSTS, BOXES, KITES, GIFTS, boostPrice, buyBoost, buySkip, dealOf, genieGift, openBox, pick } from '../src/game/Shop.js';
 
 const rich = (coins = 1e5) => Object.assign(defaultProfile(), { coins });
 
@@ -64,4 +64,19 @@ test('shop items survive saving, and a damaged save is repaired', () => {
   assert.equal(bad.bag.ride, 0);
   assert.deepEqual(bad.kites, { owned: ['shahi', 'rani'], selected: 'shahi' });
   assert.deepEqual(bad.rides, { owned: ['cycle'], selected: 'cycle' });
+});
+
+test('the genie can bring every gift, but never a power-up that is no use now', () => {
+  const got = (adds) => new Set(Array.from({ length: 500 }, (_, i) => genieGift(adds, () => i / 500)));
+  assert.equal(got(() => true).size, GIFTS.length);
+  assert.ok([...got(() => false)].every((g) => !g.power));
+});
+
+test('a new player owns no boosts, and an old save keeps only what was more than the gift', () => {
+  assert.ok(Object.values(defaultProfile().bag).every((n) => n === 0));
+  const kept = new Map([['runback.profile', JSON.stringify({ version: 3, coins: 70, bag: { ride: 2, score: 1, head: 4, shield: 0, trap: 2 } })]]);
+  const store = new SaveStore();
+  store.backend = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const p = store.load();
+  assert.deepEqual([p.bag, p.coins], [{ ride: 0, score: 0, head: 4, shield: 0, trap: 2 }, 70]);
 });

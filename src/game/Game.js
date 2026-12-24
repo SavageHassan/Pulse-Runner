@@ -35,14 +35,14 @@ import { lettersLeft, newHunt, takeLetter } from './WordHunt.js';
 import { KiteTrap, TRAP, trapPace, trapPath } from '../world/KiteTrap.js';
 import { submitScore } from '../core/Scores.js';
 import { trailAt } from './Trail.js';
-import { FALL_TIME, STANCES, beatPace, findBlock, meetOfficer, officerFall } from './RoadBlock.js';
+import { DIVE, FALL_TIME, STANCES, beatPace, divesNow, findBlock, meetOfficer, officerFall } from './RoadBlock.js';
 import { buildGoody } from '../world/Goodies.js';
 import { Chaser } from './Chaser.js';
 import { PowerupState, POWERUPS, upgradeCost, CHIRAGS } from './Powerups.js';
 import { KIT } from '../world/WorldKit.js';
 import { evaluateUnlocks, cosmeticById, characterMeta } from './Cosmetics.js';
 import { paintPatang, patangPicture } from '../world/Patang.js';
-import { BOOSTS, PAINTS, buyBoost, buySkip, openBox, pick } from './Shop.js';
+import { BOOSTS, PAINTS, buyBoost, buySkip, openBox, pick, stock } from './Shop.js';
 import { Pieces } from './Pieces.js';
 import { dayNo, daySeed, pieceAt, weatherAt } from './SetPieces.js';
 import { STANCE, livingPose } from '../world/Stances.js';
@@ -305,7 +305,7 @@ export class Game {
     this.scene.add(this.flankOfficer.root);
     this.flankState = null;
     this._standOfficer();
-    this._nextFlankDistance = 260;
+    this._nextFlankDistance = 200;
     this.vfx = new VFX(this.scene);
     this.pieces = new Pieces(this);
 
@@ -543,7 +543,6 @@ export class Game {
     on('ui:skipMission', () => this._skipMission());
     on('ui:openBox', (kind) => this._openBox(kind));
     on('ui:useBoost', (id) => this._useBoost(id));
-    on('ui:wish', (id) => this.pieces.wish(id));
     on('ui:dailyRun', () => { this.pieces.reset(); this.startRun(true); });
     on('ui:openDaily', () => this.ui.renderDaily(this.profile));
     on('ui:claimDaily', () => this._claimDailyReward());
@@ -751,11 +750,16 @@ export class Game {
       const roll = Math.random();
       // Only power-ups he can use right now; with none left the box pays coins
       const kinds = ['magnet', 'sneakers', 'patang', 'double'].filter((k) => this.power.adds(k));
-      if (roll < 0.60 || (roll >= 0.85 && !kinds.length)) {
-        const amt = 150 + Math.floor(Math.random() * 151);
+      if (roll < 0.55 || (roll >= 0.85 && !kinds.length)) {
+        const amt = 100 + Math.floor(Math.random() * 151);
         this.profile.coins = (this.profile.coins || 0) + amt;
         this.runMysteryBoxLoot.push(`+${amt} Coins`);
         this.ui.arcadePop?.(`TRUCK-ART BOX: +${amt} COINS!`, 'gold');
+      } else if (roll < 0.75) {   // kept for the start of the next run
+        const id = ['ride', 'shield', 'trap', 'score', 'head'][Math.floor(Math.random() * 5)], { name } = BOOSTS[id];
+        stock(this.profile, { [id]: 1 });
+        this.runMysteryBoxLoot.push(`+1 ${name}`);
+        this.ui.arcadePop?.(`TRUCK-ART BOX: +1 ${name.toUpperCase()}!`, 'cyan');
       } else if (roll < 0.85) {
         this.profile.revives = (this.profile.revives || 0) + 1;
         this.runMysteryBoxLoot.push('+1 Revive');
@@ -888,10 +892,10 @@ export class Game {
     this.ui.setChirags(this.power.chirags);
     if (last) {
       this.pieces.summon();
-      this.ui.arcadePop?.('MAKE A WISH!', 'combo');
+      this.ui.arcadePop?.('THE GENIE IS HERE!', 'combo');
       this.bus.emit('sfx', 'pb');
     } else {
-      if (this.runChirags === 1) this.ui.toast(`FIND ${CHIRAGS} CHIRAGS TO CALL THE GENIE`, 'good');
+      if (this.runChirags === 1) this.ui.toast(`${CHIRAGS} CHIRAGS CALL THE GENIE: HE BRINGS A SURPRISE GIFT`, 'good');
       this.ui.arcadePop?.(`CHIRAG ${n}/${CHIRAGS}`, 'gold');
       this.audio.playSfx('powerup');
     }
@@ -1244,7 +1248,7 @@ export class Game {
     this.runBoost = 0;
     this._offered = null;
     this.ui.setOffers([]);
-    this.ui.setWishes(null);
+    this.ui.setGift(null);
     this.pieces.reset();
     this._camDeck = 0;
     this._wasRiding = false;
@@ -1286,7 +1290,7 @@ export class Game {
     }
     this.flankState = null;
     this._standOfficer();
-    this._nextFlankDistance = 260;
+    this._nextFlankDistance = 200;
     if (this.openingStall) {
       this.openingStall.visible = true;
       this.openingStall.position.set(STALL.x, 0, STALL.z);
@@ -1465,7 +1469,7 @@ export class Game {
     if (!this.runActive) return;
     this.runActive = false;
     this.pieces.reset();
-    this.ui.setWishes(null);
+    this.ui.setGift(null);
     this.audio.setRain(0);
     this.ui.setCinematic(false);
     this.input.setEnabled(false);
@@ -1717,7 +1721,7 @@ export class Game {
       this.hitStop = Math.max(0, this.hitStop - dtRaw);
     } else if (this.state === STATE.RUN) {
       const fs = this.flankState;
-      this._updateRun(this.pieces.pace * dt * (fs?.phase === 'kite' ? trapPace(fs.t) : fs?.phase === 'beaten' ? beatPace(fs.t) : 1));
+      this._updateRun(this.pieces.pace * dt * (fs?.phase === 'kite' ? trapPace(fs.t) : fs?.phase === 'beaten' ? beatPace(fs.beat ?? fs.t) : 1));
     } else {
       this._updateIdle(dt);
     }
@@ -1868,10 +1872,10 @@ export class Game {
     if (this.input.take((a) => a === ACTIONS.DASH)) this._fireDash();
 
     // Periodic dynamic flank intercept from side alleyways / corners!
-    if (alive && runner.z > (this._nextFlankDistance || 260) && !this.flankState && !inOpening) {
+    if (alive && runner.z > (this._nextFlankDistance || 200) && !this.flankState && !inOpening) {
       const block = this._findBlock();
       // Nowhere fair to stand yet: look again a few strides on
-      this._nextFlankDistance = runner.z + (block ? 170 + Math.random() * 130 : 12);
+      this._nextFlankDistance = runner.z + (block ? 130 + Math.random() * 110 : 12);
       if (block) this._triggerFlankOfficer('periodic', Math.sign(LANE_X[block.lane]) || (Math.random() > 0.5 ? 1 : -1), 'STOP RIGHT THERE!', block);
     }
 
@@ -2706,30 +2710,22 @@ export class Game {
     this._blockMark.visible = this._blockArrow.visible = false;
     const how = meetOfficer({
       stance, inLane: Math.abs(r.x - LANE_X[lane]) < 0.95, sliding: r.sliding, y: r.y,
-      smashing: p.boost || p.rickshaw || p.cycle, flying: p.jetpack, safe: r.invulnT > 0, changedFrom: fs.dodgedAt
+      smashing: p.boost || p.rickshaw || p.cycle, flying: p.jetpack, safe: r.invulnT > 0
     });
     // Body to body: he reels off to the other side instead of standing in the runner
     if (Math.abs(r.x - LANE_X[lane]) < 0.95) fs.shove = Math.sign(LANE_X[lane] - LANE_X[out]);
     if (how === 'caught') { r.hitOfficer(out); return; }
     if (!how) return;
-    this.runBlocks++;
-    this.runMoves[how]++;
-    const [word, bonus] = { slide: ['THROUGH HIS LEGS!', 300], jump: ['CAP STOLEN!', 300], late: ['OLÉ! HE MISSED!', 200], smash: ['BOWLED HIM OVER!', 200], dodge: ['ROAD BLOCK BEATEN!', 100] }[how];
-    this.accumScore += bonus * this.runMultiplier;
-    this.chaser.push(CONFIG.chaser.blockPush);
-    this.ui.arcadePop?.(`${word} +${(bonus * this.runMultiplier).toLocaleString()}`, 'combo');
+    this._scoreBlock(how);
     if (how === 'dodge') { this.bus.emit('sfx', 'whistle'); return; }
     fs.phase = 'beaten';
     fs.how = how;
     fs.t = 0;
     fs.fwd = 0;
-    // He goes for the side the runner went to, and is thrown to the other
+    // Thrown to the side the runner did not take
     fs.towards = Math.sign(r.x - LANE_X[lane]) || (LANE_X[out] > LANE_X[lane] ? 1 : -1);
-    this.shake = Math.max(this.shake, this.profile.settings.reducedShake ? 0.05 : 0.2);
-    this._haptic([18, 30, 24]);
-    this.bus.emit('sfx', how === 'smash' ? 'stumble' : 'bonk');
+    this._thump(at.x, at.z, how === 'smash' ? 'stumble' : 'bonk');
     this.vfx?.powerBurst(at.x, 1.1, at.z, 0xffd23f);
-    this.vfx?.dustPuff(at.x, 0, at.z, 12);
     if (how === 'jump') {
       r.vy = Math.max(r.vy, 11);   // sprung off his back
       this.runCoins += 15;
@@ -2743,20 +2739,52 @@ export class Game {
     }
   }
 
+  /** They left his lane at the last moment: he throws himself after them. */
+  _launchDive(fs) {
+    const r = this.runner, speed = r.effSpeed || r.speed, gap = fs.curZ - r.z, lane = fs.block.lane;
+    Object.assign(fs, { phase: 'beaten', how: 'late', t: 0, fwd: 0, beat: 0, low: fs.block.stance === 'low', towards: Math.sign(r.targetLane - lane),
+      gap, over: Math.max(0, 0.2 * speed - gap), block: null, passedShoutDone: true });   // very late: he is still in the air as they pass
+    this._blockMark.visible = this._blockArrow.visible = false;
+  }
+
+  _thump(x, z, sfx) {
+    this.shake = Math.max(this.shake, this.profile.settings.reducedShake ? 0.05 : 0.2);
+    this._haptic([18, 30, 24]);
+    this.bus.emit('sfx', sfx);
+    this.vfx?.dustPuff(x, 0, z, 12);
+  }
+
+  _scoreBlock(how) {
+    this.runBlocks++;
+    this.runMoves[how]++;
+    const [word, bonus] = { slide: ['THROUGH HIS LEGS!', 300], jump: ['CAP STOLEN!', 300], late: ['OLÉ! HE MISSED!', 200], smash: ['BOWLED HIM OVER!', 200], dodge: ['ROAD BLOCK BEATEN!', 100] }[how];
+    this.accumScore += bonus * this.runMultiplier;
+    this.chaser.push(CONFIG.chaser.blockPush);
+    this.ui.arcadePop?.(`${word} +${(bonus * this.runMultiplier).toLocaleString()}`, 'combo');
+  }
+
   /** Head over heels, or flat on his face: the officer after a good move. */
   _updateBeaten(fs, dt) {
-    const o = this.flankOfficer, r = this.runner, f = officerFall(fs.how, fs.t += dt);
+    const o = this.flankOfficer, r = this.runner, late = fs.how === 'late', was = fs.t;
+    if (late) {
+      fs.beat += dt;
+      // Tied to the runner's own distance until he lands, so the two always meet, whatever the speed or slow motion
+      const k = 1 - (fs.curZ - r.z + fs.over) / (fs.gap + fs.over);
+      fs.t = was < DIVE && r.alive ? Math.max(was, Math.min(DIVE, DIVE * k)) : was + dt;
+      if (!fs.scored && r.alive && r.z >= fs.curZ) { fs.scored = true; this._scoreBlock('late'); }
+    } else fs.t += dt;
+    const f = officerFall(fs.how, fs.t);
     fs.fwd += f.carry * (r.effSpeed || r.speed) * dt;
-    const yaw = HEADINGS[fs.heading & 3].yaw, dive = fs.how === 'late' ? fs.towards * 0.4 : 0;
-    const face = fs.how === 'late' ? yaw + dive : yaw + Math.PI;
+    const face = HEADINGS[fs.heading & 3].yaw + Math.PI - (f.turn || 0) * fs.towards;
     const at = localToWorld(fs.originX, fs.originZ, fs.heading, fs.curZ + fs.fwd - fs.zStart, fs.latX + f.side * fs.towards);
     // Turned about his middle, so the feet go round it
     const reach = 0.8 * Math.sin(f.pitch);
     o.root.rotation.set(f.pitch, face, 0, 'YXZ');
     o.root.position.set(at.x - Math.sin(face) * reach, f.up - 0.8 * Math.cos(f.pitch), at.z - Math.cos(face) * reach);
-    const arms = fs.how === 'late' ? { L: { at: [0.2, 1.75, 0.45], k: 1 }, R: { at: [-0.2, 1.75, 0.45], k: 1 } } : { L: { at: [0.62, 1.35, 0.1], k: 1 }, R: { at: [-0.62, 1.35, 0.1], k: 1 } };
+    if (late && was < DIVE && fs.t >= DIVE) this._thump(at.x, at.z, 'bonk');
+    const arms = late ? { crouch: fs.low ? 0.75 * Math.max(0, 1 - fs.t / 0.15) : 0, L: { at: [0.2, 1.75, 0.45], k: 1 }, R: { at: [-0.2, 1.75, 0.45], k: 1 } } : { L: { at: [0.62, 1.35, 0.1], k: 1 }, R: { at: [-0.62, 1.35, 0.1], k: 1 } };
     o.update(dt, { speed: 0, mode: 'idle', y: 0, groundY: 0, pose: { ...arms, sit: f.sit, legL: [-0.35, 0.5, 0.25], legR: [0.3, 0.6, -0.25] } });
-    if (fs.t > 0.2 && fs.t < 0.9 && fs.how !== 'smash' && Math.random() < dt * 24) this.vfx?.dustPuff(at.x, 0, at.z, 3);
+    if (fs.t > 0.2 && fs.t < 0.9 && fs.how !== 'smash' && !late && Math.random() < dt * 24) this.vfx?.dustPuff(at.x, 0, at.z, 3);
     if (fs.t < FALL_TIME) return;
     this._standOfficer();
     o.root.visible = false;
@@ -2978,6 +3006,8 @@ export class Game {
         // Where they were when they last left his lane
         if (Math.abs(r.targetLane - fs.block.lane) > 0) fs.dodgedAt ??= fs.curZ - r.z; else fs.dodgedAt = undefined;
       }
+      if (fs.block && fs.progress >= 0.85 && r.alive && r.y < 3 && !this.power.jetpack && !this.power.boost && !this.power.rickshaw && !this.power.cycle
+        && divesNow(fs.dodgedAt, fs.curZ - r.z, r.effSpeed || r.speed)) { this._launchDive(fs); return; }
       // Before the turn below, or a fast frame could skip the meeting and he ran through them
       if (fs.block && r.z >= fs.curZ - 0.9) { this._meetRoadBlock(fs, wp); if (fs.phase === 'beaten') return; }
 

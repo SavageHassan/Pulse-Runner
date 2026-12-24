@@ -1,7 +1,7 @@
 import { log } from './Log.js';
 import { KITES, RIDES, PAINTS, HORNS } from '../game/Shop.js';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const GHOST_VERSION = 2;
 const PROFILE_KEY = 'runback.profile';
 const GHOST_KEY = 'runback.ghost';
@@ -44,7 +44,7 @@ export function defaultProfile() {
     goals: { dailyKey: null, weeklyKey: null, daily: [], weekly: [] },
     coins: 0,
     revives: 2,
-    bag: { ride: 3, score: 1, head: 1, shield: 1, trap: 0 },   // boosts in stock; a few to try first
+    bag: { ride: 0, score: 0, head: 0, shield: 0, trap: 0 },   // boosts in stock, all of them bought or found
     kites: { owned: ['shahi'], selected: 'shahi' },
     rides: { owned: ['cycle'], selected: 'cycle' },
     paints: { owned: ['asli'], selected: 'asli' },
@@ -82,6 +82,12 @@ const MIGRATIONS = {
     p.cosmetics = { ...defaultProfile().cosmetics, ...(old.cosmetics || {}) };
     p.goals = { ...defaultProfile().goals, ...(old.goals || {}) };
     p.version = 3;
+    return p;
+  },
+  // v3 -> v4: new players no longer get boosts for free; what is left of that gift goes, a bigger stock was bought
+  3: (old) => {
+    const p = { ...old, bag: { ...(old.bag || {}) }, version: 4 };
+    for (const [k, gift] of [['ride', 3], ['score', 1], ['head', 1], ['shield', 1]]) if (p.bag[k] <= gift) p.bag[k] = 0;
     return p;
   }
 };

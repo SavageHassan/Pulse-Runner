@@ -10,7 +10,7 @@ export const ROWS_PER_SEGMENT = SEGMENT_LENGTH / ROW_SPACING; // 8
 export const CONFIG = {
   run: {
     startSpeed: 15.5,
-    maxSpeed: 34,
+    maxSpeed: 37,
     accelPerSecond: 0.42,     // brisk Subway Surfers speed curve
     speedPerDistance: 0.0062, // extra ramp tied to distance
     scorePerMetre: 0.45,      // ~7-15 pts/s base @ 1x before multipliers
@@ -53,10 +53,10 @@ export const CONFIG = {
     difficultyBands: [
       // distance (m) at which each band becomes eligible
       { from: 0,    band: 0 },
-      { from: 80,   band: 1 },
-      { from: 190,  band: 2 },
-      { from: 380,  band: 3 },
-      { from: 640,  band: 4 }
+      { from: 60,   band: 1 },
+      { from: 150,  band: 2 },
+      { from: 300,  band: 3 },
+      { from: 500,  band: 4 }
     ]
   },
   /**
@@ -83,17 +83,17 @@ export const CONFIG = {
     maxPressure: 1.27,     // balanced tension without becoming impossible
     capsulePush: 0.45,     // metres of cushion per capsule
     nearMissPush: 0.8,
-    blockPush: 4,          // getting past a police road block
-    stumblePenalty: 6.5,
+    blockPush: 3,          // getting past a police road block
+    stumblePenalty: 8.5,
     boostPush: 16,
     graceSeconds: 3.5      // it does not start closing until the run has settled
   },
 
   powerups: {
     spawnEverySegments: 1,   // a chance window opens this often
-    spawnChance: 0.48,
+    spawnChance: 0.36,
     minSegment: 2,           // skip early intro segments so power-ups don't pop right at start
-    minCooldownSegments: 2,  // minimum randomized gap between power-up spawns
+    minCooldownSegments: 4,  // minimum randomized gap between power-up spawns
     magnetSeconds: 8,
     magnetRadius: 11.5,
     boostSeconds: 4.5,

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FALL_TIME, STANCES, beatPace, findBlock, BLOCK, meetOfficer, officerFall } from '../src/game/RoadBlock.js';
+import { DIVE, FALL_TIME, STANCES, beatPace, divesNow, findBlock, BLOCK, meetOfficer, officerFall } from '../src/game/RoadBlock.js';
 import { Goals } from '../src/game/Goals.js';
 import { Runner } from '../src/game/Runner.js';
 import { Rng } from '../src/core/Rng.js';
@@ -48,7 +48,6 @@ test('each stance is beaten by its own move, and by a lane change', () => {
     assert.equal(at({ stance }), 'caught');
     assert.equal(at({ stance, safe: true }), 'dodge');
     assert.equal(at({ stance, inLane: false }), 'dodge');
-    assert.equal(at({ stance, inLane: false, changedFrom: 6 }), 'late');
     assert.equal(at({ stance, smashing: true }), 'smash');
     assert.equal(at({ stance, flying: true }), null);
   }
@@ -62,8 +61,11 @@ test('a beaten officer starts on his feet and never sinks into the road', () => 
   }
 });
 
-test('a diving officer stays in his own lane and is left behind', () => {
-  let fwd = 0;
-  for (let t = 0; t <= 0.6; t += 1 / 60) { const f = officerFall('late', t); fwd += f.carry / 60; assert.ok(f.side + 0.8 * Math.sin(f.pitch) * Math.sin(0.4) < 1.15, `${t}`); }
-  assert.ok(fwd < 0.36);   // under 60% of the ground the runner covers
+test('a diving officer lands flat as the runner goes by, just short of their lane', () => {
+  assert.ok(divesNow(8, 8, 20) && divesNow(12, 6, 20));
+  assert.ok(!divesNow(undefined, 5, 20) && !divesNow(20, 5, 20), 'they moved away in good time');
+  assert.ok(!divesNow(12, 12, 20) && !divesNow(1, 1, 20), 'too soon, or no time left to get clear');
+  for (let t = 0; t <= FALL_TIME; t += 1 / 60) { const f = officerFall('late', t); assert.ok(f.side + 0.95 * Math.sin(f.pitch) * Math.sin(f.turn) < 2, `${t}`); }
+  const down = officerFall('late', DIVE);
+  assert.ok(down.up < 0.25 && down.pitch > 1.4 && down.side > 0.85);
 });
