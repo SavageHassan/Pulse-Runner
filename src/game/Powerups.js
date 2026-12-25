@@ -35,14 +35,14 @@ export const POWERUPS = {
     id: 'patang', name: 'Kite Trap', glyph: 'KTE', color: 0xe11d74,
     duration: () => 0,
     max: (lv = 1) => lv,
-    blurb: 'When an officer blocks the road, throw it: a giant kite carries him off. Each level lets you carry one more'
+    blurb: 'When a Chacha blocks the road, throw it: a giant kite carries him off. Each level lets you carry one more'
   },
   boost: {
     id: 'boost', name: 'Lahore Express', glyph: 'DSH', color: 0xffb24d,
     duration: (lv = 1) => CONFIG.powerups.boostSeconds * (1 + (lv - 1) * 0.15),
     charges: () => CONFIG.powerups.dashCharges,
     banked: true,
-    blurb: 'Banked Dash: blast forward smashing hazards & shaking off the Officer'
+    blurb: 'Banked Dash: blast forward smashing hazards & shaking off Chacha'
   },
   rickshaw: {
     id: 'rickshaw', name: 'Auto-Rickshaw', glyph: 'AUT', color: 0x22c55e,
@@ -146,7 +146,7 @@ export class PowerupState {
   update(dt) {
     const expired = [];
     for (const k of Object.keys(this.timers)) {
-      if (this.timers[k] <= 0) continue;
+      if (this.timers[k] <= 0 || (k === 'magnet' && this.jetpack)) continue;
       this.timers[k] = Math.max(0, this.timers[k] - dt);
       if (this.timers[k] === 0) expired.push(k);
     }
@@ -193,7 +193,8 @@ export class PowerupState {
     return null;
   }
 
-  get magnet() { return this.timers.magnet > 0 || this.rushTimer > 0; }
+  /** The carpet flies without it: sky coins are for steering to, and a magnet already running waits for the landing. */
+  get magnet() { return !this.jetpack && (this.timers.magnet > 0 || this.rushTimer > 0); }
   get jetpack() { return this.timers.jetpack > 0; }
   get sneakers() { return this.timers.sneakers > 0; }
   get rickshaw() { return this.timers.rickshaw > 0; }
@@ -206,7 +207,7 @@ export class PowerupState {
   get active() {
     const out = [];
     for (const k of ['hyper', 'jetpack', 'rickshaw', 'cycle', 'boost', 'magnet', 'sneakers', 'double']) {
-      if (this.timers[k] > 0) {
+      if (this.timers[k] > 0 && !(k === 'magnet' && this.jetpack)) {
         out.push({ id: k, glyph: POWERUPS[k].glyph, seconds: this.timers[k], total: this._dur(k) });
       }
     }

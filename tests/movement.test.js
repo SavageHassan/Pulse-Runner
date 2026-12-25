@@ -92,3 +92,14 @@ test('a late swerve never pulls the runner back through the car, and its side is
     assert.ok(into.x > 2, 'back in the lane it came from');
   }
 });
+
+test('the flying carpet lifts off instead of jumping up, and settles at its height', () => {
+  for (const fps of [30, 60, 120]) {
+    const r = new Runner(bus), input = { take: () => null, push() {} };
+    r.power = { jetpack: true };
+    r.update(1 / fps, input, track);
+    assert.ok(r.y < 0.7, `${fps} fps first frame ${r.y}`);
+    for (let i = 0; i < fps * 2; i++) { r.update(1 / fps, input, track); assert.ok(r.y < 13, `${fps} fps overshoots to ${r.y}`); }
+    assert.ok(Math.abs(r.y - 12.6) < 0.05, `${fps} fps settles at ${r.y}`);
+  }
+});

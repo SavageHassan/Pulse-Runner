@@ -1,8 +1,8 @@
 import { DefaultLoadingManager } from 'three';
-import { STUDIO, kiteSvg, logoSvg } from './Brand.js';
+import { kiteSvg, logoSvg, studioCard } from './Brand.js';
 
 const TIPS = [
-  'An officer ahead? Throw a Kite Trap at him and keep running.',
+  'A Chacha ahead? Throw a Kite Trap at him and keep running.',
   'Every fifth mission makes all your scores bigger for good.',
   'Grab a samosa off a cart. The owner will come after you!',
   'Spell the word at the top for a Kite Trap and double score.',
@@ -35,8 +35,7 @@ const flags = () => {
  */
 export function runBoot() {
   const $ = (id) => document.getElementById(id), root = $('boot');
-  $('boot-studio').innerHTML = `<svg class="mark" viewBox="0 0 100 100" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M50 4L90 50L50 96L10 50Z" fill="#111"/><path class="bolt" pathLength="100" d="M70 30Q50 18 38 32T50 50T62 68T30 70" stroke="#fff" stroke-width="11"/></svg>
-    <b aria-label="${STUDIO}">${[...STUDIO].map((c, i) => `<span class="${i < 6 ? '' : 'hot'}" style="--i:${i}">${c}</span>`).join('')}</b>`;
+  $('boot-studio').innerHTML = studioCard();
   $('boot-logo').innerHTML = logoSvg();
   $('boot-kite').innerHTML = '<img src="./images/icons/rickshaw.webp" alt="">';
   const sky = $('boot-sky');

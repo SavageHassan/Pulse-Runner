@@ -10,7 +10,7 @@ const DEFS = [
   { id: 'distance', verb: 'Run {v} m in a single run', field: 'distance', tiers: [700, 1200, 1850, 2700] },
   { id: 'capsules', verb: 'Collect {v} coins in a single run', field: 'capsules', tiers: [85, 170, 305, 500] },
   { id: 'score', verb: 'Score {v} in a single run', field: 'score', tiers: [1350, 3050, 5950, 10200] },
-  { id: 'block', verb: 'Get past {v} police road blocks', field: 'blocks', tiers: [3, 7, 12, 20], cumulative: true },
+  { id: 'block', verb: 'Get past {v} Chacha road blocks', field: 'blocks', tiers: [3, 7, 12, 20], cumulative: true },
   { id: 'nearmiss', verb: 'Earn {v} near misses in a single run', field: 'nearMisses', tiers: [10, 20, 35, 50] },
   { id: 'roll', verb: 'Roll under barriers {v} times', field: 'rolls', tiers: [8, 20, 40, 75], cumulative: true },
   { id: 'jump', verb: 'Jump over obstacles {v} times', field: 'jumps', tiers: [14, 35, 70, 130], cumulative: true },

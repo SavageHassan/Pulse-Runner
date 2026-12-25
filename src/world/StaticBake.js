@@ -17,6 +17,7 @@ const _lit = new THREE.Color(0xffd58a);
 let matte = null;
 let glass = null;
 let painted = null;
+let lights = null;
 function sharedMats() {
   if (!matte) {
     matte = surfaceDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.0 }));
@@ -111,10 +112,19 @@ export function bakeStatic(root, { singleMesh = false, shadow = false, keep = []
     const m = obj.material;
     const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
     geo.applyMatrix4(rel.multiplyMatrices(inv, obj.matrixWorld));
-    const own = keep.includes(m) || m.map || m.transparent || ((m.emissiveIntensity || 0) > 0.4 && m.emissive?.getHex());
+    const own = keep.includes(m) || m.map || m.transparent;
+    const lamp = !own && (m.emissiveIntensity || 0) > 0.4 && m.emissive?.getHex();
     const allowed = own ? ['position', 'normal', 'uv'] : ['position', 'normal', 'color'];
     for (const k of Object.keys(geo.attributes)) if (!allowed.includes(k)) geo.deleteAttribute(k);
     if (own) { push(m, geo); return; }
+    if (lamp) {   // every lamp of a prop in one draw, each with its own colour and strength
+      const n = geo.attributes.position.count, cols = new Float32Array(n * 3);
+      _col.copy(m.emissive).multiplyScalar(m.emissiveIntensity);
+      for (let i = 0; i < n; i++) _col.toArray(cols, i * 3);
+      geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      push(lights ||= glowOwnColor(new THREE.MeshStandardMaterial({ color: 0x3a3a3a, emissive: 0xffffff, vertexColors: true, roughness: 0.4 })), geo);
+      return;
+    }
     const isGlass = (m.metalness || 0) >= 0.2 && (m.roughness ?? 1) < 0.3;
     if (!m.vertexColors) bakeColors(geo, m.color, isGlass);
     push(isGlass && !singleMesh && !smooth ? mats.glass : body, geo);

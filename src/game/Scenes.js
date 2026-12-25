@@ -32,7 +32,7 @@ export function heistRunner(t) {
   const overShoulder = ramp(t, H.cop, H.cut) * (1 - ramp(t, H.go, H.go + 0.35));
   const away = 1 - ramp(t, H.go, H.go + 0.2);
   const pose = {
-    crouch: 0.34 * (1 - ramp(t, H.grab, H.seen)) + 0.22 * overShoulder,
+    crouch: 0.16 * (1 - ramp(t, H.grab, H.seen)) + 0.10 * overShoulder,
     lean: 0.02 * (1 - reach) * away + 0.16 * reach * (1 - held) - 0.14 * shock,
     chest: [0.12 * reach * (1 - held), 0.30 * reach * (1 - held) - 0.45 * overShoulder, 0],
     head: [-0.10, -0.95 * street + 0.35 * reach * (1 - held) + 0.75 * shock - 1.05 * overShoulder, 0],
@@ -86,6 +86,22 @@ export function heistCamera(t) {
 }
 
 /** Seconds a trip takes to act out; the slowdown itself is CONFIG.move.stumbleTime. */
+/** Seconds a stolen thing is in the hand: taken, held up for the street to see, then over the shoulder into the bag. */
+export const LOOT = { take: 0.13, up: 0.36, tuck: 0.95, end: 1.3 };
+/** Where the hand is, in the runner's own frame, `s` +1 for the left; `k` how much of the arm it has. */
+export function lootHand(t, s) {
+  const lift = ramp(t, LOOT.take, LOOT.up), tuck = ramp(t, LOOT.tuck, LOOT.end - 0.08), wave = Math.sin((t - LOOT.up) * 11) * lift * (1 - tuck);
+  const low = [s * 0.55, 0.95, 0.10], high = [s * (0.40 + 0.10 * wave), 2.02, 0.16], bag = [s * 0.17, 1.52, -0.26];
+  return { at: low.map((v, i) => mix(mix(v, high[i], lift), bag[i], tuck)), k: ramp(t, 0, 0.07) * (1 - ramp(t, LOOT.end - 0.1, LOOT.end)), lift, tuck, wave };
+}
+
+export const KITE_FALL = 2.4;   // seconds a cut kite takes to come down into the runner's hand
+/** Where it is, seen from the runner: metres ahead, to the left and up, swinging less the lower it gets. */
+export function cutKiteFall(t) {
+  const k = clamp01(t / KITE_FALL), left = 1 - k, swing = Math.sin(t * 4.2) * left;
+  return { ahead: 0.5 + 15 * left, side: -0.35 + swing * 1.5, up: 1.7 + 7.5 * left ** 1.3, tilt: swing * 0.8 };
+}
+
 export const TRIP_TIME = 1.0;
 
 /**

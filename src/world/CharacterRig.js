@@ -2506,6 +2506,14 @@ export class CharacterRig {
 
   setCap(on) { for (const m of this._fitted || []) if (m.name === 'policeCap') m.visible = on; }
 
+  /** Straight to standing, with nothing of the last run left in the legs to blend from. */
+  stand() {
+    this.mixer?.stopAllAction();
+    this._feet = null;
+    this.current = this.actions[this.CLIP.idle];
+    this.current?.reset().setEffectiveWeight(1).play();
+  }
+
   setState(state) {
     if (this.state === state) return;
     this.state = state;
@@ -2710,6 +2718,7 @@ export class CharacterRig {
     if (!legs.L[2] || !legs.R[2]) return;
     this._ik ||= Array.from({ length: 6 }, () => new THREE.Vector3());
     const [goal, , , , , pole] = this._ik, root = this.root, rest = this._footRest;
+    if (this._feet?.was.distanceTo(root.position) > 1) this._feet = null;   // set down somewhere else, as when a new run follows an arrest
     const F = this._feet ||= { was: root.position.clone(), vel: new THREE.Vector3(), k: 0 };
     F.k = Math.min(1, F.k + dt / 0.16);
     if (dt > 0) F.vel.lerp(goal.subVectors(root.position, F.was).divideScalar(dt), Math.min(1, dt * 14));
@@ -2723,8 +2732,10 @@ export class CharacterRig {
       f.need = speed > 0.25 ? -goal.subVectors(f.at, f.home).dot(F.vel) / speed / (speed * time * 0.5 + 0.03)
         : (f.at.distanceTo(f.home) + Math.abs(Math.sin((root.rotation.y - f.yaw) / 2)) * 0.4) / 0.09;
     }
+    // Going sideways, the foot on that side leads and the other only closes up, so the legs never cross
+    const across = F.vel.x * cos - F.vel.z * sin;
     if (F.L.t >= 1 && F.R.t >= 1) {
-      const f = F.L.need > F.R.need ? F.L : F.R;
+      const f = F.L.need + across > F.R.need - across ? F.L : F.R;
       if (f.need > 1) { f.t = 0; f.from.copy(f.at); f.yaw0 = f.yaw; }
     }
     // Hips ride a little lower so a leg out in front still reaches the ground
@@ -2734,9 +2745,12 @@ export class CharacterRig {
       const f = F[side], [hip, knee, foot] = legs[side];
       let lift = 0, pitch = 0;
       if (f.t < 1) {
-        f.t = Math.min(1, f.t + dt / time);
+        const late = Math.max(0, F[side === 'L' ? 'R' : 'L'].need - 1);   // hurry when the other foot is being left behind
+        f.t = Math.min(1, f.t + dt / time * (1 + Math.min(1.5, late)));
         const e = f.t * f.t * (3 - 2 * f.t);
         goal.copy(f.home).addScaledVector(F.vel, time * 0.55 + (1 - f.t) * time);
+        const p = rest[side].pos, own = Math.sign(p.x), off = ((goal.x - f.home.x) * cos - (goal.z - f.home.z) * sin) * own, over = Math.min(0, off + Math.abs(p.x) * 0.3) * own;
+        goal.x -= cos * over; goal.z += sin * over;
         f.at.lerpVectors(f.from, goal, e);
         f.yaw = f.yaw0 + Math.atan2(Math.sin(root.rotation.y - f.yaw0), Math.cos(root.rotation.y - f.yaw0)) * e;
         lift = Math.sin(f.t * Math.PI) * (0.055 + 0.035 * Math.min(1, speed));
@@ -3005,7 +3019,7 @@ export class CharacterRig {
     const needsLegs = needsRollTuck || (allowHumanoidPoses && (ridingRickshaw || ridingCycle || (merged.jetpack && mode === 'air') || mode === 'pose' || mode === 'crash'));
     const needsArms = needsRollTuck || (allowHumanoidPoses && (
       ridingRickshaw || ridingCycle || (merged.jetpack && mode === 'air') ||
-      (s.snatchT || 0) > 0 || mode === 'alert' || mode === 'pose' || mode === 'crash'
+      mode === 'alert' || mode === 'pose' || mode === 'crash'
     ));
     const ul = needsLegs ? this._getBone('UpperLeg.L', 'upperleg.l', 'LeftUpLeg', 'mixamorig:LeftUpLeg') : null;
     const ur = needsLegs ? this._getBone('UpperLeg.R', 'upperleg.r', 'RightUpLeg', 'mixamorig:RightUpLeg') : null;
@@ -3101,14 +3115,7 @@ export class CharacterRig {
       this._rotateBoneInTilt(ar, 1, 0, 0, -0.32 - surf);
     }
 
-    if (allowHumanoidPoses && (s.snatchT || 0) > 0) {
-      const side = Math.sign(s.snatchSide || 1) || 1;
-      const reach = Math.sin(Math.min(1, s.snatchT * 2.5) * Math.PI);
-      const armBone = side > 0 ? al : ar;
-      this._rotateBoneInTilt(armBone, 1, 0, 0, -0.95 * reach);
-      this._rotateBoneInTilt(armBone, 0, 0, 1, side * 0.55 * reach);
-      this._rotateBoneInTilt(this.head, 0, 1, 0, side * 0.42 * reach);
-    } else if (allowHumanoidPoses && mode === 'alert') {
+    if (allowHumanoidPoses && mode === 'alert') {
       // Chacha Rasheed blows whistle & waves wooden baton authoritatively in front!
       const shake = Math.sin(now * 14) * 0.16;
       this._rotateBoneInTilt(ar, 1, 0, 0, -0.92 + shake);

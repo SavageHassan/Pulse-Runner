@@ -64,9 +64,8 @@ export class Runner {
     this.mode = 'run';
     this.stumbleT = 0;
     this.invulnT = 0;
+    this.liftV = 0;
     this.chaserHotT = 0;
-    this.snatchT = 0;
-    this.snatchSide = 1;
     this.alive = true;
     this.diving = false;
     this.crashKind = null;
@@ -96,7 +95,6 @@ export class Runner {
     this.crashKind = null;
     this.stumbleT = 0;
     this.chaserHotT = 0;
-    this.snatchT = 0;
     this.invulnT = 2.8;
     this.y = 0;
     this.vy = 0;
@@ -197,7 +195,6 @@ export class Runner {
     if (this.stumbleT > 0) this.stumbleT = Math.max(0, this.stumbleT - dt);
     if (this.invulnT > 0) this.invulnT = Math.max(0, this.invulnT - dt);
     if (this.chaserHotT > 0) this.chaserHotT = Math.max(0, this.chaserHotT - dt);
-    if (this.snatchT > 0) this.snatchT = Math.max(0, this.snatchT - dt);
     if (this.slideCd > 0) this.slideCd = Math.max(0, this.slideCd - dt);
 
     this._consume(input, track);
@@ -233,8 +230,11 @@ export class Runner {
       this.grounded = false;
       this.vy = 0;
       this._wasJetpack = true;
-      this.y += (12.6 - this.y) * (1 - Math.exp(-6.5 * dt));
+      // Gathers speed off the ground: at full speed from the first frame it looked like a jump cut
+      this.liftV += (49 * (12.6 - this.y) - 14 * this.liftV) * dt;
+      this.y += this.liftV * dt;
     } else {
+      this.liftV = 0;
       if (this._wasJetpack) {
         this._wasJetpack = false;
         this.invulnT = Math.max(this.invulnT, 1.8);
@@ -479,8 +479,12 @@ export class Runner {
   }
 
   _hit(kind, cell) {
+    const fresh = cell && !cell._hit;
     if (cell) cell._hit = true;
-    if (this.invulnT > 0) return;
+    if (this.invulnT > 0) {
+      if (fresh && kind !== 'fall') this.bus.emit('brush', { cell });   // no harm done, but it is still heard
+      return;
+    }
 
     // Courier Dash smashes through anything solid. A deck gap is still a gap.
     if (this.power?.boost && kind !== 'fall') {
@@ -579,12 +583,10 @@ export class Runner {
       if (Math.abs(sn.z - this.z) > 1.6) continue;
       if (!this._inLane(sn.lane)) continue;
       sn.taken = true;
-      this.snatchT = 0.42;
-      this.snatchSide = sn.sideSign || (sn.lane === 0 ? -1 : 1);
       this.chaserHotT = Math.max(this.chaserHotT, 3.2);
       if (sn.prop) sn.prop.visible = false;
       if (sn.ring) sn.ring.visible = false;
-      this.bus.emit('snatch', { item: sn.item, prop: sn.prop, z: sn.z, lane: sn.lane, sideSign: sn.sideSign });
+      this.bus.emit('snatch', { sn, item: sn.item, prop: sn.prop, sideSign: sn.sideSign });
     }
 
     for (const p of track.activePowerups) {

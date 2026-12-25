@@ -1,5 +1,5 @@
 // Composes and produces the game's music, then encodes it with macOS afconvert.
-// Run: node tools/make-music.mjs   → public/audio/{run,chase,menu}.m4a
+// Run: node tools/make-music.mjs   → public/audio/{run,menu}.m4a
 // Every sound is generated here, so the music is ours outright.
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -256,20 +256,6 @@ function runTrack() {
     if (last && b === 0 && !drop) sweep(fx, t, s * (song || brk ? 12 : 16), 0.85);
   }
   finish(N, { drums, low, pads, tune, fx, mix }, kicks, s, 0.17, 'run', 128);
-  return s;
-}
-
-/** Four bars that lie on top of the run track when the pursuit is close. */
-function chaseTrack(s) {
-  const N = Math.round(64 * s * SR), drums = new Bus(N), low = new Bus(N), pads = new Bus(N), tune = new Bus(N), fx = new Bus(N), mix = new Bus(N);
-  for (let st = 0; st < 64; st++) {
-    const t = (st + (st % 2 ? 0.12 : 0)) * s, b = st & 15, c = st >> 4;
-    dholHigh(drums, t, b % 4 === 0 ? 0.9 : 0.4);
-    if (b % 8 === 0 || b % 8 === 3) dholLow(drums, t, 1.1);
-    if (b % 2 === 0) chord(pads, t, [ROOTS[c] + 12, ROOTS[c] + 24], s * 1.1, 0.8, 2600, 500);
-    if (b % 4 === 0) pluck(tune, t, b % 8 ? 88 : 81, s, 0.5);
-  }
-  finish(N, { drums, low, pads, tune, fx, mix }, [], s, 0.09, 'chase', 80);
 }
 
 /** The same song, sat down with a cup of chai. */
@@ -306,6 +292,5 @@ function finish(N, { drums, low, pads, tune, fx, mix }, kicks, s, target, name, 
   save(master(mix, target), name, kbps);
 }
 
-const s = runTrack();
-chaseTrack(s);
+runTrack();
 menuTrack();

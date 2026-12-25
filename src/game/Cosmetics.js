@@ -59,8 +59,8 @@ export const CHARACTER_META = {
     specialName: 'Charkhi Turbo', specialBlurb: 'Auto-Rickshaw ride + 2X Multiplier'
   },
   'inspector-chacha': {
-    role: 'Off-Duty Warden Runner', modelStyle: 'warden_runner', modelUrl: './models/characters/sherry_hero.glb', animPack: 'rpm_m', facingYaw: 0, targetHeight: 1.74, runCadence: 1.02, runTilt: 0.07, leanMul: 0.94, favorPowerup: 'rickshaw',
-    specialName: 'Patrol Interceptor', specialBlurb: 'Auto-Rickshaw + Street Shield lockdown'
+    role: 'Off-Duty Chacha', modelStyle: 'warden_runner', modelUrl: './models/characters/sherry_hero.glb', animPack: 'rpm_m', facingYaw: 0, targetHeight: 1.74, runCadence: 1.02, runTilt: 0.07, leanMul: 0.94, favorPowerup: 'rickshaw',
+    specialName: 'Chacha Interceptor', specialBlurb: 'Auto-Rickshaw + Street Shield lockdown'
   },
   'storm-courier': {
     role: 'Gulberg Cyber Ninja', modelStyle: 'cyber_night', modelUrl: './models/characters/tariq_xbot.glb', targetHeight: 1.66, runCadence: 1.18, runTilt: 0.16, leanMul: 1.20, favorPowerup: 'boost',
@@ -100,7 +100,7 @@ export const COSMETICS = [
     id: 'basant-queen', name: 'Mehki - Basant Queen',
     blurb: 'Basant festival icon in full marigold-gold embroidered kameez-churidar, magenta dupatta, and gold jewelry.',
     jacket: 0xf59e0b, accent: 0xec4899, trousers: 0xbe185d, shoes: 0xfbbf24, pack: 0xd97706, capsule: 0xfbbf24,
-    unlock: { stat: 'traps', value: 20, label: 'Send 20 officers up with a Kite Trap' }
+    unlock: { stat: 'traps', value: 20, label: 'Send 20 Chachas up with a Kite Trap' }
   },
   {
     id: 'neon-amina', name: 'Reebu - Neon Skater',
@@ -142,13 +142,13 @@ export const COSMETICS = [
     id: 'ustad-ji', name: 'Ustad Ji - Kite Master',
     blurb: 'Veteran Basant tactician in classic brimmed fedora, burgundy waistcoat, overcoat, and silver beard.',
     jacket: 0x92400e, accent: 0xfacc15, trousers: 0x292524, shoes: 0xfef08a, pack: 0x78350f, capsule: 0xfacc15,
-    unlock: { stat: 'traps', value: 150, label: 'Send 150 officers up with a Kite Trap' }
+    unlock: { stat: 'traps', value: 150, label: 'Send 150 Chachas up with a Kite Trap' }
   },
   {
     id: 'inspector-chacha', name: 'Inspector Chacha',
-    blurb: 'Punjab Traffic Warden in navy tunic, white Sillitoe peaked cap, Sam Browne belt, and hardwood lathi baton.',
+    blurb: 'Everyone’s favourite Chacha, in navy tunic, white Sillitoe peaked cap, Sam Browne belt, and hardwood lathi baton.',
     jacket: 0x193760, accent: 0xfacc15, trousers: 0x0f172a, shoes: 0x111827, pack: 0x0f172a, capsule: 0xfacc15,
-    unlock: { stat: 'blocks', value: 600, label: 'Get past 600 police road blocks' }
+    unlock: { stat: 'blocks', value: 600, label: 'Get past 600 Chacha road blocks' }
   },
   {
     id: 'storm-courier', name: 'Tarii - Cyber Night',
@@ -178,14 +178,14 @@ export const UNLOCK_HOW = {
   jumps: 'Swipe up over barriers and gaps. Every run counts.',
   rolls: 'Swipe down under signs and barriers. Every run counts.',
   capsules: 'Pick them up on the road. Every run counts.',
-  traps: 'Pick up a kite, then tap it when an officer blocks the road.',
+  traps: 'Pick up a kite, then tap it when a Chacha blocks the road.',
   nearMisses: 'Swerve away from a car at the last moment, or just clear what you jump. Every run counts.',
   mysteryBoxes: 'Run into the painted trunks on the road. Every run counts.',
   bestScore: 'All in a single run. Missions raise your score multiplier.',
   bestClean: 'All in a single run, without hitting anything.',
   missions: 'Three are always open. See them under Missions on the home screen.',
   words: 'Pick up letters on the road to fill the word at the top.',
-  blocks: 'Slide under, jump over or dodge officers who block the road.'
+  blocks: 'Slide under, jump over or dodge Chachas who block the road.'
 };
 
 export function unlockProgress(c, stats) {

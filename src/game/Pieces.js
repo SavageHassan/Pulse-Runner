@@ -92,9 +92,11 @@ export class Pieces {
       this._mount();
       bus.emit('sfx', 'horn');
       ui.arcadePop?.('CHACHA ON HIS 125!', 'warn');
+      ui.toast('DODGE HIS CHAPPALS UNTIL HIS PETROL RUNS OUT', 'gold');
       ui.showOfficerCallout?.('AB BACH KE DIKHA! YE LE CHAPPAL!!', 'CHACHA RASHEED');
     } else {
       ui.arcadePop?.('OVER THE ROOFTOPS!', 'combo');
+      ui.toast('NOBODY CAN FOLLOW YOU UP HERE', 'gold');
       ui.showOfficerCallout?.('OYE CHHAT SE UTAR!! NEECHAY AA!', 'CHACHA RASHEED');
     }
   }
@@ -113,7 +115,7 @@ export class Pieces {
     if (kind === 'basant') {
       const coins = this.count * 6, trap = this.count >= 12;
       this._pay(coins, 0);
-      if (trap) { g.power.grant('patang'); g.power.collected--; }
+      if (trap) g._sendKite();
       ui.toast(`${this.count} KITES CUT: +${coins} COINS${trap ? ' AND A KITE TRAP' : ''}`, 'gold');
     } else if (kind === 'chase') {
       this.chases++;

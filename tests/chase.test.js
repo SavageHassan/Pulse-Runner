@@ -229,3 +229,14 @@ test('a road box never offers a power-up that would add nothing', () => {
   p.grant('patang'); p.grant('magnet');
   assert.ok(!p.adds('patang') && !p.adds('magnet') && p.adds('double'));
 });
+
+test('the carpet flies without a magnet, and one already running waits for the landing', () => {
+  const p = new PowerupState();
+  p.grant('magnet');
+  p.grant('jetpack');
+  p.update(1);
+  assert.ok(!p.magnet && !p.active.some((a) => a.id === 'magnet'));
+  assert.equal(p.timers.magnet, CONFIG.powerups.magnetSeconds);
+  p.timers.jetpack = 0;
+  assert.ok(p.magnet);
+});

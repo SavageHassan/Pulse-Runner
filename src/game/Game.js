@@ -2,7 +2,7 @@ import { HEADINGS, shortestAngleDelta, localToWorld } from './DirectionSystem.js
 import { LAHORE_NODES } from '../world/LahoreMap.js';
 import * as THREE from 'three';
 import { surfaceOrigin } from '../world/SurfaceDetail.js';
-import { CONFIG, LANE_X, beatForDistance } from '../core/Config.js';
+import { BEATS, CONFIG, LANE_X, beatForDistance } from '../core/Config.js';
 import { bus } from '../core/EventBus.js';
 import { log } from '../core/Log.js';
 import { Rng, randomSeed } from '../core/Rng.js';
@@ -21,12 +21,13 @@ import { Track } from './Track.js';
 import { Generator } from './Generator.js';
 import { Runner } from './Runner.js';
 /** The street already runs this far back when a run starts, so nobody ever sees it begin. */
-const PIVOT = 0.42;   // seconds an officer takes to turn round and give chase
+const PIVOT = 0.42;   // seconds an officer takes to turn round
 const START_Z = -240;
 const DAILY_COINS = 200;
-import { solveArrestLayout } from './ArrestLayout.js';
+const HOP = 0.55;   // how high the others jump where the runner did: over a barrier, but not up in the air with him
+import { collectArrestObstacles, insideBox, solveArrestLayout } from './ArrestLayout.js';
 import {
-  HEIST, STALL, TRIP_TIME, arrestAt, arrestBeats, arrestPace, heistCamera, heistCop, heistRunner, ramp, tripPose, vendorTurn
+  HEIST, LOOT, STALL, TRIP_TIME, arrestAt, arrestBeats, arrestPace, heistCamera, heistCop, heistRunner, lootHand, ramp, tripPose, vendorTurn, KITE_FALL, cutKiteFall
 } from './Scenes.js';
 import { GhostRecorder, GhostPlayer, ghostModeName } from './Ghost.js';
 import { Goals, dailyStreak, dayKey } from './Goals.js';
@@ -34,19 +35,20 @@ import { bankMissions, missionView, multiplierOf, takeDone } from './Missions.js
 import { lettersLeft, newHunt, takeLetter } from './WordHunt.js';
 import { KiteTrap, TRAP, trapPace, trapPath } from '../world/KiteTrap.js';
 import { submitScore } from '../core/Scores.js';
-import { trailAt } from './Trail.js';
+import { easyAt, passBy, trailAt } from './Trail.js';
+import { FAR, Mob } from './Mob.js';
 import { DIVE, FALL_TIME, STANCES, beatPace, divesNow, findBlock, meetOfficer, officerFall } from './RoadBlock.js';
 import { buildGoody } from '../world/Goodies.js';
 import { Chaser } from './Chaser.js';
 import { PowerupState, POWERUPS, upgradeCost, CHIRAGS } from './Powerups.js';
 import { KIT } from '../world/WorldKit.js';
 import { evaluateUnlocks, cosmeticById, characterMeta } from './Cosmetics.js';
-import { paintPatang, patangPicture } from '../world/Patang.js';
+import { buildPatang, paintPatang, patangPicture } from '../world/Patang.js';
 import { BOOSTS, PAINTS, buyBoost, buySkip, openBox, pick, stock } from './Shop.js';
 import { Pieces } from './Pieces.js';
-import { dayNo, daySeed, pieceAt, weatherAt } from './SetPieces.js';
+import { dayNo, daySeed, districtAt, pieceAt, weatherAt } from './SetPieces.js';
 import { STANCE, livingPose } from '../world/Stances.js';
-import { AudioManager } from '../audio/AudioManager.js';
+import { AudioManager, bumpSound } from '../audio/AudioManager.js';
 import { UI } from '../ui/UI.js';
 import { t } from '../ui/i18n.js';
 import { hillY, rollHills, seedHills } from '../world/Hills.js';
@@ -65,7 +67,6 @@ export class Game {
     this.frame = 0;
     this.frameTimes = [];
     this.lowFpsFor = 0;
-    this.clock = new THREE.Clock();
     this.accumScore = 0;
     this.runActive = false;
     this.shake = 0;
@@ -93,7 +94,7 @@ export class Game {
     this.ui.show('home');
     this.state = STATE.HOME;
     this.courier.setState('pose');
-    if (this.warden) { this.warden.root.visible = false; this.warden.root.position.set(0, 0, -14); } if (this._dogLeash) this._dogLeash.visible = false;
+    if (this.warden) { this.warden.root.visible = false; this.warden.root.position.set(0, 0, -14); }
     if (this.pursuer) { this.pursuer.root.visible = false; this.pursuer.root.position.set(0, 0, -15); }
     if (this.flankOfficer) { this.flankOfficer.root.visible = false; this.flankOfficer.root.position.set(0, 0, -20); }
   }
@@ -169,7 +170,15 @@ export class Game {
 
   /** The first tap of the session: sound may start now, and the menu tune with it. */
   welcome() {
-    this.audio.unlock().then((ok) => { if (ok && this.state === STATE.HOME) this.audio.startMusic('menu'); });
+    this._welcomed = true;
+    this._wakeSound();
+  }
+
+  /** On every tap, because a phone can refuse or take back the sound at any time. */
+  _wakeSound() {
+    if (!this._welcomed) return;
+    if (this.audio.ready) { this.audio.resume(); return; }
+    this.audio.unlock().then((ok) => { if (ok) this.audio.startMusic(this.state === STATE.RUN ? 'run' : 'menu'); });
   }
 
   /** Play pressed: the opening is a scene with actors, so wait for them rather than show stand-ins. */
@@ -449,15 +458,11 @@ export class Game {
       this.bus.emit('sfx', 'horn');
     };
     this.track.prewarm();
+    this.mob = new Mob(this.scene);
     this.power = new PowerupState(this.bus);
     this.chaser = new Chaser(this.bus);
     this.runner = new Runner(this.bus, this.power);
 
-    // The Surge wall lives in the scene permanently and is simply moved and
-    // hidden; it is one object, so there is nothing to pool.
-    this.surgeWall = KIT.buildSurgeWall(this.materials);
-    this.surgeWall.visible = false;
-    this.scene.add(this.surgeWall);
     this.recorder = new GhostRecorder();
     this.ghost = new GhostPlayer(null);
 
@@ -465,6 +470,7 @@ export class Game {
     // segments are built up to four ahead, so using the spawn beat would
     // announce a district before the player can see it.
     this.playerBeat = null;
+    this.env.setBeat('flooded');
   }
 
   _getDiscoveredRoads() {
@@ -511,8 +517,8 @@ export class Game {
       this.ui.setHud?.({ beat: nextNode.name.toUpperCase() });
       this.ui.updateMiniMap?.(this.mapNode, this.mapVisited, frame.newHeading);
       const _pr = this._runnerPronouns();
-      this.ui.showOfficerCallout?.(`CHACHA RASHEED: "ALL UNITS! ${nextNode.name.toUpperCase()}. INTERCEPT ${_pr.obj}!"`);
-      this._triggerFlankOfficer('turn', wentLeft ? -1 : 1, `PATROL WARDEN: "ROK RAHA HOON! BLOCKING ${nextNode.short.toUpperCase()}!"`);
+      this.ui.showOfficerCallout?.(`CHACHA RASHEED: "ALL CHACHAS! ${nextNode.name.toUpperCase()}. INTERCEPT ${_pr.obj}!"`);
+      this._triggerFlankOfficer('turn', wentLeft ? -1 : 1, `CHACHA: "ROK RAHA HOON! BLOCKING ${nextNode.short.toUpperCase()}!"`);
       this.bus.emit('sfx', 'fork');
     });
 
@@ -590,11 +596,9 @@ export class Game {
       if (evt.how === 'under') this.profile.taught.slide = true;
       this.progression?.handleEvent('OBSTACLE_DODGED', { timeSec: evt?.timeSec });
     });
-    on('snatch', ({ item, prop, sideSign }) => {
-      this._dropLoot();
-      this._loot = { obj: prop.clone(), from: prop.getWorldPosition(new THREE.Vector3()), hand: sideSign > 0 ? 'L' : 'R', t: 0 };
-      this._loot.obj.visible = true;
-      this.scene.add(this._loot.obj);
+    on('snatch', ({ sn, item, prop, sideSign }) => {
+      this._grabLoot(prop.clone(), prop.getWorldPosition(new THREE.Vector3()), sideSign > 0 ? 'L' : 'R');
+      this.mob.join(sn, this.runner);
       const pts = Math.round((item.pts || 45) * this._multiplier * (this.comboMult || 1));
       this.accumScore += pts;
       this.runSnatches++;
@@ -645,7 +649,6 @@ export class Game {
       this.hitFlash = 0.6;
       this.hitStop = 0.08;
       this.shake = this.profile.settings.reducedShake ? 0.12 : 0.65;
-      this.bus.emit('sfx', 'stumble');
       this.ui.toast(t(id === 'cycle' ? 'toast.cycleSave' : 'toast.rickshawSave'), 'good');
       this.ui.arcadePop?.(id === 'cycle' ? 'CYCLE BAIL SAVE!' : 'RICKSHAW SAVED YOU!', 'combo');
       this._haptic([24, 30, 24]);
@@ -654,6 +657,7 @@ export class Game {
       if (kind === 'chirag') return this._takeChirag();
       this.power.grant(kind);
       this.progression?.handleEvent('POWERUP_USED', { kind });
+      if (kind === 'patang') this._holdKite();
       const def = POWERUPS[kind];
       this.vfx?.powerBurst(this.runner.worldX, this.runner.y + 0.6, this.runner.worldZ, def?.color || 0xfacc15);
       if (kind === 'hyper') {
@@ -688,11 +692,10 @@ export class Game {
         } else if (style === 'zara') {
           this.power.grant('sneakers'); this.power.grant('double');
         } else {
-          this.power.grant('jetpack'); this.power.grant('magnet');
+          this.power.grant('jetpack'); this.power.grant('shield');
           this._skyCoins();
         }
         const spName = (meta.specialName || 'Signature Core').toUpperCase();
-        this.ui.toast(`${spName}!`, 'good');
         this.ui.arcadePop?.(`${spName}!`, 'combo');
         this.bus.emit('sfx', 'pb');
         this._haptic(20);
@@ -728,7 +731,7 @@ export class Game {
         this.runWords++;
         this.runCoins += 250;
         this.runWordHuntMultiplier = 2;
-        this.power.grant('patang');
+        this._sendKite();
         this.ui.toast(`${word}! +250 COINS, 2X SCORE & A KITE TRAP`, 'gold');
         this.bus.emit('sfx', 'pb');
         this.wordHunt = newHunt(word);
@@ -779,8 +782,9 @@ export class Game {
       this.bus.emit('sfx', 'warning');
       this._haptic([20, 30, 20]);
     });
-    on('smash', () => {
-      this.bus.emit('sfx', 'stumble');
+    on('brush', ({ cell }) => this.bus.emit('sfx', bumpSound(cell)));
+    on('smash', ({ cell }) => {
+      this.bus.emit('sfx', bumpSound(cell));
       this.shake = this.profile.settings.reducedShake ? 0.06 : 0.22;
     });
     on('surgeNear', () => {
@@ -818,12 +822,12 @@ export class Game {
       // heavier than a hop without turning the courier into a pancake.
       this.squash = Math.min(1, impact / 16);
     });
-    on('stumble', ({ kind } = {}) => {
+    on('stumble', ({ kind, cell } = {}) => {
       this._trip = { t: 0, kind, side: Math.sign(LANE_X[this.runner.targetLane] - this.runner.x) || 1 };
       this.track.crowdShock = 1.4;
       this.progression?.handleEvent('STUMBLE_OR_CRASH', { kind: 'stumble' });
-      this.bus.emit('sfx', 'stumble');
-      this.bus.emit('sfx', 'whistle');
+      this.bus.emit('sfx', bumpSound(cell));
+      this.audio.playSfx('whistle', 0.3);   // the bump is heard first
       this.vfx?.stumbleBurst(this.runner.worldX, this.runner.y, this.runner.worldZ);
       this.hitFlash = 0.55;
       this.hitStop = CONFIG.juice.hitStopStumble;
@@ -841,6 +845,7 @@ export class Game {
     });
     on('crash', ({ cell } = {}) => {
       this.progression?.handleEvent('STUMBLE_OR_CRASH', { kind: 'crash' });
+      this.bus.emit('sfx', bumpSound(cell));
       this.bus.emit('sfx', 'crash');
       this.hitFlash = 0.9;
       this.hitStop = CONFIG.juice.hitStopCrash;
@@ -870,7 +875,7 @@ export class Game {
       }
     });
     // iOS may refuse to bring the sound back until the next touch
-    globalThis.addEventListener('pointerdown', () => { if (this.state !== STATE.PAUSE) this.audio.resume(); });
+    for (const tap of ['pointerdown', 'touchend', 'click']) globalThis.addEventListener(tap, () => { if (this.state !== STATE.PAUSE) this._wakeSound(); });
     globalThis.addEventListener('pagehide', () => { this.store.flushIfPending(); this.audio.suspend(); });
     globalThis.addEventListener('blur', () => { if (this.state === STATE.RUN) this.pause(); });
   }
@@ -1057,6 +1062,7 @@ export class Game {
     this.crashAt = 0;
     this.outroT = 0; this._arrestLight.intensity = 0;
     this.outroDur = 0;
+    this.mob.clear();   // caught once, and they went home
     this._arrestLayout = null; this._arrest = null; this._trip = null;
     this._crashCell = null;
     this._crashStartX = 0;
@@ -1099,7 +1105,6 @@ export class Game {
     if (this.chaser.revive) this.chaser.revive(14);
     else { this.chaser.caught = false; this.chaser.warned = false; this.chaser.push(14); }
     this.pursuerBack = 5.5;
-    if (this._dogLeash) this._dogLeash.visible = false;
     if (this.warden) {
       this.warden.root.visible = true;
       this.warden.root.position.set(this.runner.worldX, 0, this.runner.worldZ - 5.5);
@@ -1210,6 +1215,7 @@ export class Game {
     // Idempotent reset: safe to call from a rapid restart, a crash screen, or
     // a pause, without leaking pooled objects or doubling a reward.
     this.runActive = false;
+    this.ui.hideOfficerCallout();   // what Chacha said at the last arrest
     this.daily = daily === true;
     this.seed = this.daily ? daySeed() : randomSeed();
     seedHills(this.seed);
@@ -1258,7 +1264,9 @@ export class Game {
     this._missionFrom = [];   // the run's figures when each open mission was handed out
     this._startMultiplier = this.runMultiplier;
     this._kiteTrap?.hide();
+    this.mob.clear();
     this._dropLoot();
+    this._endKiteFall();
     this._bankedCoins = 0;
     this.perks = this.progression.getPerks();
     this.power.perkTime = this.perks.power;
@@ -1269,8 +1277,7 @@ export class Game {
     this.hitStop = 0;
     this.courier.root.scale.set(1, 1, 1);
     this.courier.root.rotation.set(0, 0, 0);
-    this.surgeWall.visible = false;
-    if (this._dogLeash) this._dogLeash.visible = false;
+    this.courier.stand?.();
     const cop = heistCop(0);
     if (this.warden) {
       this.warden.root.visible = true;
@@ -1290,7 +1297,7 @@ export class Game {
     }
     this.flankState = null;
     this._standOfficer();
-    this._nextFlankDistance = 200;
+    this._nextFlankDistance = this.profile.taught.cutKite ? 200 : 90;   // the kite lesson comes early, while they are still running
     if (this.openingStall) {
       this.openingStall.visible = true;
       this.openingStall.position.set(STALL.x, 0, STALL.z);
@@ -1312,6 +1319,7 @@ export class Game {
     this._syncBeat(0);
     this.ui.setHud({ distance: 0, score: 0, best: this.profile.stats.bestScore, capsules: 0, mult: 1, beat: (LAHORE_NODES[this.mapNode]?.name) || 'Lahore Junction' });
     this.ui.setGhostStatus(this.ghost.valid ? 0 : null);
+    this.ui.setRunnerFace(this.profile.cosmetics.selected);
     this.ui.setSurge(this.chaser.state);
     this.ui.setPowerups([]);
     this.ui.setDash({ charges: 0, ready: false, active: false, seconds: 0, total: CONFIG.powerups.boostSeconds });
@@ -1352,7 +1360,7 @@ export class Game {
       mapNode: this.mapNode,
       beatId: (LAHORE_NODES[this.mapNode]?.beat) || 'market',
     });
-    this.clock.getDelta(); // drop the frame-time spike from screen setup
+    this._tickAt = null; // drop the frame-time spike from screen setup
     log.info('run started', { seed: this.seed, ghost: this.ghost.valid });
   }
 
@@ -1373,7 +1381,7 @@ export class Game {
     this.input.clear();
     this.input.setEnabled(true);
     this.state = STATE.RUN;
-    this.clock.getDelta();
+    this._tickAt = null;
   }
 
   /** What this run has done so far, by the names goals and missions use. */
@@ -1405,8 +1413,6 @@ export class Game {
     this.ui.setSurge(null);
     this.ui.setPowerups([]);
     this.ui.setDash(null);
-    this.surgeWall.visible = false;
-    if (this._dogLeash) this._dogLeash.visible = false;
     if (this._arrestCuffs) this._arrestCuffs.visible = false;
     if (this.warden) {
       this.warden.root.visible = false;
@@ -1420,6 +1426,8 @@ export class Game {
   goHome() {
     this.state = STATE.HOME;
     this.pieces.reset();
+    this.env.setBeat('flooded');   // the menu is always at golden hour
+    this.playerBeat = null;
     this.audio.setRain(0);
     this.ui.setCinematic(false);
     this.input.setEnabled(false);
@@ -1451,12 +1459,14 @@ export class Game {
     this.courier._wasProcRolling = false;
     this._hideChaseUi();
     this.courier.setState('pose');
-    if (this.warden) { this.warden.root.visible = false; this.warden.root.position.set(0, 0, -14); } if (this._dogLeash) this._dogLeash.visible = false;
+    if (this.warden) { this.warden.root.visible = false; this.warden.root.position.set(0, 0, -14); }
     if (this.pursuer) { this.pursuer.root.visible = false; this.pursuer.root.position.set(0, 0, -15); }
     if (this.flankOfficer) { this.flankOfficer.root.visible = false; this.flankOfficer.root.position.set(0, 0, -20); }
     this.flankState = null;
     this._kiteTrap?.hide();
+    this.mob.clear();
     this._dropLoot();
+    this._endKiteFall();
     this._showMissions();
     this.ui.setHome(this.profile, this._notices(), this.progression?.getSnapshot());
     this.ui.renderCosmetics(this.profile, (id) => this._selectCosmetic(id));
@@ -1657,27 +1667,27 @@ export class Game {
 
   /** District beat at the courier's position drives HUD, lighting and set pieces. */
   _syncBeat(z) {
-    const beat = beatForDistance(z);
-    if (beat.id === this.playerBeat) return;
+    const id = districtAt(z, this.seed, LAHORE_NODES[this.mapNode]?.beat);
+    if (id === this.playerBeat) return;
+    const beat = BEATS.find((b) => b.id === id);
     this.playerBeat = beat.id;
     const _activeNode = LAHORE_NODES[this.mapNode];
-    this.ui.setHud({ beat: (_activeNode ? _activeNode.name : beat.name).toUpperCase() });
+    this.ui.setHud({ beat: (z < 288 && _activeNode ? _activeNode.name : beat.name).toUpperCase() });
     this.env.setBeat(beat.id);
     if (this.state === STATE.RUN) {
       this.progression?.handleEvent('LANDMARK_REACHED', { nodeId: this.mapNode, beatId: beat.id });
       const _p = this._runnerPronouns();
       const lines = {
-        market:  'RUKO! DROP THAT PRIZED SHAHI GUDDA!',
-        flooded: `ALL UNITS: SPOTTED NEAR OLD LAHORE & ANARKALI! STOP ${_p.obj}!`,
+        flooded: `ALL CHACHAS: SPOTTED NEAR OLD LAHORE & ANARKALI! STOP ${_p.obj}!`,
         viaduct: `CUT ${_p.obj} OFF ALONG CANAL & MALL ROAD!`,
-        seawall: `ALERT PATROL: ${_p.subj} ${_p.isVerb} ON METRO BOULEVARD. INTERCEPT ${_p.obj}!`,
+        seawall: `ALL CHACHAS: ${_p.subj} ${_p.isVerb} ON METRO BOULEVARD. INTERCEPT ${_p.obj}!`,
         surge:   `FOOD STREET NIGHT: DON'T LET ${_p.obj} ESCAPE!`
       };
       if (lines[beat.id]) this.ui.showOfficerCallout?.(lines[beat.id], 'CHACHA RASHEED');
       if (beat.id === 'viaduct') {
-        this._triggerFlankOfficer('viaduct', 1, `PATROL WARDEN: "CUTTING ${_p.obj} OFF AT THE CANAL INTERSECTION!"`);
+        this._triggerFlankOfficer('viaduct', 1, `CHACHA: "CUTTING ${_p.obj} OFF AT THE CANAL INTERSECTION!"`);
       } else if (beat.id === 'seawall') {
-        this._triggerFlankOfficer('metro', -1, 'PATROL SQUAD: "INTERCEPTING ON METRO BOULEVARD!"');
+        this._triggerFlankOfficer('metro', -1, 'CHACHA: "INTERCEPTING ON METRO BOULEVARD!"');
       }
     }
     if (beat.id === 'surge' && this.state === STATE.RUN) {
@@ -1707,8 +1717,19 @@ export class Game {
     this.camera.updateProjectionMatrix();
   }
 
-  tick() {
-    const dtRaw = this.clock.getDelta();
+  /** The first officer while they hold a kite: the world all but stops until they have thrown it, or have had time to read. */
+  _kiteLesson(dt) {
+    const taught = this.profile.taught;
+    if (taught.cutKite || !this._canTrap || this.flankState.block.z - this.runner.z > 26) return 1;
+    this._lessonT = (this._lessonT || 0) + dt;
+    if (this._lessonT > 9) taught.cutKite = true;
+    return 0.07;
+  }
+
+  /** @param {number} now the frame's own time: when the callback got to run wanders by milliseconds, which shows as judder */
+  tick(now = performance.now()) {
+    const dtRaw = Math.max(0, now - (this._tickAt ?? now)) / 1000;
+    this._tickAt = now;
     // Clamp: a long background stall must not teleport the runner through a wall.
     const dt = Math.min(0.05, Math.max(0, dtRaw));
     this.frame++;
@@ -1721,7 +1742,7 @@ export class Game {
       this.hitStop = Math.max(0, this.hitStop - dtRaw);
     } else if (this.state === STATE.RUN) {
       const fs = this.flankState;
-      this._updateRun(this.pieces.pace * dt * (fs?.phase === 'kite' ? trapPace(fs.t) : fs?.phase === 'beaten' ? beatPace(fs.beat ?? fs.t) : 1));
+      this._updateRun(this.pieces.pace * dt * this._kiteLesson(dt) * (fs?.phase === 'kite' ? trapPace(fs.t) : fs?.phase === 'beaten' ? beatPace(fs.beat ?? fs.t) : 1));
     } else {
       this._updateIdle(dt);
     }
@@ -1786,6 +1807,23 @@ export class Game {
   _updateRun(dt) {
     const runner = this.runner;
     const alive = runner.alive;
+    // Before anything is placed: half a frame in, whatever was already set down blinked 400 m away
+    if (alive && Math.hypot(runner.worldX, runner.worldZ) > 400) {
+      const sx = runner.worldX, sz = runner.worldZ;
+      this.track.shiftOrigin(sx, sz);
+      surfaceOrigin.x += sx; surfaceOrigin.y += sz;
+      runner.segOriginX -= sx; runner.segOriginZ -= sz;
+      runner.worldX -= sx; runner.worldZ -= sz;
+      this.camRig.position.x -= sx; this.camRig.position.z -= sz;
+      this.courier.root.position.x -= sx; this.courier.root.position.z -= sz;
+      for (const o of [this.flankOfficer?.root, this.warden?.root, this.pursuer?.root, this._blockMark, this._blockArrow, this._loot?.obj]) if (o) { o.position.x -= sx; o.position.z -= sz; }
+      if (this.flankState) {
+        this.flankState.originX -= sx; this.flankState.originZ -= sz;
+        if (typeof this.flankState.prevX === 'number') this.flankState.prevX -= sx;
+        if (typeof this.flankState.prevZ === 'number') this.flankState.prevZ -= sz;
+      }
+      for (const pt of [...this.chaseTrail, ...(this.vfx?.particles || [])]) { pt.x -= sx; pt.z -= sz; }
+    }
     const inOpening = (this.openingT || 0) > 0;
     let heistT = null;
     if (inOpening) {
@@ -1885,9 +1923,15 @@ export class Game {
     const surge = this.chaser.update(simDt, {
       distance: runner.z, alive: runner.alive, boosting: this.power.boost
     });
-    this._placeSurgeWall(dt, surge);
+    const trail = this.chaseTrail || [], street = runner.worldX - runner.x, newest = trail[trail.length - 1]?.dist ?? -1;
+    const inWay = collectArrestObstacles({ crossings: this.track.crossings(runner.z - 14, runner.z + 4), activeTrams: this.track.activeTrams, zCenter: runner.z });
+    const ran = (z) => { const q = z <= newest + 0.4 && trailAt(trail, z); return q ? q.x - street : null; };
+    this._pass = (z, x) => { const q = passBy(inWay, ran, z, x - street); q.x += street; return q; };
+    this._placePursuer(dt, surge);
+    if (alive) this.mob.update(dt, runner.time, runner, trail, !!this.pieces.chasing || runner.deck > 0.3, this._pass);
+    this._updateFlankOfficer(dt);
     this.ui.setSurge(surge, runner.alive && runner.chaserHotT > 0);
-    this._teach(alive && !inOpening);
+    this._teach(alive && !inOpening && !this.power.jetpack);
     if (this._offered?.length && ((this._offerT -= dt) <= 0 || !alive)) this.ui.setOffers(this._offered = []);
     const riding = this.power.rickshaw || this.power.cycle || this.power.jetpack;
     if (riding && !this._wasRiding && !this.power.jetpack && this.profile.horns.selected !== 'asli') this.bus.emit('sfx', `horn_${this.profile.horns.selected}`);
@@ -1895,7 +1939,7 @@ export class Game {
     this.ui.setRide(alive && !inOpening && !riding ? this.profile.bag.ride : 0, this.profile.rides.selected);
     this.ui.setPowerups(this.power.active);
     this.ui.setRush(this.power.rush, this.power.rushActive);
-    this.courier.setPowerGear?.({
+    this.courier.setPowerGear?.(!alive ? {} : {   // their glow hid the arrest
       jetpack: this.power.jetpack,
       shield: this.power.shield > 0,
       rickshaw: this.power.rickshaw,
@@ -1909,6 +1953,7 @@ export class Game {
     });
     this.ui.setDash({
       trap: this._canTrap,
+      lesson: this._canTrap && !this.profile.taught.cutKite,
       charges: this.power.dash,
       ready: this.power.dashReady,
       active: this.power.boost,
@@ -1946,33 +1991,17 @@ export class Game {
       if (!this.chaseTrail) this.chaseTrail = [];
       const lastPt = this.chaseTrail[this.chaseTrail.length - 1];
       if (!lastPt || (runner.z - lastPt.dist) >= 0.4) {
-        this.chaseTrail.push({ x: runner.worldX, z: runner.worldZ, yaw: this.runnerVisualYaw, dist: runner.z });
+        this.chaseTrail.push({ x: runner.worldX, z: runner.worldZ, yaw: this.runnerVisualYaw, dist: runner.z, y: this.power.jetpack || runner.deck > 0 ? 0 : runner.y * HOP });
         if (this.chaseTrail.length > 95) this.chaseTrail.shift();
       }
 
-      if (Math.hypot(runner.worldX, runner.worldZ) > 400) {
-        const sx = runner.worldX, sz = runner.worldZ;
-        this.track.shiftOrigin(sx, sz);
-        surfaceOrigin.x += sx; surfaceOrigin.y += sz;
-        runner.segOriginX -= sx; runner.segOriginZ -= sz;
-        runner.worldX -= sx; runner.worldZ -= sz;
-        this.camRig.position.x -= sx; this.camRig.position.z -= sz;
-        this.courier.root.position.x -= sx; this.courier.root.position.z -= sz;
-        for (const o of [this.flankOfficer?.root, this.warden?.root, this.pursuer?.root, this._blockMark, this._blockArrow, this._loot?.obj]) if (o) { o.position.x -= sx; o.position.z -= sz; }
-        if (this.flankState) {
-          this.flankState.originX -= sx; this.flankState.originZ -= sz;
-          if (typeof this.flankState.prevX === 'number') this.flankState.prevX -= sx;
-          if (typeof this.flankState.prevZ === 'number') this.flankState.prevZ -= sz;
-        }
-        for (const pt of this.chaseTrail) { pt.x -= sx; pt.z -= sz; }
-      }
       const visualSpeed = (runner.effSpeed || runner.speed) * simScale;
       this.courier.update(dt, {
         beat: this.audio.beat(),
         speed: heist ? Math.min(trueSpeed, 14) : visualSpeed,
         plant: !!waiting,
         mode: waiting ? heist.mode : runner.mode,
-        pose: trip ? tripPose(trip.t, trip.kind, trip.side) : heist && runner.mode === 'run' ? heist.pose : null,
+        pose: trip ? tripPose(trip.t, trip.kind, trip.side) : heist && runner.mode === 'run' ? heist.pose : this._lootPose(runner),
         noKite: !!heist && !heist.held,
         kiteHand: heist?.held ? heist.inHand : 0,
         lean: runner.lean,
@@ -1980,8 +2009,6 @@ export class Game {
         slideT: runner.slideT || 0,
         slideDur: CONFIG.move.slideTime,
         rollSeq: runner.rollSeq || 0,
-        snatchT: runner.snatchT || 0,
-        snatchSide: runner.snatchSide || 1,
         jetpack: !!this.power?.jetpack,
         shield: (this.power?.shield || 0) > 0,
         magnet: !!this.power?.magnet,
@@ -1994,6 +2021,12 @@ export class Game {
         double: (this.power?.timers?.double || 0) > 0
       });
       this._updateLoot(dt);
+      // Before the first officer they ever meet, a kite to try on him
+      if (runner.alive && !inOpening && !this.profile.taught.cutKite && !this.power.patang && !this._kiteFall && runner.z > 30) {
+        this._sendKite();
+        this.ui.tip('patang', 'BO KATA! A KITE WAS CUT', 'It is falling to you. Keep it for the Chacha ahead.');
+      }
+      this._updateKiteFall(dt);
     }
     this._emitPowerVfx(runner, dt);
 
@@ -2004,7 +2037,7 @@ export class Game {
         // It remembers metres run and place across the street: the street itself turns
         const on = f.z - runner.segZStart, at = on >= 0 ? localToWorld(runner.segOriginX, runner.segOriginZ, runner.heading, on, f.x) : trailAt(this.chaseTrail, f.z);
         // Not in the opening scene, and never drawn through the runner's own body
-        this.ghostCourier.root.visible = !!at && !inOpening && Math.abs(f.z - runner.z) < 60 && Math.hypot(at.x - runner.worldX, at.z - runner.worldZ) > 1.2;
+        this.ghostCourier.root.visible = !!at && alive && !inOpening && Math.abs(f.z - runner.z) < 60 && Math.hypot(at.x - runner.worldX, at.z - runner.worldZ) > 1.2;
         if (at) this.ghostCourier.root.position.set(at.x, f.y, at.z);
         this.ghostCourier.root.rotation.y = HEADINGS[runner.heading & 3].yaw;
         this.ghostCourier.update(dt, { speed: runner.speed, mode: ghostModeName(f.state), lean: 0, y: f.y, groundY: 0 });
@@ -2027,9 +2060,6 @@ export class Game {
       ...air,
       reducedEffects: this.quality === CONFIG.quality.low
     });
-
-    const pace = runner.alive ? (runner.effSpeed || 0) * simScale : 0;
-    this.audio.setPace((pace - CONFIG.run.startSpeed) / (CONFIG.run.maxSpeed - CONFIG.run.startSpeed), runner.alive && this.chaser.gap < 13 ? 1 : 0);
 
     this.ui.setHud({
       distance: runner.z, score: this.accumScore,
@@ -2130,63 +2160,6 @@ export class Game {
   }
 
   /**
-   * Place the Surge relative to the courier.
-   *
-   * Everything is positioned by `threat` (0 comfortable, 1 about to be taken)
-   * rather than raw metres, so the flood reaches the courier's heels exactly
-   * as the meter empties, and all of it sits at the edges of the frame.
-   */
-  _placeSurgeWall(dt, surge) {
-    const w = this.surgeWall;
-    const u = w.userData;
-    const threat = surge.threat;
-    if (this.state === STATE.RUN) this._placePursuer(dt, surge);
-    if (this.state === STATE.RUN) this._updateFlankOfficer(dt);
-    const show = threat > 0.02 && this.state === STATE.RUN;
-    w.visible = show;
-    if (!show) return;
-
-    const z = this.runner.worldZ;
-    const t = this.track.time || 0;
-    w.position.set(this.runner.worldX, 0, 0);
-
-    // Flood: leading edge from ~17 m back at first warning to the heels at 1.
-    const lead = z - (1 - threat) * 17 - 1.2;
-    u.flood.position.set(0, 0, lead);
-    u.edge.position.y = Math.sin(t * 5) * 0.08;
-    u.waterMat.opacity = 0.55 + threat * 0.35;
-    u.foamMat.emissiveIntensity = 0.4 + threat * 1.2;
-
-    // Crest: swings in from above once it is genuinely close.
-    const crestOn = threat > 0.42;
-    u.crest.visible = crestOn;
-    if (crestOn) {
-      // Kept high and set back: pulled any lower it hangs over the lens and
-      // the foam reads as cloud sitting on the HUD rather than a wave behind.
-      const k = (threat - 0.42) / 0.58;
-      u.crest.position.set(0, 14 - k * 3.4 + Math.sin(t * 1.6) * 0.25, z - 7.5 + k * 2.0);
-      u.crest.rotation.x = -0.5 + k * 0.28;
-      u.crest.scale.setScalar(0.8);
-      const flash = Math.sin(t * 9) > 0 ? 2.4 : 0.4;
-      for (const l of u.lamps) l.material.emissiveIntensity = flash;
-    }
-
-    // Wake: debris overtaking down both sides, faster as it closes. Dropped
-    // entirely on the low tier, where it is the least legible part anyway.
-    u.wake.visible = this.quality.surgeDetail !== 'lite';
-    if (!u.wake.visible) return;
-    u.wake.position.z = z;
-    for (const d of u.debris) {
-      d.obj.position.z += dt * (d.speed * (0.4 + threat * 1.6));
-      if (d.obj.position.z > 6) d.obj.position.z = -16 - Math.random() * 6;
-      d.obj.position.y = 0.5 + Math.abs(Math.sin(t * 2 + d.offset)) * 2.2 * (0.4 + threat);
-      d.obj.rotation.x += dt * 2.2;
-      d.obj.rotation.z += dt * 1.4;
-      d.obj.visible = threat > 0.25;
-    }
-  }
-
-  /**
    * The Reclaimer's on-screen position.
    *
    * Its drawn distance is a compressed mapping of the real gap, not the gap
@@ -2221,6 +2194,9 @@ export class Game {
       crashCell: this._crashCell || null
     });
 
+    const boxes = collectArrestObstacles({ crossings, activeTrams, crashCell: this._crashCell || null, zCenter: r.z });
+
+    for (const s of this.track.activeSnatches) boxes.push({ cx: s.sideSign * 4.22, cz: s.z, halfW: 0.9, halfBack: 1.4, halfFwd: 1.4 });
     const toWorld = (lx, lz) => localToWorld(r.segOriginX, r.segOriginZ, r.heading, lz - r.segZStart, lx);
     const runnerWp = toWorld(solved.runnerLx, solved.runnerLz);
     const wWp = toWorld(solved.wardenLx, solved.wardenLz);
@@ -2235,7 +2211,9 @@ export class Game {
       wardenZ: wWp.z,
       dogX: dWp.x,
       dogZ: dWp.z,
-      fx, fz
+      fx, fz,
+      // Is there a vehicle or a barrier `beside` and `ahead` of where he is held?
+      blocked: (beside, ahead, pad) => Math.abs(solved.runnerLx + beside) > 4 || insideBox(boxes, solved.runnerLx + beside, solved.runnerLz + ahead, pad)
     };
     this._arrestLayout = layout;
     return layout;
@@ -2261,7 +2239,6 @@ export class Game {
       };
       if (this.outroDur === Infinity) this.outroDur = this._arrest.beats.end;
       this.ui.setCinematic(true, false);
-      if (this._dogLeash) this._dogLeash.visible = false;
       if (this.flankOfficer) this.flankOfficer.root.visible = false;
       this._kiteTrap?.hide();
     }
@@ -2301,17 +2278,15 @@ export class Game {
 
     // Sheru comes round to the open side and holds him there
     if (p) {
-      // Chacha ends up on the runner's left, so Sheru takes the cleared spot furthest right
-      const left = (x, z) => (x - spot.stopX) * lx + (z - spot.stopZ) * lz;
-      const free = left(spot.dogX, spot.dogZ) < left(spot.wardenX, spot.wardenZ) ? [spot.dogX, spot.dogZ] : [spot.wardenX, spot.wardenZ];
-      const near = left(...free) < 0 ? 0.8 : 1.25;
-      const dogX = spot.stopX + (free[0] - spot.stopX) * near, dogZ = spot.stopZ + (free[1] - spot.stopZ) * near;
+      // Chacha ends up on the runner's left, so Sheru takes the right, close enough to be in the picture on a phone
+      const dogX = spot.stopX - lx * 0.92 + fx * 0.1, dogZ = spot.stopZ - lz * 0.92 + fz * 0.1;
       const o = p.root, k = ramp(t, 0, A.beats.grab + 0.2), px = o.position.x, pz = o.position.z;
       o.position.set(A.dog.x + (dogX - A.dog.x) * k, 0, A.dog.z + (dogZ - A.dog.z) * k);
       const facing = Math.atan2(body.position.x - o.position.x, body.position.z - o.position.z);
       o.rotation.y += shortestAngleDelta(o.rotation.y, facing) * Math.min(1, dt * 10);
       o.visible = true;
-      p.update(dt, { speed: k < 1 && dt > 0 ? Math.hypot(o.position.x - px, o.position.z - pz) / dt : 0, mode: k < 1 ? 'run' : 'capture', y: 0, groundY: 0 });
+      const pace = k < 1 && dt > 0 ? Math.hypot(o.position.x - px, o.position.z - pz) / dt : 0;
+      p.update(dt, { speed: pace, mode: k < 1 ? 'run' : 'capture', y: 0, groundY: 0 });
     }
 
     if (hit(0.40) && A.beats.fell) {
@@ -2320,7 +2295,7 @@ export class Game {
       this.shake = small ? 0.06 : 0.3;
     }
     if (hit(A.beats.grab)) {
-      this.bus.emit('sfx', 'stumble');
+      this.bus.emit('sfx', 'hitBody');
       this.vfx?.dustPuff(body.position.x, 0, body.position.z, 14);
       this.shake = small ? 0.08 : 0.45;
       this._haptic([30, 30, 60]);
@@ -2331,6 +2306,8 @@ export class Game {
     if (hit(A.beats.grab + 0.3) && this.state === STATE.RUN) this.ui.setCinematic(true);
     this._updateArrestCuffs(act.cuffed, hit(A.beats.cuff));
 
+    this.mob.gather(dt, t, ramp(t, 0, Math.max(0.8, A.beats.grab)), spot,   // round before the camera comes in
+      body.position, r.worldX - r.x);
     const siren = ramp(t, A.beats.grab, A.beats.grab + 0.4);
     this._arrestLight.intensity = 2.8 * siren;
     this._arrestLight.color.setHex(Math.sin(t * 14) > 0 ? 0xff2a4b : 0x2563eb);
@@ -2346,7 +2323,6 @@ export class Game {
     if (this.pieces.chasing || r.deck > 0.3) {   // he is on his bike up ahead, or they are left down in the street
       if (p) p.root.visible = false;
       if (w && !this.pieces.chasing) w.root.visible = false;
-      if (this._dogLeash) this._dogLeash.visible = false;
       this.pursuerBack = 11;
       return;
     }
@@ -2367,20 +2343,19 @@ export class Game {
         face(p.root, -0.7, cop.look);
         p.update(dt, { speed: 0, mode: cop.alert ? 'alert' : 'idle', y: 0, groundY: 0 });
       }
-      this._updateLeash(!!w && !!p && heistT < HEIST.cop + 0.45);   // he lets go to reach for the whistle
       return;
     }
-    if (this._dogLeash) this._dogLeash.visible = false;
 
     if (this.chaseHeat > 0) this.chaseHeat = Math.max(0, this.chaseHeat - dt);
     const inIntro = (this.openingT || 0) > 0 || this.runner.time < 2.2;
     const stumbling = r.stumbleT > 0;
-    const hot = (r.chaserHotT || 0) > 0.05 || (this.chaseHeat || 0) > 0.15 || stumbling;
-    const pullingAhead = !(inIntro || hot);
-    const wantBack = stumbling ? 1.78 : ((this.openingT || 0) > 1.85 ? 2.15 : (hot || inIntro ? 2.45 : 2.6 + 8.8 * Math.min(1, surge.gap / CONFIG.chaser.minVisibleGap)));   // on screen he is as close as the meter says
+    const hot = (r.chaserHotT || 0) > 0.05 || (this.chaseHeat || 0) > 0.15 || stumbling || this.mob.list.length > 0;   // the robbed keep the police company, so nobody falls back through them
+    const flying = this.power.jetpack && r.alive;
+    const wantBack = flying ? 3.6 + FAR : inOpening ? ((this.openingT || 0) > 1.85 ? 2.15 : 2.45) : stumbling ? 2.5 : hot || inIntro ? 3.6 : 3.7 + 7.7 * Math.min(1, surge.gap / CONFIG.chaser.minVisibleGap);   // on screen he is as close as the meter says
     if (this.pursuerBack == null) this.pursuerBack = 2.15;
-    const rate = stumbling ? 7.5 : (hot || inIntro ? 4.4 : 0.85);
-    this.pursuerBack += (wantBack - this.pursuerBack) * Math.min(1, dt * rate);
+    const rate = flying ? 1 : stumbling ? 7.5 : (hot || inIntro ? 4.4 : 0.85);
+    this.pursuerBack += (wantBack - this.pursuerBack) * (1 - Math.exp(-dt * rate));
+    if (this.mob.list.length && this.mob.away > 0.05) this.pursuerBack = 3.6 + this.mob.away;   // back from where they could not follow, all together
     const back = this.pursuerBack;
     const onScreen = back < 9.2;
     if (w) w.root.visible = onScreen;
@@ -2418,14 +2393,19 @@ export class Game {
       obj.position.y = 0;
       return dt > 0.0001 ? step / dt : 0;
     };
-    // Across the street they keep to the very path the runner took past each car; easing cut the corner through its boot
-    const keepPath = (obj, tx, tz, ahead, side) => {
-      const lag = (tx - obj.position.x) * Math.sin(cyaw) + (tz - obj.position.z) * Math.cos(cyaw);
-      const q = inOpening ? null : trailAt(this.chaseTrail, wantDist + ahead - Math.max(0, lag));
-      if (!q) return;
-      const off = ((q.x - obj.position.x) * clx + (q.z - obj.position.z) * clz + side) * Math.min(1, dt * 20);
-      obj.position.x += clx * off;
-      obj.position.z += clz * off;
+    // Once the run is on they are set down an exact distance back along the runner's own path. Chasing a moving
+    // target made that distance depend on frame time, and on a phone they shook and blinked in and out.
+    const follow = (o, ahead, side) => {
+      const q = easyAt(this.chaseTrail, wantDist + ahead), on = easyAt(this.chaseTrail, wantDist + ahead + 1.2);
+      const x = (q ? q.x : cx + Math.sin(cyaw) * ahead) + clx * side, z = (q ? q.z : cz + Math.cos(cyaw) * ahead) + clz * side;
+      // What is left of the distance from where the opening put them
+      const off = this._handOver ? { x: o.root.position.x - x, z: o.root.position.z - z } : o._off || { x: 0, z: 0 }, k = Math.exp(-3 * dt);
+      o._off = { x: off.x * k, z: off.z * k };
+      const by = this._pass(wantDist + ahead, x + o._off.x);
+      o._hop = Math.max(q?.y || 0, by.up);
+      o._duck = by.duck;
+      o.root.position.set(by.x, o._hop, z + o._off.z);
+      return q && on ? Math.max(-1, Math.min(1, ((on.x - q.x) * clx + (on.z - q.z) * clz) * 0.7)) : 0;
     };
 
     if (w) {
@@ -2436,20 +2416,19 @@ export class Game {
         const wOffX = inOpening ? -clx * 0.42 : 0;
         const tx = cx + wOffX, tz = cz;
         const rSpd = r.effSpeed || r.speed || 10;
-        const maxCatchSpd = Math.max(11.0, rSpd * (pullingAhead ? 0.92 : 1.18) + (stumbling ? 9 : 0));   // a trip is his chance
-        const actualWSpd = moveClamped(w.root, tx, tz, maxCatchSpd, hot || inIntro ? 13 : 7.6);
-        keepPath(w.root, tx, tz, 0, 0);
+        const ran = inOpening ? moveClamped(w.root, tx, tz, Math.max(11, rSpd * 1.18), 13) : 0;
+        const path = inOpening ? 0 : follow(w, 0, 0);
         const wdx = tx - w.root.position.x;
         const wdz = tz - w.root.position.z;
         const wWantYaw = (inOpening && Math.hypot(wdx, wdz) > 0.55) ? Math.atan2(wdx, wdz) : cyaw;
         w.root.rotation.y += shortestAngleDelta(w.root.rotation.y, wWantYaw) * Math.min(1, dt * 10);
         const wLat = wdx * clx + wdz * clz;
         w.update(dt, {
-          speed: inOpening ? actualWSpd : Math.max(actualWSpd, Math.min(rSpd * 0.92, 10.5)),
-          mode: 'run',
-          pose: grabbing ? { lean: 0.16 * grabbing, L: { at: this._collar.toArray(), world: true, k: grabbing } } : null,
-          lean: Math.max(-1, Math.min(1, wLat * 0.35)),
-          y: 0, groundY: 0
+          speed: inOpening ? ran : rSpd,
+          mode: w._hop > 0.12 && !inOpening ? 'air' : 'run',
+          pose: grabbing ? { lean: 0.16 * grabbing, L: { at: this._collar.toArray(), world: true, k: grabbing } } : w._duck ? { lean: 0.4 * w._duck, crouch: 0.55 * w._duck } : null,
+          lean: inOpening ? Math.max(-1, Math.min(1, wLat * 0.35)) : path,
+          y: w._hop || 0, groundY: 0
         });
       }
     }
@@ -2459,80 +2438,22 @@ export class Game {
         const pxTarget = cx - clx * 0.82 + Math.sin(cyaw) * 0.48;
         const pzTarget = cz - clz * 0.82 + Math.cos(cyaw) * 0.48;
         const rSpd = r.effSpeed || r.speed || 10;
-        const maxCatchSpd = Math.max(11.6, rSpd * (pullingAhead ? 0.96 : 1.22) + (stumbling ? 9 : 0));
-        const actualPSpd = moveClamped(p.root, pxTarget, pzTarget, maxCatchSpd, hot || inIntro ? 13 : 7.6);
-        keepPath(p.root, pxTarget, pzTarget, 0.48, -0.82);
+        const ran = inOpening ? moveClamped(p.root, pxTarget, pzTarget, Math.max(11.6, rSpd * 1.22), 13) : 0;
+        const path = inOpening ? 0 : follow(p, 0.48, -0.82);
         const pdx = pxTarget - p.root.position.x;
         const pdz = pzTarget - p.root.position.z;
         const pWantYaw = (inOpening && Math.hypot(pdx, pdz) > 0.55) ? Math.atan2(pdx, pdz) : cyaw;
         p.root.rotation.y += shortestAngleDelta(p.root.rotation.y, pWantYaw) * Math.min(1, dt * 9.5);
         const pLat = pdx * clx + pdz * clz;
         p.update(dt, {
-          speed: inOpening ? actualPSpd : Math.max(actualPSpd, Math.min(rSpd * 0.98, 11.2)),
+          speed: inOpening ? ran : rSpd,
           mode: 'run',
-          lean: Math.max(-1, Math.min(1, pLat * 0.35)),
-          y: 0, groundY: 0
+          lean: inOpening ? Math.max(-1, Math.min(1, pLat * 0.35)) : path,
+          y: p._hop || 0, groundY: 0
         });
       }
     }
-
-  }
-
-  _updateLeash(showLeash) {
-    const w = this.warden, p = this.pursuer;
-    if (showLeash) {
-      if (!this._dogLeash) {
-        const leatherMat = new THREE.MeshStandardMaterial({ color: 0x4a2410, roughness: 0.52, metalness: 0.08 });
-        const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.24, metalness: 0.88 });
-        const leashGroup = new THREE.Group();
-        const strapGeo = new THREE.CylinderGeometry(0.015, 0.015, 1, 6);
-        const strapMesh = new THREE.Mesh(strapGeo, leatherMat);
-        const handleLoop = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.015, 8, 16), leatherMat);
-        const clasp = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.075, 10), brassMat);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 6, 12), brassMat);
-        leashGroup.add(strapMesh, handleLoop, clasp, ring);
-        leashGroup.userData = { strapMesh, handleLoop, clasp, ring };
-        this.scene.add(leashGroup);
-        this._dogLeash = leashGroup;
-        this._tmpLeashA = new THREE.Vector3();
-        this._tmpLeashB = new THREE.Vector3();
-        this._tmpLeashM = new THREE.Vector3();
-        this._tmpLeashDir = new THREE.Vector3();
-        this._tmpLeashUp = new THREE.Vector3(0, 1, 0);
-      }
-      this._dogLeash.visible = true;
-      const u = this._dogLeash.userData;
-      const wYaw = w.root.rotation.y;
-      const pYaw = p.root.rotation.y;
-      if (w.getCaptureGripWorldPos) {
-        w.getCaptureGripWorldPos(this._tmpLeashA);
-      } else {
-        this._tmpLeashA.set(
-          w.root.position.x - Math.cos(wYaw) * 0.30 + Math.sin(wYaw) * 0.16,
-          1.02,
-          w.root.position.z + Math.sin(wYaw) * 0.30 + Math.cos(wYaw) * 0.16
-        );
-      }
-      this._tmpLeashB.set(
-        p.root.position.x + Math.sin(pYaw) * 0.27,
-        0.74,
-        p.root.position.z + Math.cos(pYaw) * 0.27
-      );
-      this._tmpLeashM.lerpVectors(this._tmpLeashA, this._tmpLeashB, 0.5);
-      this._tmpLeashDir.subVectors(this._tmpLeashB, this._tmpLeashA);
-      const len = Math.max(0.05, this._tmpLeashDir.length());
-      this._tmpLeashDir.multiplyScalar(1 / len);
-      u.strapMesh.position.copy(this._tmpLeashM);
-      u.strapMesh.scale.set(1, len, 1);
-      u.strapMesh.quaternion.setFromUnitVectors(this._tmpLeashUp, this._tmpLeashDir);
-      u.handleLoop.position.copy(this._tmpLeashA);
-      u.handleLoop.rotation.y = wYaw + Math.PI / 2;
-      u.ring.position.copy(this._tmpLeashB);
-      u.clasp.position.lerpVectors(this._tmpLeashB, this._tmpLeashA, 0.06);
-      u.clasp.quaternion.copy(u.strapMesh.quaternion);
-    } else if (this._dogLeash) {
-      this._dogLeash.visible = false;
-    }
+    this._handOver = inOpening;
   }
 
   _updateArrestCuffs(show, snap = false) {
@@ -2613,8 +2534,8 @@ export class Game {
     const _pr = this._runnerPronouns();
     if (!responseShout) {
       const shouts = [
-        `PATROL WARDEN: "ROK RAHA HOON! CUTTING ${_pr.obj} OFF!"`,
-        `PATROL WARDEN: "I SEE ${_pr.obj}! BLOCKING THE STREET!"`,
+        `CHACHA: "ROK RAHA HOON! CUTTING ${_pr.obj} OFF!"`,
+        `CHACHA: "I SEE ${_pr.obj}! BLOCKING THE STREET!"`,
         'SUB-INSPECTOR: "INTERCEPTING FROM THE SIDE ALLEY!"'
       ];
       responseShout = shouts[Math.floor(Math.random() * shouts.length)];
@@ -2636,8 +2557,6 @@ export class Game {
       progress: 0,
       pivotTimer: 0,
       pivotTargetYaw: HEADINGS[heading & 3].yaw,
-      chaseTimer: 0,
-      chaseSpd: 4.5,
       prevX: startWp.x,
       prevZ: startWp.z,
       curYaw: initYaw,
@@ -2724,17 +2643,14 @@ export class Game {
     fs.fwd = 0;
     // Thrown to the side the runner did not take
     fs.towards = Math.sign(r.x - LANE_X[lane]) || (LANE_X[out] > LANE_X[lane] ? 1 : -1);
-    this._thump(at.x, at.z, how === 'smash' ? 'stumble' : 'bonk');
+    this._thump(at.x, at.z, how === 'smash' ? 'hitBody' : 'bonk');
     this.vfx?.powerBurst(at.x, 1.1, at.z, 0xffd23f);
     if (how === 'jump') {
       r.vy = Math.max(r.vy, 11);   // sprung off his back
       this.runCoins += 15;
-      this._dropLoot();
-      this._cap ??= buildGoody('cap');
-      this._cap.position.copy(this.flankOfficer.root.position).setY(1.5);
-      this._cap.visible = true;
-      this.scene.add(this._cap);
-      this._loot = { obj: this._cap, from: this._cap.position.clone(), hand: 'R', t: 0, size: 0.4 };
+      const off = this.flankOfficer.getHeadWorldPos(new THREE.Vector3());
+      off.y += 0.12;
+      this._grabLoot(this._cap ??= buildGoody('cap'), off, 'R', 0.46);
       this.flankOfficer.setCap?.(false);
     }
   }
@@ -2809,6 +2725,7 @@ export class Game {
   /** Kite Trap: the string takes the officer, a giant patang takes him off over the rooftops. */
   _throwKite() {
     const fs = this.flankState, r = this.runner;
+    if (!this.profile.taught.cutKite) { this.profile.taught.cutKite = true; this._kiteNews = true; r.invulnT = Math.max(r.invulnT, 1.5); }
     this.power.patang--;
     this.runTraps++;
     this.runBlocks++;
@@ -2828,17 +2745,81 @@ export class Game {
     return true;
   }
 
-  /** Stolen goods fly to the hand that grabbed them, ride along a moment, then go in the bag. */
+  /** A kite cut loose in a rooftop fight comes down over the road, and whoever catches it keeps it. */
+  _sendKite() {
+    if (this._kiteFall) return this.power.grant('patang');   // one is on its way already
+    this._cutKite ??= buildPatang(0.55, 'rani');
+    if (!this._cutString) {   // the kite may already exist without one, from a catch off the street
+      this._cutString = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.6, 5).translate(0, -1.6, 0), new THREE.MeshBasicMaterial({ color: 0xffe27a }));
+      this._cutKite.add(this._cutString);
+    }
+    this._dropLoot();   // it may still be in his hand
+    this._cutString.visible = true;
+    this._cutKite.scale.setScalar(1);
+    this.scene.add(this._cutKite);
+    this._kiteFall = { t: 0 };
+    this.bus.emit('sfx', 'rustle');
+  }
+
+  _updateKiteFall(dt) {
+    const f = this._kiteFall, r = this.runner;
+    if (!f) return;
+    if (!r.alive) return this._endKiteFall();
+    f.t += dt;
+    const { ahead, side, up, tilt } = cutKiteFall(f.t);
+    this._cutKite.position.copy(this.pieces._at(ahead, r.x + side, r.y + up));
+    this._cutKite.rotation.set(0.35, this.runnerVisualYaw + Math.PI, tilt);
+    if (f.t < KITE_FALL) return;
+    this._endKiteFall();
+    this.power.grant('patang');
+    this._holdKite(this._cutKite.position);
+    this.ui.arcadePop?.('KITE CAUGHT!', 'combo');
+  }
+
+  _endKiteFall() {
+    if (this._kiteFall) this._cutKite.removeFromParent();
+    this._kiteFall = null;
+  }
+
+  /** Wherever a kite came from, he is seen to take it and put it in his bag. */
+  _holdKite(from) {
+    const r = this.runner;
+    if (this._kiteFall) return;
+    this._cutKite ??= buildPatang(0.55, 'rani');
+    if (this._cutString) this._cutString.visible = false;
+    this._grabLoot(this._cutKite, (from || new THREE.Vector3(r.worldX, r.y + 1, r.worldZ + 0.6)).clone(), 'R', 0.8);
+  }
+
+  /** @param {THREE.Object3D} obj @param {THREE.Vector3} from where it was taken @param {'L'|'R'} hand */
+  _grabLoot(obj, from, hand, size = 1) {
+    this._dropLoot();
+    obj.visible = true;
+    obj.position.copy(from);
+    obj.rotation.set(0, 0, 0);
+    this.scene.add(obj);
+    this._loot = { obj, from, hand, size, t: 0 };
+  }
+
+  /** The arm that did it: down to the goods, up in the air with them, then over the shoulder into the bag. */
+  _lootPose(r) {
+    const l = this._loot;
+    if (!l || r.sliding || this.power.jetpack || this.power.rickshaw || this.power.cycle) return null;
+    const s = l.hand === 'L' ? 1 : -1, h = lootHand(l.t, s), look = h.lift * (1 - h.tuck);
+    return { [l.hand]: { at: h.at, k: h.k }, chest: [0.16 * (h.k - h.lift), s * 0.22 * h.k * (1 - h.tuck), 0], head: [-0.22 * look, s * 0.35 * h.k * (1 - h.tuck), 0] };
+  }
+
+  /** What he took stays in the hand that took it until it is in the bag. */
   _updateLoot(dt) {
     const l = this._loot;
     if (!l) return;
     l.t += dt;
-    if (l.t > 1.3 || !this.courier.getHandWorldPos) return this._dropLoot();
-    const p = this.courier.getHandWorldPos(l.hand, l.obj.position);
-    p.y += 0.06;
-    const k = Math.min(1, l.t / 0.14);
-    p.lerpVectors(l.from, p.clone(), k);
-    l.obj.scale.setScalar((l.size || 1) * (1 - 0.35 * k) * Math.min(1, (1.3 - l.t) / 0.2));
+    if (l.t > LOOT.end || !this.courier.getHandWorldPos) return this._dropLoot();
+    const h = lootHand(l.t, l.hand === 'L' ? 1 : -1), p = this.courier.getHandWorldPos(l.hand, l.obj.position);
+    p.y += 0.05 + 0.07 * h.lift * (1 - h.tuck);
+    p.lerpVectors(l.from, p.clone(), 1 - (1 - Math.min(1, l.t / LOOT.take)) ** 2);
+    // A turn in the air as it comes up, then it rocks with the wave
+    l.obj.rotation.set(0.25 * h.lift, Math.PI * 2 * h.lift + Math.PI, 0.3 * h.wave);
+    l.obj.scale.setScalar(l.size * (1 - 0.75 * h.tuck));
   }
 
   _dropLoot() {
@@ -2893,9 +2874,10 @@ export class Game {
       this.shake = this.profile.settings.reducedShake ? 0.08 : 0.3;
       this.bus.emit('sfx', 'whistle');
       this.ui.arcadePop?.(`KITE TRAP! +${pts.toLocaleString()}`, 'combo');
-      this.ui.showOfficerCallout?.('OYE! OYE! NEECHAY UTARO MUJHE!!', 'PATROL WARDEN');
+      this.ui.showOfficerCallout?.('OYE! OYE! NEECHAY UTARO MUJHE!!', 'CHACHA');
     }
     if (hit(TRAP.lift)) this.bus.emit('sfx', 'pb');
+    if (this._kiteNews && hit(TRAP.away)) { this._kiteNews = false; this.ui.tip('patang', 'WANT ANOTHER KITE?', 'Look for a pink one on the road, spell the word at the top, or cut 12 on Basant.'); }
     if (caught && Math.floor(fs.t * 9) !== Math.floor(was * 9)) this.vfx?.coinBurst(man.x, man.y + 0.4, man.z);
     if (fs.t < TRAP.end) return;
     this._kiteTrap.hide();
@@ -2907,7 +2889,11 @@ export class Game {
   /** Say what to do the first times it matters, and stop once it has been done. */
   _teach(active) {
     const taught = this.profile.taught, r = this.runner;
-    if (active && this._canTrap) { this.ui.setHint(matchMedia('(pointer: coarse)').matches ? 'TAP THE KITE' : 'E: THROW THE KITE'); return; }
+    if (active && this._canTrap) {
+      const how = matchMedia('(pointer: coarse)').matches ? 'TAP THE KITE BUTTON' : 'PRESS E OR CLICK THE KITE';
+      this.ui.setHint(taught.cutKite ? how : `CHACHA AHEAD!\n${how}\nYOUR KITE CARRIES HIM OFF`);
+      return;
+    }
     if (!active || (taught.jump && taught.slide && taught.lane)) { this.ui.setHint(null); return; }
     const ahead = this.track.crossings(r.z + 3, r.z + 9 + r.speed * 0.9).filter((c) => c.lane === r.targetLane).sort((a, b) => a.z - b.z)[0];
     const need = !ahead ? null : ahead.kind === 'over' ? 'slide' : ahead.kind === 'low' || ahead.kind === 'gap' ? 'jump' : 'lane';
@@ -2937,7 +2923,7 @@ export class Game {
     if (fs.responseTimer > 0) {
       fs.responseTimer -= dt;
       if (fs.responseTimer <= 0 && fs.responseShout) {
-        this.ui.showOfficerCallout?.(fs.responseShout, 'PATROL WARDEN');
+        this.ui.showOfficerCallout?.(fs.responseShout, 'CHACHA');
         fs.responseShout = null;
       }
     }
@@ -3016,11 +3002,10 @@ export class Game {
         fs.phase = 'pivot';
         fs.pivotTimer = PIVOT;
         fs.pivotTargetYaw = hYaw;
-        fs.chaseSpd = Math.min(fs.curSpd, (r.effSpeed || r.speed) * 0.85);
         if (!fs.passedShoutDone) {
           fs.passedShoutDone = true;
           const _pr = this._runnerPronouns();
-          if (!fs.block) this.ui.showOfficerCallout?.(`PATROL WARDEN: "OYE ${_pr.subj} DIPPED PAST US! SPRINTING AFTER ${_pr.obj}!"`, 'PATROL WARDEN');
+          if (!fs.block) this.ui.showOfficerCallout?.(`CHACHA: "OYE ${_pr.subj} DIPPED PAST US! SPRINTING AFTER ${_pr.obj}!"`, 'CHACHA');
           this.vfx?.dustPuff(wp.x, 0, wp.z, 9);
           this.vfx?.powerBurst(wp.x, 1.0, wp.z, 0xfacc15);
         }
@@ -3055,48 +3040,9 @@ export class Game {
         groundY: 0
       });
 
-      if (fs.pivotTimer <= 0) {
-        fs.phase = 'chase';
-        fs.chaseTimer = 4.6;
-        fs.chaseSpd = Math.max(4.8, actualSpd);
-      }
-    } else if (fs.phase === 'chase') {
-      fs.chaseTimer -= safeDt;
-      const targetBack = 3.6 + (1 - Math.min(1, fs.chaseTimer / 4.6)) * 4.8;
-      const wantDist = r.z - targetBack;
-
-      const pt = trailAt(this.chaseTrail, wantDist);
-
-      const hNow = HEADINGS[r.heading & 3];
-      const cx = pt ? pt.x : (r.worldX - hNow.fx * targetBack);
-      const cz = pt ? pt.z : (r.worldZ - hNow.fz * targetBack);
-      const cyaw = pt ? pt.yaw : hNow.yaw;
-      const clx = Math.cos(cyaw), clz = -Math.sin(cyaw);
-
-      const beside = fs.side > 0 ? 1.35 : -1.9;   // the dog runs on the left of Chacha
-      const targetX = cx + clx * beside;
-      const targetZ = cz + clz * beside;
-
-      const rSpd = r.effSpeed || r.speed || 10;
-      const wantChaseSpd = Math.max(9.0, rSpd * 1.12);
-      fs.chaseSpd += (wantChaseSpd - fs.chaseSpd) * Math.min(1, safeDt * 4.5);
-
-      const dx = targetX - fs.prevX;
-      const dz = targetZ - fs.prevZ;
-      const dist = Math.hypot(dx, dz);
-      const maxStep = fs.chaseSpd * safeDt;
-      const step = dist > 0.001 ? Math.min(dist, Math.min(dist * Math.min(1, safeDt * 8.5), maxStep)) : 0;
-      const nx = dist > 0.001 ? fs.prevX + (dx / dist) * step : fs.prevX;
-      const nz = dist > 0.001 ? fs.prevZ + (dz / dist) * step : fs.prevZ;
-
-      const travelYaw = dist > 0.45 ? Math.atan2(dx, dz) : cyaw;
-      steerAndAnimate(...giveWay(nx, nz, cyaw), travelYaw, false);
-      this.flankOfficer.root.visible = targetBack < 11.5;
-
-      if (fs.chaseTimer <= 0 || targetBack >= 11.0) {
-        fs.phase = 'retire';
+      // Left behind for good: running back up through the camera to join Chacha looked broken
+      if (r.worldZ - nz > 9 || !r.alive) {
         this.flankOfficer.root.visible = false;
-        fs.active = false;
         this.flankState = null;
       }
     }
@@ -3222,6 +3168,8 @@ export class Game {
     }
     const ease = (rate) => 1 - Math.exp(-rate * dt);
     const inJet = !idle && !!this.power?.jetpack;
+    // Down from the carpet the camera comes with the runner, and only then goes back to its place
+    const fly = this._flyCam = inJet ? 1 : idle ? 0 : Math.min(this._flyCam || 0, Math.max(0, Math.min(1, (r.y - r.deck) / 6)));
     const targetCamYaw = idle ? 0 : HEADINGS[r.heading & 3].yaw;
     this.cameraYaw = (this.cameraYaw ?? 0) + shortestAngleDelta(this.cameraYaw ?? 0, targetCamYaw) * (1 - Math.exp(-16 * dt));
     const camFwdX = Math.sin(this.cameraYaw);
@@ -3252,11 +3200,9 @@ export class Game {
     const deck = idle ? 0 : r.deck;
     rig.position.y += deck - (this._camDeck || 0);
     this._camDeck = deck;
-    const targetY = inJet
-      ? (r.y + 1.85)
-      : (deck + c.offset.y + (idle ? 0.6 : Math.min(1.4, (r.y - deck) * 0.45))
-        + (idle ? 0 : Math.min(0.45, (r.speed - CONFIG.run.startSpeed) * 0.02)) + threat * 0.5);
-    rig.position.y += (targetY - rig.position.y) * ease(inJet ? 11 : 6);
+    const targetY = THREE.MathUtils.lerp(deck + c.offset.y + (idle ? 0.6 : Math.min(1.4, (r.y - deck) * 0.45))
+        + (idle ? 0 : Math.min(0.45, (r.speed - CONFIG.run.startSpeed) * 0.02)) + threat * 0.5, r.y + 1.85, fly);
+    rig.position.y += (targetY - rig.position.y) * ease(inJet ? 11 : fly || rig.position.y - targetY > 1 ? 14 : 6);
 
     this._shakeCamera(dt);
     // A landing presses the camera down with the runner
@@ -3289,10 +3235,10 @@ export class Game {
     } else {
       this.camRoll = 0;
     }
-    const lookDist = inJet ? 11.5 : c.lookAhead;
+    const lookDist = THREE.MathUtils.lerp(c.lookAhead, 11.5, fly);
     look.set(
       wx + camFwdX * lookDist,
-      inJet ? (r.y + 0.35) : (1.3 + deck + (idle ? 0.35 : (r.y - deck) * 0.28)),
+      THREE.MathUtils.lerp(1.3 + deck + (idle ? 0.35 : (r.y - deck) * 0.28), r.y + 0.35, fly),
       wz + camFwdZ * lookDist
     );
     this.camera.parent.updateMatrixWorld();
@@ -3305,9 +3251,9 @@ export class Game {
     const [eye, fwd, d] = this._lens ||= [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     this.camera.getWorldPosition(eye);
     this.camera.getWorldDirection(fwd);
-    const near = (o) => d.copy(o.getWorldPosition(d)).setY(d.y + 1).sub(eye).dot(fwd) < 1.5;
+    const near = (o, least = 1.5) => d.copy(o.getWorldPosition(d)).setY(d.y + 1).sub(eye).dot(fwd) < least;
     for (const c of [this.flankOfficer, this.warden, this.pursuer]) if (c?.root.visible && near(c.root)) c.root.visible = false;
-    for (const sn of this.track.activeSnatches) if (sn.taken) sn.obj.userData.vendor.visible = !near(sn.obj.userData.vendor);
+    this.mob.clearLens((o) => near(o, this.runner.alive ? 1.5 : 2.3));
   }
 
   /** Frame-pacing governor: measures FPS and steps quality down once if needed. */
@@ -3349,7 +3295,8 @@ export class Game {
         if (i === order.length - 1) {
           // Already on the lowest tier: draw fewer pixels. Dropping the post stack instead
           // rebuilt every material at once, a freeze of over a second mid-run.
-          if (this.renderer.getPixelRatio() > 0.75) { this.renderer.setPixelRatio(0.75); this.resize(); }
+          const least = matchMedia('(pointer: coarse)').matches ? 1.1 : 0.75;
+          if (this.renderer.getPixelRatio() > least) { this.renderer.setPixelRatio(least); this.resize(); }
         } else if (i >= 0 && i < order.length - 1) {
           this._setLiveQuality(order[i + 1]);
           log.warn(`frame pacing low (${avg.toFixed(0)} fps) — dropped to ${this.qualityName()} quality`);

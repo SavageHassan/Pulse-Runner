@@ -1,7 +1,8 @@
-import { deckAt, gapRows, pieceAt } from './SetPieces.js';
+import { deckAt, districtAt, gapRows, pieceAt } from './SetPieces.js';
 import { buildCot, buildRoofs, buildWashing } from '../world/SetPieceArt.js';
 import * as THREE from 'three';
 import { restVendor, updateVendor } from '../world/Vendor.js';
+import { WALKS, busyCrowd, pickHabit } from '../world/Bystander.js';
 import { CONFIG, LANE_X, SEGMENT_LENGTH, ROW_SPACING, ROWS_PER_SEGMENT } from '../core/Config.js';
 import { Pool } from '../core/Pool.js';
 import { Rng } from '../core/Rng.js';
@@ -133,7 +134,8 @@ export class Track {
     this.activeWordLetters = [];
     this._puBag = [];
     this._puCooldown = 1;
-    this._lastSnatchSeg = -2;
+    this._lastSnatchSeg = this._gateSeg = -2;
+    this._built = [];
     this.overrideBeat = null;
     this.activeSnatches = [];
     this.animLamps = [];
@@ -472,7 +474,8 @@ export class Track {
     this.activeWordLetters.length = 0;
     this._puBag.length = 0;
     this._puCooldown = 1;
-    this._lastSnatchSeg = -2;
+    this._lastSnatchSeg = this._gateSeg = -2;
+    this._built = [];
     this.overrideBeat = null;
     this.activeSnatches.length = 0;
     this.animLamps.length = 0;
@@ -509,7 +512,7 @@ export class Track {
   }
 
   _spawn(desc, zStart, speed = CONFIG.run.startSpeed) {
-    const beatId = this.overrideBeat || desc.beat.id;
+    const beatId = districtAt(zStart, this.gen.seed, this.overrideBeat || undefined);
     if (beatId !== this.lastBeat) { this.lastBeat = beatId; this.onBeatChange?.(desc.beat); }
 
     const seg = {
@@ -788,10 +791,9 @@ export class Track {
     const item = kinds[Math.floor(rng.next() * kinds.length)];
     // Place on outer lane 0 (left) or lane 2 (right) at a free row
     const lane = rng.next() < 0.5 ? 0 : 2;
-    let pickRow = 3;
-    for (let r = 2; r < ROWS_PER_SEGMENT - 1; r++) {
-      if ((desc.rows[r]?.[lane] || '.') === '.') { pickRow = r; break; }
-    }
+    const open = [];
+    for (let r = 2; r < ROWS_PER_SEGMENT - 1; r++) if ((desc.rows[r]?.[lane] || '.') === '.') open.push(r);
+    const pickRow = open.length ? open[Math.floor(rng.next() * open.length)] : 3;
     const localZ = pickRow * ROW_SPACING + ROW_SPACING / 2;
     const worldZ = seg.zStart + localZ;
     const sideSign = lane === 0 ? -1 : 1;
@@ -943,21 +945,27 @@ export class Track {
         p.userData.side = x < 0 ? -1 : 1;
         p.userData.baseRotY = ry;
         Object.assign(p.userData, { baseX: x, standY: y, care: 0, stepBack: 0, turned: 0, mood: null });
-        const activities = ['stroll', 'stroll', 'cheer', 'chat', 'hawker', 'skywatch'];
-        const act = kind === 'npcChaiwala' ? 'hawker' : activities[Math.floor(rng.next() * activities.length)];
-        p.userData.activity = act;
+        const act = p.userData.activity = pickHabit(kind, rng.next());
+        p.userData.fresh = true;
         p.userData.phase = rng.next() * Math.PI * 2;
         p.userData.walkDir = rng.chance(0.5) ? 1 : -1;
-        p.userData.walkSpeed = act === 'stroll' ? (1.1 + rng.next() * 0.75) : 0;
+        p.userData.walkSpeed = WALKS.has(act) ? (1.1 + rng.next() * 0.75) : 0;
+        if (p.userData.walkSpeed && p.userData.isRiggedCrowd) p.userData.actions.walk.timeScale = p.userData.walkSpeed * 0.345;   // a stride covers 1.7 m in 0.58 s
         p.userData.walkRange = 3.0 + rng.next() * 2.8;
         p.userData.walkOffset = (rng.next() - 0.5) * 2.0;
         this.activeCrowd.push(p);
       }
       return p;
     };
+    // Two people talking: face to face, turn about
+    const talk = (a, b) => {
+      if (!a || !b) return;
+      for (const [one, other] of [[a, b], [b, a]]) Object.assign(one.userData, { activity: 'chat', walkSpeed: 0, walkOffset: 0, baseRotY: Math.atan2(other.position.x - one.position.x, other.position.z - one.position.z) });
+      b.userData.phase = (a.userData.phase + Math.PI) % (Math.PI * 2);
+    };
     const sideX = 12.1; // Front facades meet the outer edge of the 4.6m concrete sidewalk (~8.3m)
-    const lampSide = seg.index % 2 === 0 ? -1 : 1;
-    place(lampSide < 0 ? 'catenaryL' : 'catenaryR', lampSide * 4.2, 14, 0, 1, 0.22);
+    const lampSide = rng.chance(0.5) ? -1 : 1;
+    place(lampSide < 0 ? 'catenaryL' : 'catenaryR', lampSide * 4.2, 10 + rng.next() * 12, 0, 1, 0.22);
 
     const placeSlot = (side, kind, z) => {
       const y = (kind.startsWith('protoCross') || kind.startsWith('protoPark')) ? 0 : 0.22;
@@ -1017,8 +1025,17 @@ export class Track {
         }
       }[beatId];
 
-      const rowL = banks.L[seg.index % banks.L.length];
-      const rowR = banks.R[(seg.index + 1) % banks.R.length];
+      // Any building of the district on either side, but none that was just seen and never two side streets facing each other
+      const all = [...new Set([...banks.L, ...banks.R].flat())];
+      const draw = (facing) => {
+        const fit = all.filter((k) => !this._built.includes(k) && !(facing && isCross(k) && isCross(facing)));
+        const k = fit[Math.floor(rng.next() * fit.length)];
+        this._built.push(k);
+        if (this._built.length > 4) this._built.shift();
+        return k;
+      };
+      const rowL = [], rowR = [];
+      for (let s = 0; s < 3; s++) { rowL.push(draw()); rowR.push(draw(rowL[s])); }
       const slotZ = [8, 24, 40];
 
       for (let s = 0; s < 3; s++) {
@@ -1044,11 +1061,11 @@ export class Track {
           const npcL = npcRoles[Math.floor(rng.next() * npcRoles.length)];
           const zL = slotZ[s] + zJitter;
           const xL = -5.55 - rng.next() * 0.55;
-          if (rng.next() < density) place(npcL, xL, zL, Math.PI / 2, 1, 0.22);
+          const oneL = rng.next() < density ? place(npcL, xL, zL, Math.PI / 2, 1, 0.22) : null;
           if (rng.chance(0.28) && rng.next() < density) {
             const mateL = npcRoles[Math.floor(rng.next() * npcRoles.length)];
             const pA = place(mateL, xL - 0.35, zL + 1.15, Math.PI, 1, 0.22);
-            if (pA?.userData) { pA.userData.activity = 'chat'; pA.userData.walkSpeed = 0; pA.userData.baseRotY = Math.PI * 0.85; }
+            talk(oneL, pA);
           }
           if (rng.chance(0.55)) {
             const fk = furnPool[Math.floor(rng.next() * furnPool.length)];
@@ -1063,11 +1080,11 @@ export class Track {
           const npcR = npcRoles[Math.floor(rng.next() * npcRoles.length)];
           const zR = slotZ[s] + zJitter;
           const xR = 5.55 + rng.next() * 0.55;
-          if (rng.next() < density) place(npcR, xR, zR, -Math.PI / 2, 1, 0.22);
+          const oneR = rng.next() < density ? place(npcR, xR, zR, -Math.PI / 2, 1, 0.22) : null;
           if (rng.chance(0.28) && rng.next() < density) {
             const mateR = npcRoles[Math.floor(rng.next() * npcRoles.length)];
             const pB = place(mateR, xR + 0.35, zR - 1.15, 0, 1, 0.22);
-            if (pB?.userData) { pB.userData.activity = 'chat'; pB.userData.walkSpeed = 0; pB.userData.baseRotY = 0.25; }
+            talk(oneR, pB);
           }
           if (rng.chance(0.55)) {
             const fk = furnPool[Math.floor(rng.next() * furnPool.length)];
@@ -1079,7 +1096,7 @@ export class Track {
         }
       }
 
-      if (seg.index % 3 === 1) {
+      if (this._gate(seg, rng)) {
         if (beatId === 'surge') place('neonArch', 0, 28, 0);
         else if (beatId === 'market' || beatId === 'seawall') place('delhiGate', 0, 32, 0);
         else place('footbridge', 0, 28, 0);
@@ -1093,7 +1110,7 @@ export class Track {
         place('canalTree', -6.8, z, i * 1.4, 1, 0.15);
         place('canalTree', 5.2, z + 3, i * 1.9, 1, 0.22);
       }
-      const rightCanal = seg.index % 2 === 0 ? ['mallGPO', 'protoPark', 'protoTower0'] : ['protoTower1', 'protoCross0', 'chaiDhaba'];
+      const rightCanal = rng.chance(0.5) ? ['mallGPO', 'protoPark', 'protoTower0'] : ['protoTower1', 'protoCross0', 'chaiDhaba'];
       for (let s = 0; s < 3; s++) {
         placeSlot(1, rightCanal[s], 8 + s * 16);
       }
@@ -1104,8 +1121,16 @@ export class Track {
       place('npcUncle', 5.8, 21, -Math.PI / 2, 1, 0.22);
       place('npcShopper0', 5.5, 34, -Math.PI / 2, 1, 0.22);
       place('cd70Red', 4.8, 38, -0.3, 1, 0.22);
-      if (seg.index % 2 === 0) place('footbridge', 0, 28, 0);
+      if (this._gate(seg, rng)) place('footbridge', 0, 28, 0);
     }
+  }
+
+  /** Something over the road now and then: never in neighbouring segments, never missing for long. */
+  _gate(seg, rng) {
+    const since = seg.index - this._gateSeg;
+    if (since < 2 || (since < 5 && !rng.chance(0.4))) return false;
+    this._gateSeg = seg.index;
+    return true;
   }
 
   _recycle(seg) {
@@ -1128,7 +1153,7 @@ export class Track {
       const i = this.activeCapsules.indexOf(c);
       if (i >= 0) this.activeCapsules.splice(i, 1);
     }
-    for (const sn of (seg.snatches || [])) { sn.obj.removeFromParent(); sn.pool.release(sn.obj); }
+    for (const sn of (seg.snatches || [])) { sn.obj.removeFromParent(); if (sn.out) sn.retired = true; else sn.pool.release(sn.obj); }   // an owner out chasing takes his stall along
     this.activeSnatches = this.activeSnatches.filter((sn) => sn.obj && sn.obj.parent);
     for (const p of seg.powerups) {
       seg.group.remove(p.obj);
@@ -1189,6 +1214,8 @@ export class Track {
       for (const f of this.coinField) f.setMatrixAt(n, _m);
       n++;
     }
+    const { time } = this.coinField[1].material.userData;
+    if (time) time.value = (this.time || 0) % 600;
     for (const f of this.coinField) { f.count = n; f.instanceMatrix.needsUpdate = true; }
   }
 
@@ -1330,7 +1357,8 @@ export class Track {
       if (npc.visible !== show) npc.visible = show;
       if (!show) continue;
 
-      if (dz < (playerZ < 12 ? -40 : -7) || dz > 30) continue;
+      // Further off they hold the pose they were last seen in
+      if (dz < (playerZ < 12 ? -40 : -7) || (dz > 46 && !u.fresh)) continue;
 
       if (u.isRiggedCrowd && u.mixer) {
         const act = u.activity || (u.walkSpeed ? 'stroll' : 'chat');
@@ -1353,28 +1381,24 @@ export class Track {
           u.worldZ = (npc.parent?.position.z || 0) + npc.position.z;
         }
         if (u.walkSpeed) {
-          npc.rotation.y = u.walkDir > 0 ? 0 : Math.PI;
+          const way = u.walkDir > 0 ? 0 : Math.PI, turn = way - (u.face ?? way);
+          u.face = u.fresh ? way : u.face + turn * Math.min(1, dt * 6);   // round on their heel, not in a blink
+          npc.rotation.y = u.face;
         } else if (act === 'chat') {
           npc.rotation.y = (u.baseRotY ?? 0) + Math.sin(t * 1.4 + (u.phase || 0)) * 0.14;
-        } else if (act === 'skywatch') {
-          npc.rotation.y = (u.baseRotY ?? (u.side < 0 ? Math.PI / 2 : -Math.PI / 2)) + Math.sin(t * 0.8 + (u.phase || 0)) * 0.35;
         } else {
           npc.rotation.y = u.baseRotY ?? (u.side < 0 ? Math.PI / 2 : -Math.PI / 2);
         }
         const eyes = { playerX: this.runnerX || 0, playerZ, shock: this.crowdShock > 0 };
         LAHORE_CROWD.reactCrowd(npc, dt, t, eyes);
-        if (dz <= 24) {
-          if (dz <= 16) {
-            u.mixer.update(dt + (u._dtAcc || 0));
-            u._dtAcc = 0;
-            LAHORE_CROWD.poseCrowd(npc, t, eyes);
-          } else if ((i % 3) === this._crowdStep) {
-            u.mixer.update(dt + (u._dtAcc || 0));
-            u._dtAcc = 0;
-          } else {
-            u._dtAcc = (u._dtAcc || 0) + dt;
-          }
-        }
+        // Every frame up close, every third one further off
+        if (dz <= 24 || u.fresh || (i % 3) === this._crowdStep) {
+          u.mixer.update(dt + (u._dtAcc || 0));
+          u._dtAcc = 0;
+          busyCrowd(npc, t);
+          if (dz <= 16) LAHORE_CROWD.poseCrowd(npc, t, eyes);
+          u.fresh = false;
+        } else u._dtAcc = (u._dtAcc || 0) + dt;
         continue;
       }
 
@@ -1404,29 +1428,16 @@ export class Track {
         if (npc._head) npc._head.rotation.y = Math.sin(t * 1.1 + u.phase) * 0.14;
       } else {
         const act = u.activity || 'chat';
-        const nearRunner = dz > -1 && dz < 13;
         const ph = u.phase || 0;
         npc.rotation.y = u.baseRotY ?? (u.side < 0 ? Math.PI / 2 : -Math.PI / 2);
         if (npc._legL) npc._legL.rotation.x = 0;
         if (npc._legR) npc._legR.rotation.x = 0;
-        if (act === 'cheer' && nearRunner) {
-          // Enthusiastic wave & hop when runner zips past!
-          npc._body.position.y = u.baseY + Math.abs(Math.sin(t * 7.5 + ph)) * 0.09;
-          if (npc._armR) { npc._armR.rotation.x = -2.4 + Math.sin(t * 12 + ph) * 0.35; npc._armR.rotation.z = -0.25; }
-          if (npc._armL) { npc._armL.rotation.x = -0.3; npc._armL.rotation.z = 0.12; }
-          if (npc._head) { npc._head.rotation.x = 0; npc._head.rotation.y = 0; }
-        } else if (act === 'hawker') {
+        if (act === 'hawker') {
           // Chaiwala / vendor beckoning customers warmly
           npc._body.position.y = u.baseY + Math.abs(Math.sin(t * 3.8 + ph)) * 0.03;
           if (npc._armR) { npc._armR.rotation.x = -1.6 + Math.sin(t * 6.5 + ph) * 0.45; npc._armR.rotation.z = -0.18; }
           if (npc._armL) { npc._armL.rotation.x = -0.6 + Math.cos(t * 3.2 + ph) * 0.2; npc._armL.rotation.z = 0.10; }
           if (npc._head) { npc._head.rotation.y = Math.sin(t * 2.1 + ph) * 0.28; npc._head.rotation.x = 0; }
-        } else if (act === 'skywatch') {
-          // Watching Basant kites overhead
-          npc._body.position.y = u.baseY + Math.abs(Math.sin(t * 1.8 + ph)) * 0.015;
-          if (npc._armR) { npc._armR.rotation.x = -0.9; npc._armR.rotation.z = -0.12; }
-          if (npc._armL) { npc._armL.rotation.x = 0; npc._armL.rotation.z = 0.08; }
-          if (npc._head) { npc._head.rotation.x = -0.45; npc._head.rotation.y = Math.sin(t * 1.1 + ph) * 0.42; }
         } else {
           // Lively Lahori conversation gesturing & nodding
           npc._body.position.y = u.baseY + Math.abs(Math.sin(t * 2.6 + ph)) * 0.022;
@@ -1459,9 +1470,9 @@ export class Track {
     this._drawCoins(playerZ);
     for (const sn of this.activeSnatches) {
       const sz = sn.z - playerZ;
-      if (sz < -40 || sz > 40 || (sz < -6 && !sn.taken)) continue;
-      if (!sn.taken) sn.ring.scale.setScalar(1 + Math.sin(t * 6) * 0.08);
-      updateVendor(sn, dt, t, { dz: sz, x: this.runnerLaneX || 0, speed: this.runnerSpeed || 0 });
+      if (sn.taken || sz < -6 || sz > 40) continue;
+      sn.ring.scale.setScalar(1 + Math.sin(t * 6) * 0.08);
+      updateVendor(sn, dt, t, { dz: sz, x: this.runnerLaneX || 0 });
     }
     for (const p of this.activePowerups) {
       const o = p.obj;

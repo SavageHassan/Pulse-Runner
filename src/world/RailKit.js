@@ -290,8 +290,7 @@ function addPart(parent, geo, mat, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0
 }
 
 const wheelGeoCache = new Map();
-let wheelTireMat = null;
-let wheelRimMat = null;
+let wheelMat = null;
 
 function toColoredGeo(srcGeo, hex, matrix = null) {
   const geo = srcGeo.index ? srcGeo.toNonIndexed() : srcGeo.clone();
@@ -359,12 +358,9 @@ function getWheelGeos(sideSign, radius, width, rimHex, spokes, knobby) {
   }
   spokeGeo.dispose();
 
-  const res = {
-    tireGeo: BufferGeometryUtils.mergeGeometries(tireParts, false),
-    rimGeo: BufferGeometryUtils.mergeGeometries(rimParts, false)
-  };
-  for (const g of tireParts) g.dispose();
-  for (const g of rimParts) g.dispose();
+  // One mesh a wheel: tyre and rim apart were eight of the eighteen draws of every car
+  const res = BufferGeometryUtils.mergeGeometries([...tireParts, ...rimParts], false);
+  for (const g of [...tireParts, ...rimParts]) g.dispose();
   wheelGeoCache.set(k, res);
   return res;
 }
@@ -372,21 +368,12 @@ function getWheelGeos(sideSign, radius, width, rimHex, spokes, knobby) {
 function addWheel(parent, wheels, x, y, z, radius = 0.30, width = 0.20, rimHex = 0xd4d4d8, spokes = 5, knobby = false) {
   const wg = new THREE.Group();
   wg.position.set(x, y, z);
-  if (!wheelTireMat) {
-    wheelTireMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.06 });
-    wheelRimMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.20, metalness: 0.84, envMapIntensity: 1.15 });
-  }
-  const sideSign = x >= 0 ? 1 : -1;
-  const { tireGeo, rimGeo } = getWheelGeos(sideSign, radius, width, rimHex, spokes, knobby);
-  const tireMesh = new THREE.Mesh(tireGeo, wheelTireMat);
-  tireMesh.castShadow = true;
-  tireMesh.receiveShadow = false;
-  tireMesh.userData.noOutline = true;
-  const rimMesh = new THREE.Mesh(rimGeo, wheelRimMat);
-  rimMesh.castShadow = false;
-  rimMesh.receiveShadow = false;
-  rimMesh.userData.noOutline = true;
-  wg.add(tireMesh, rimMesh);
+  wheelMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.4 });
+  const wheel = new THREE.Mesh(getWheelGeos(x >= 0 ? 1 : -1, radius, width, rimHex, spokes, knobby), wheelMat);
+  wheel.castShadow = true;
+  wheel.receiveShadow = false;
+  wheel.userData.noOutline = true;
+  wg.add(wheel);
   parent.add(wg);
   wheels.push(wg);
   return wg;

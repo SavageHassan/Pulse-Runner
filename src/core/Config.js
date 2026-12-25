@@ -141,9 +141,9 @@ export const CONFIG = {
     capsulePopTime: 0.16
   },
   quality: {
-    high:   { crowdFar: 150, shadows: true,  shadowMap: 1024, pixelRatioCap: 1.5,  phoneRatioCap: 2,   msaa: 4, dof: 1, spray: true,  envMap: true,  propDensity: 1.0,  fogFar: 215, bloom: 0.24, smaa: false, fringe: 0.0012, bloomScale: 0.32, surgeDetail: 'full', outline: 0.9 },
-    medium: { crowdFar: 125, shadows: true,  shadowMap: 512,  pixelRatioCap: 1.25, phoneRatioCap: 1.6, msaa: 2, dof: 1, spray: true,  envMap: true,  propDensity: 0.85, fogFar: 190, bloom: 0.16, smaa: false, fringe: 0.0008, bloomScale: 0.26, surgeDetail: 'full', outline: 0.85 },
-    low:    { crowdFar: 100, shadows: false, shadowMap: 256,  pixelRatioCap: 1.0,  phoneRatioCap: 1.1, msaa: 0, dof: 0, spray: false, envMap: false, propDensity: 0.65, fogFar: 155, bloom: 0.0,  smaa: false, fringe: 0.0,    bloomScale: 0.20, surgeDetail: 'lite', outline: 0.8 }
+    high:   { crowdFar: 150, shadows: true,  shadowMap: 1024, pixelRatioCap: 1.5,  phoneRatioCap: 2,   msaa: 4, dof: 1, spray: true,  envMap: true,  propDensity: 1.0,  fogFar: 215, bloom: 0.24, smaa: false, fringe: 0.0012, bloomScale: 0.32, outline: 0.9 },
+    medium: { crowdFar: 125, shadows: true,  shadowMap: 512,  pixelRatioCap: 1.25, phoneRatioCap: 1.6, msaa: 2, dof: 1, spray: true,  envMap: true,  propDensity: 0.85, fogFar: 190, bloom: 0.16, smaa: false, fringe: 0.0008, bloomScale: 0.26, outline: 0.85 },
+    low:    { crowdFar: 100, shadows: false, shadowMap: 256,  pixelRatioCap: 1.0,  phoneRatioCap: 1.5, msaa: 2, dof: 0, spray: false, envMap: false, propDensity: 0.65, fogFar: 155, bloom: 0.0,  smaa: false, fringe: 0.0,    bloomScale: 0.20, outline: 0.8 }
   },
   perf: {
     lowFpsThreshold: 44,      // sustained below this -> step quality down once

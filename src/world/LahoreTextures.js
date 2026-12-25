@@ -212,7 +212,7 @@ function buildAwningTex(colA, colB) {
 function buildLahoreRoadTex(crosswalk = false) {
   return makeCanvas(256, 512, (ctx, w, h) => {
     // Rich dark slate asphalt (crisp contrast with gold coins, cars & shadows)
-    ctx.fillStyle = '#54565c';
+    ctx.fillStyle = '#6d6a69';
     ctx.fillRect(0, 0, w, h);
     // Broad stains and repair patches, so the lane is not one flat tone
     for (let i = 0; i < 9; i++) {
@@ -236,7 +236,7 @@ function buildLahoreRoadTex(crosswalk = false) {
     ctx.fillRect(0, 0, w, h);
 
     // Tire wear strips
-    ctx.fillStyle = 'rgba(14,18,24,0.22)';
+    ctx.fillStyle = 'rgba(14,18,24,0.15)';
     ctx.fillRect(w * 0.19, 0, w * 0.14, h);
     ctx.fillRect(w * 0.67, 0, w * 0.14, h);
 
@@ -452,7 +452,15 @@ export function getLahoreAssets() {
   const railTrack = railTrackTex ? new THREE.MeshStandardMaterial({ map: railTrackTex, roughness: 0.72, metalness: 0.12 }) : null;
   const anarkaliArt = anarkaliArtTex ? new THREE.MeshStandardMaterial({ map: anarkaliArtTex, roughness: 0.62 }) : null;
   const mallGpoArt = mallGpoArtTex ? new THREE.MeshStandardMaterial({ map: mallGpoArtTex, roughness: 0.65 }) : null;
-  const coinFace = new THREE.MeshStandardMaterial({ map: coinArtTex, emissive: 0xffffff, emissiveMap: coinArtTex, emissiveIntensity: 0.45, roughness: 0.3, metalness: 0.3 });
+  const coinFace = new THREE.MeshStandardMaterial({ map: coinArtTex, emissive: 0xffffff, emissiveMap: coinArtTex, emissiveIntensity: 0.6, roughness: 0.3, metalness: 0.3 });
+  // A band of light runs across every coin face
+  coinFace.userData.time = { value: 0 };
+  coinFace.onBeforeCompile = (s) => {
+    s.uniforms.coinTime = coinFace.userData.time;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float coinTime;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += vec3(1.0, 0.93, 0.7) * 0.75 * smoothstep(0.16, 0.0, abs(vEmissiveMapUv.x + vEmissiveMapUv.y * 0.6 - fract(coinTime * 0.55) * 3.2 + 0.4));`);
+  };
 
   const haveliArt = [0xffffff, 0xffe4cc, 0xffe8f0, 0xe8fff5].map((tint) =>
     new THREE.MeshStandardMaterial({ map: haveliArtTex, color: tint, roughness: 0.65, metalness: 0.05 })

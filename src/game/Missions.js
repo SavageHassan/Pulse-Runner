@@ -30,14 +30,14 @@ const ROWS = [
     { text: 'Snatch {v} snacks from stalls', field: 'snatches', from: 10, to: 150, total: true }
   ],
   [
-    { text: 'Get past {v} police road blocks', field: 'blocks', from: 6, to: 150, total: true },
+    { text: 'Get past {v} Chacha road blocks', field: 'blocks', from: 6, to: 150, total: true },
     { text: 'Jump over {v} obstacles', field: 'jumps', from: 50, to: 900, total: true },
-    { text: 'Steal {v} police caps', field: 'caps', from: 2, to: 60, total: true },
+    { text: 'Steal {v} Chacha caps', field: 'caps', from: 2, to: 60, total: true },
     { text: 'Roll under {v} barriers', field: 'rolls', from: 40, to: 700, total: true },
-    { text: 'Send {v} officers up with a Kite Trap', field: 'traps', from: 3, to: 50, total: true },
-    { text: 'Slide through the legs of {v} officers', field: 'legs', from: 2, to: 60, total: true },
+    { text: 'Send {v} Chachas up with a Kite Trap', field: 'traps', from: 3, to: 50, total: true },
+    { text: 'Slide through the legs of {v} Chachas', field: 'legs', from: 2, to: 60, total: true },
     { text: 'Jump over {v} obstacles in one run', field: 'jumps', from: 20, to: 150 },
-    { text: 'Make {v} officers dive and miss', field: 'misses', from: 2, to: 40, total: true },
+    { text: 'Make {v} Chachas dive and miss', field: 'misses', from: 2, to: 40, total: true },
     { text: 'Roll under {v} barriers in one run', field: 'rolls', from: 15, to: 120 }
   ]
 ];

@@ -261,16 +261,20 @@ function getCoinGeos() {
       for (const a of Object.keys(ng.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv') ng.deleteAttribute(a);
       return ng;
     };
-    const body = cyl(0.16, 0.16, 0.048, 16, 1, true);
-    body.rotateX(Math.PI / 2);
-    const rim = new THREE.TorusGeometry(0.16, 0.022, 6, 16);
-    _coinSideGeo = BufferGeometryUtils.mergeGeometries([prep(body), prep(rim)], false);
+    // A fat rounded rim cut in petals, like truck art, so a coin reads as a coin from far off
+    const rim = new THREE.TorusGeometry(0.315, 0.05, 5, 36), p = rim.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), k = 1 + 0.05 * Math.cos(Math.atan2(y, x) * 12) * Math.max(0, Math.hypot(x, y) - 0.3) / 0.065;
+      p.setXYZ(i, x * k, y * k, p.getZ(i) * 1.25);
+    }
+    rim.computeVertexNormals();
+    _coinSideGeo = prep(rim);
 
-    const f1 = new THREE.CircleGeometry(0.158, 16);
-    f1.translate(0, 0, 0.025);
-    const f2 = new THREE.CircleGeometry(0.158, 16);
+    const f1 = new THREE.CircleGeometry(0.3, 28);
+    f1.translate(0, 0, 0.032);
+    const f2 = new THREE.CircleGeometry(0.3, 28);
     f2.rotateY(Math.PI);
-    f2.translate(0, 0, -0.025);
+    f2.translate(0, 0, -0.032);
     _coinFaceGeo = BufferGeometryUtils.mergeGeometries([prep(f1), prep(f2)], false);
   }
   return { sideGeo: _coinSideGeo, faceGeo: _coinFaceGeo };
@@ -624,127 +628,6 @@ export function buildLighthouse(M) {
   return g;
 }
 
-/**
- * The Surge — the thing chasing the courier.
- *
- * Hard-won shape note: a solid wall behind the runner is invisible, because
- * the chase camera sits behind the runner too — anything between them just
- * blacks out the screen. So the Surge is built from parts that occupy the
- * edges of the frame instead of the middle of it:
- *
- *   flood   a near-flat foam sheet washing forward across the road, seen at
- *           the bottom of the screen, which never occludes the way ahead
- *   crest   a translucent curling lip that arcs in from above as it closes
- *   wake    debris and spray overtaking the runner down both sides
- *
- * The result is readable at phone scale and never hides a hazard or a lane.
- */
-export function buildSurgeWall(M) {
-  const g = new THREE.Group();
-
-  const foamMat = new THREE.MeshStandardMaterial({
-    color: 0xe4f4ef, emissive: 0x9ad8cb, emissiveIntensity: 1.1,
-    roughness: 0.4, transparent: true, opacity: 0.95, depthWrite: false
-  });
-
-  // Alpha ramp so the flood fades in from behind instead of arriving as a
-  // straight-edged rectangle sliding across the road.
-  const ramp = document.createElement('canvas');
-  ramp.width = 4; ramp.height = 128;
-  {
-    const ctx = ramp.getContext('2d');
-    const grd = ctx.createLinearGradient(0, 0, 0, 128);
-    grd.addColorStop(0.0, '#000000');   // far edge, transparent
-    grd.addColorStop(0.28, '#8a8a8a');
-    grd.addColorStop(0.72, '#ffffff');
-    grd.addColorStop(1.0, '#ffffff');   // leading edge, solid
-    ctx.fillStyle = grd;
-    ctx.fillRect(0, 0, 4, 128);
-  }
-  const rampTex = new THREE.CanvasTexture(ramp);
-  rampTex.wrapS = rampTex.wrapT = THREE.ClampToEdgeWrapping;
-
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: 0x163034, roughness: 0.18, metalness: 0.5,
-    transparent: true, opacity: 0.9, depthWrite: false,
-    alphaMap: rampTex
-  });
-
-  // ---- flood sheet -------------------------------------------------------
-  const flood = new THREE.Group();
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(30, 26, 1, 1), waterMat);
-  sheet.rotation.x = -Math.PI / 2;
-  sheet.position.set(0, 0.07, -13);
-  flood.add(sheet);
-  // Broken foam at the leading lip. This is the part the player actually
-  // reads as "the water is at my heels", so it is big, bright and irregular.
-  //
-  // It is merged into ONE mesh: as 44 separate transparent spheres it was
-  // 44 draw calls of overdraw every frame and showed up directly in the soak
-  // test's slow-frame count.
-  const edge = new THREE.Group();
-  const foamParts = [];
-  const place = (geo, x, y, z) => {
-    const g2 = geo.clone();
-    g2.translate(x, y, z);
-    foamParts.push(g2);
-  };
-  for (let i = 0; i < 26; i++) {
-    place(sphere(0.62 + (i % 5) * 0.26, 8), -12 + i * 0.95, 0.18 + (i % 3) * 0.26, Math.sin(i * 1.9) * 0.8);
-  }
-  for (let i = 0; i < 18; i++) {
-    place(sphere(0.4 + (i % 3) * 0.18, 7), -11 + i * 1.3, 0.1, -1.9 + Math.cos(i * 1.4) * 0.6);
-  }
-  const foamMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(foamParts, false), foamMat);
-  foamMesh.castShadow = false;
-  edge.add(foamMesh);
-  flood.add(edge);
-  g.add(flood);
-
-  // ---- overhead crest ----------------------------------------------------
-  const crest = new THREE.Group();
-  const lip = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.4, 3.4, 30, 18, 1, true, 0, Math.PI * 1.15),
-    waterMat
-  );
-  lip.rotation.set(0, 0, Math.PI / 2);
-  lip.position.set(0, 0, 0);
-  crest.add(lip);
-  const crestParts = [];
-  for (let i = 0; i < 18; i++) {
-    const g2 = sphere(0.85 + (i % 3) * 0.3, 8).clone();
-    g2.translate(-13 + i * 1.55, -1.4 + Math.sin(i * 1.3) * 0.6, 2.6 + Math.cos(i * 1.7) * 0.6);
-    crestParts.push(g2);
-  }
-  const crestFoam = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(crestParts, false), foamMat);
-  crestFoam.castShadow = false;
-  crest.add(crestFoam);
-  const lamps = [];
-  for (const x of [-8, -3, 3, 8]) {
-    const l = mesh(sphere(0.26, 8), M.amberLamp, { x, y: -2.2, z: 2.2, cast: false });
-    crest.add(l);
-    lamps.push(l);
-  }
-  crest.visible = false;
-  g.add(crest);
-
-  // ---- overtaking wake ---------------------------------------------------
-  const wake = new THREE.Group();
-  const debris = [];
-  for (let i = 0; i < 10; i++) {
-    const side = i % 2 ? 1 : -1;
-    const d = mesh(box(0.55, 0.55, 0.55), i % 3 ? M.woodDark : M.wood, {
-      x: side * (4.2 + (i % 3) * 1.1), y: 0.6 + (i % 4) * 0.9, z: -4 - i * 1.4, cast: false
-    });
-    wake.add(d);
-    debris.push({ obj: d, side, speed: 7 + (i % 5) * 3, offset: i * 1.4 });
-  }
-  g.add(wake);
-
-  g.userData = { flood, sheet, edge, crest, lamps, debris, wake, foamMat, waterMat };
-  return g;
-}
-
 let puGlowTex = null;
 function getPowerupGlowTex() {
   if (puGlowTex) return puGlowTex;
@@ -1080,7 +963,7 @@ export function setWordLetterFace(obj, letter) {
 
 export const KIT = {
   buildBlocker, buildLowBarrier, buildOverhead, buildGapEdge, buildTram, buildCoinField,
-  buildSurgeWall, buildPowerup, buildMysteryBox, buildWordLetter, setWordLetterFace,
+  buildPowerup, buildMysteryBox, buildWordLetter, setWordLetterFace,
   buildAwning, buildStall, buildCrates, buildBollard, buildBicycle, buildPuddle, buildSandbags,
   buildColumn, buildWarningLamp, buildCableSpan, buildShopfront, buildMidBuilding, buildGull, buildLighthouse,
   buildCanalTree, buildFootbridge, buildNeonCafe, buildPalmTree, buildBadshahiMosque, buildMinarEPakistan, buildBasantKite,

@@ -43,8 +43,8 @@
       <div class="chip chip-rush" id="hud-rush" title="Lahore Rush"><img class="ui-ico ui-pic" src="./images/icons/rush.webp" width="18" height="18" alt=""> 0%</div>
     </div>
     <div class="surge-rail safe" id="surge-rail" hidden>
-      <span class="surge-label" data-i18n="hud.surge">WARDEN</span>
-      <div class="surge-track"><i id="surge-fill"></i></div>
+      <span class="surge-label" data-i18n="hud.surge">CHACHA</span>
+      <div class="surge-track"><i id="surge-cop"></i><i id="surge-me"></i></div>
       <span class="surge-gap" id="surge-gap">30m</span>
     </div>
     <div class="pu-row safe" id="pu-row"></div>
@@ -91,6 +91,7 @@
 
   <!-- ============================ HOME ============================ -->
   <section id="screen-home" class="layer screen screen-home">
+    <div class="home-sky" id="home-sky" aria-hidden="true"></div>
     <!-- Top Slate-Blue Currency & Settings Header Bar (Nano Banana Design) -->
     <div class="ss-header">
       <div class="ss-header-inner">
@@ -138,16 +139,16 @@
             <span class="ss-notif-dot" id="daily-dot">!</span>
           </button>
           <button class="ss-story-pill" id="btn-daily-run" type="button" title="Today's street, the same for everyone">
-            <span><img class="ui-ico ui-pic" src="./images/icons/rush.webp" width="18" height="18" alt=""> DAILY RUN</span>
+            <span><img class="ui-ico ui-pic" src="./images/icons/rush.webp" width="18" height="18" alt=""><u>DAILY</u></span>
           </button>
           <button class="ss-story-pill" id="btn-story" type="button" title="Rumi's Escape Story">
-            <span><img class="ui-ico ui-pic" src="./images/icons/scroll.webp" width="18" height="18" alt=""> STORY</span>
+            <span><img class="ui-ico ui-pic" src="./images/icons/scroll.webp" width="18" height="18" alt=""><u>STORY</u></span>
           </button>
           <button class="ss-story-pill" id="btn-ranks" type="button" title="Online scores">
-            <span><img class="ui-ico ui-pic" src="./images/icons/trophy.webp" width="18" height="18" alt=""> SCORES</span>
+            <span><img class="ui-ico ui-pic" src="./images/icons/trophy.webp" width="18" height="18" alt=""><u>SCORES</u></span>
           </button>
           <button class="ss-story-pill map-pill" id="btn-map" type="button" title="Complete Lahore City Map">
-            <span><img class="ui-ico ui-pic" src="./images/icons/map.webp" width="18" height="18" alt=""> MAP</span>
+            <span><img class="ui-ico ui-pic" src="./images/icons/map.webp" width="18" height="18" alt=""><u>MAP</u></span>
           </button>
         </div>
       </div>
@@ -201,6 +202,7 @@
         <li><span class="glyph" aria-hidden="true"><svg class="ui-ico" width="18" height="18" viewBox="0 0 24 24"><path d="M12 5v14m0 0l-5.5-5.5M12 19l5.5-5.5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div><b data-i18n="tut.slideT">Swipe down</b><p data-i18n="tut.slideB">Slide under an overhead bar. Amber lamps warn you early.</p></div></li>
         <li><span class="glyph glyph-warn" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/rush.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.surgeT">The Surge</b><p data-i18n="tut.surgeB">A storm front is behind you the whole run.</p></div></li>
         <li><span class="glyph" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/cap.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.blockT"></b><p data-i18n="tut.blockB"></p></div></li>
+        <li><span class="glyph" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/patang.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.kiteT"></b><p data-i18n="tut.kiteB"></p></div></li>
         <li><span class="glyph" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/coin.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.capT">Capsule sparks</b><p data-i18n="tut.capB">Collect them for score. Risk routes carry more.</p></div></li>
         <li><span class="glyph" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/hyper.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.puT">Power-ups</b><p data-i18n="tut.puB">Ring, shell, arrow, cluster.</p></div></li>
         <li><span class="glyph glyph-dash" aria-hidden="true"><img class="ui-ico ui-pic" src="./images/icons/boost.webp" width="30" height="30" alt=""></span><div><b data-i18n="tut.dashT">The Dash button</b><p data-i18n="tut.dashB">Bottom right.</p></div></li>

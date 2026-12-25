@@ -8,7 +8,7 @@ import { dailyStreak, dayKey } from '../game/Goals.js';
 import { ART_ASSETS } from '../world/ArtAssets.js';
 import { BOOSTS, BOXES, HORNS, KITES, PACK, PAINTS, RIDES, boostPrice, dealOf, skipPrice, skippable } from '../game/Shop.js';
 import { MENU_ART } from '../world/MenuArt.js';
-import { logoSvg } from './Brand.js';
+import { kiteSvg, logoSvg } from './Brand.js';
 import { shareRun } from './ShareCard.js';
 import { STORY_PANELS } from '../world/StoryArt.js';
 import { LAHORE_NODES, LAHORE_NODE_LIST, renderLahoreMiniMap, renderFullLahoreMap } from '../world/LahoreMap.js';
@@ -49,7 +49,7 @@ export class UI {
       distance: $('hud-distance'), score: $('hud-score'), best: $('hud-best'), mult: $('hud-mult'),
       caps: $('hud-caps'), beat: $('hud-beat'), ghost: $('hud-ghost'), ghostText: $('hud-ghost-text'),
       toasts: $('toasts'), fork: $('fork-prompt'), fps: $('fps'),
-      surgeRail: $('surge-rail'), surgeFill: $('surge-fill'), surgeGap: $('surge-gap'),
+      surgeRail: $('surge-rail'), surgeCop: $('surge-cop'), surgeGap: $('surge-gap'),
       hint: $('run-hint'), puRow: $('pu-row'),
       dashBtn: $('btn-dash'), dashCount: $('dash-count'), dashRing: $('dash-ring'),
       homeCoins: $('home-coins'), homeBest: $('home-best'), homeFar: $('home-far'), homeRuns: $('home-runs'), homeNotice: $('home-notice'), rush: $('hud-rush')
@@ -146,6 +146,8 @@ export class UI {
     // Logo and the 4 illustrated bottom nav tiles!
     const setImg = (id, src) => { const el = $(id); if (el && src) el.src = src; };
     document.getElementById('home-logo').innerHTML = logoSvg();
+    document.getElementById('home-sky').innerHTML = [[9, 14, 34, 17, 0], [28, 20, 22, 23, -9], [17, 8, 28, 20, -15]]
+      .map(([y0, y1, w, d, wait]) => `<svg viewBox="-42 -52 84 104" style="--y0:${y0}vh;--y1:${y1}vh;--w:${w}px;--d:${d}s;--wait:${wait}s"><g>${kiteSvg(90)}</g></svg>`).join('');
     setImg('nb-nav-missions', MENU_ART.missions);
     setImg('nb-nav-runners', MENU_ART.runners);
     setImg('nb-nav-shop', MENU_ART.shop);
@@ -249,11 +251,17 @@ export class UI {
     this.el.ghost.hidden = false;
     const ahead = deltaMetres >= 0;
     this.el.ghostText.textContent = `${ahead ? '+' : ''}${deltaMetres.toFixed(0)} m`;
-    this.el.ghost.style.color = ahead ? 'var(--seaglass)' : '#ffd0c6';
+    this.el.ghost.style.color = ahead ? '' : '#ffd0c6';
   }
+  setRunnerFace(id) {
+    const s = $('surge-me').style;
+    s.backgroundImage = `url(./images/runners/${id}.webp)`;
+    s.backgroundPosition = { 'harbor-standard': '-39px -45px', 'trex-mascot': '-119px -80px' }[id] || '';   // the two who do not stand in the middle of their picture
+  }
+
   /** How far back Chacha is, and whether the next trip ends the run. */
   setSurge(s, hot = false) {
-    const { surgeRail: rail, surgeFill: fill, surgeGap: gap } = this.el;
+    const { surgeRail: rail, surgeCop: cop, surgeGap: gap } = this.el;
     if (!s) { rail.hidden = true; return; }
     const text = hot ? 'TRIP = CAUGHT' : `${Math.round(s.gap)} m`, near = hot || s.threat > 0, pct = Math.round(s.meter * 100);
     const key = `${text}|${near}|${pct}`;
@@ -261,7 +269,7 @@ export class UI {
     this._surgeKey = key;
     rail.hidden = false;
     rail.classList.toggle('near', near);
-    fill.style.width = `${pct}%`;
+    cop.style.left = `${(100 - pct) * 0.86}%`;   // nose to tail at the end, not on top of each other
     gap.textContent = text;
   }
 
@@ -304,11 +312,12 @@ export class UI {
     if (!b) return;
     if (!s) { b.hidden = true; this._dashSig = null; return; }
     b.hidden = false;
-    const sig = `${!!s.trap}|${s.charges}|${s.ready}|${s.active}|${s.active ? Math.ceil(s.seconds * 4) : 0}`;
+    const sig = `${!!s.trap}|${!!s.lesson}|${s.charges}|${s.ready}|${s.active}|${s.active ? Math.ceil(s.seconds * 4) : 0}`;
     if (sig === this._dashSig) return;
     this._dashSig = sig;
     // With an officer ahead the same button throws the kite
     b.classList.toggle('trap', !!s.trap);
+    b.classList.toggle('lesson', !!s.lesson);
     b.setAttribute('aria-label', s.trap ? 'Throw the Kite Trap' : 'Fire Turbo Dash');
     b.querySelector('.dash-glyph').innerHTML = picture(s.trap ? 'patang' : 'boost', 50);
     b.querySelector('.dash-label').textContent = s.trap ? 'KITE' : t('hud.dash');
@@ -380,7 +389,8 @@ export class UI {
     d.className = `arcade-pop ${kind}`;
     d.textContent = text;
     box.appendChild(d);
-    while (box.children.length > 2) box.firstChild.remove();
+    // A long shout takes two lines, so it has the place to itself
+    while (box.children.length > ([...box.children].some((c) => c.textContent.length > 24) ? 1 : 2)) box.firstChild.remove();
     setTimeout(() => d.remove(), 950);
   }
 
@@ -404,13 +414,24 @@ export class UI {
     const d = document.createElement('div');
     d.className = `toast ${kind}`;
     d.textContent = text;
+    this.el.toasts.querySelector('.toast')?.remove();   // one line of news at a time: a pile of them hid the runner
     this.el.toasts.appendChild(d);
     setTimeout(() => d.remove(), 1200);
-    while (this.el.toasts.children.length > 4) this.el.toasts.firstChild.remove();
+  }
+
+  /** Something worth knowing, said once. */
+  tip(icon, title, text) {
+    this.el.toasts.querySelector('.mission-card')?.remove();
+    const d = document.createElement('div');
+    d.className = 'mission-card tip-card';
+    d.innerHTML = `<b>${picture(icon, 26)} ${title}</b><span>${text}</span>`;
+    this.el.toasts.appendChild(d);
+    setTimeout(() => d.remove(), 5000);
   }
 
   /** A mission is done, and here is the next one. */
   missionCard({ text, next }) {
+    this.el.toasts.querySelector('.mission-card')?.remove();
     const d = document.createElement('div');
     d.className = 'mission-card';
     d.innerHTML = `<b>${svgIcon('check', 15)} ${text}</b><span><em>NEW</em> ${next}</span>`;
@@ -698,11 +719,11 @@ export class UI {
     render();
   }
 
-  showOfficerCallout(msg, who = 'RAILWAY OFFICER') {
+  showOfficerCallout(msg, who = 'CHACHA') {
     const el = $('officer-callout');
     if (!el) return;
     const img = $('callout-img');
-    if (img && ART_ASSETS.officerPortrait) { img.src = ART_ASSETS.officerPortrait; img.hidden = !/chacha/i.test(who); }
+    if (img && ART_ASSETS.officerPortrait) { img.src = ART_ASSETS.officerPortrait; img.hidden = !/rasheed/i.test(who); }
     if ($('callout-who')) $('callout-who').textContent = who;
     // Some lines already carry the speaker's name; the box prints it above
     if ($('callout-msg')) $('callout-msg').textContent = msg.replace(/^[A-Z ]+:\s*"?(.*?)"?$/, '$1');
@@ -711,11 +732,13 @@ export class UI {
     this._calloutTimer = setTimeout(() => { el.hidden = true; }, 4800);
   }
 
+  hideOfficerCallout() { const el = $('officer-callout'); if (el) el.hidden = true; }
+
   showIntroBanner(text) {
     const el = $('intro-banner');
     const tx = $('intro-banner-text');
     if (!el || !tx) return;
-    const offImg = ART_ASSETS.officerPortrait ? `<img src="${ART_ASSETS.officerPortrait}" alt="Officer" style="width:44px;height:44px;border-radius:12px;border:2px solid #facc15;object-fit:cover;flex:0 0 44px">` : '';
+    const offImg = ART_ASSETS.officerPortrait ? `<img src="${ART_ASSETS.officerPortrait}" alt="Chacha Rasheed" style="width:44px;height:44px;border-radius:12px;border:2px solid #facc15;object-fit:cover;flex:0 0 44px">` : '';
     tx.innerHTML = `<span style="display:flex;align-items:center;gap:10px">${offImg}<span>${text}</span></span>`;
     el.hidden = false;
     clearTimeout(this._introTimer);
@@ -732,7 +755,7 @@ export class UI {
     if (!el) return;
     el.classList.toggle('active', !!active);
     el.innerHTML = active
-      ? `${svgIcon('rush', 14)} RUSH 2X!`
+      ? `${svgIcon('rush', 14)} RUSH!`
       : `${svgIcon('rush', 14)} ${Math.floor(pct)}%`;
   }
 

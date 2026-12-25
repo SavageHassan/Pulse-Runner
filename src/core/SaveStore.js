@@ -51,7 +51,7 @@ export function defaultProfile() {
     horns: { owned: ['asli'], selected: 'asli' },
     daily: { day: 0, best: 0 },   // the daily run: UTC day number and best score on it
     dealDay: null,
-    taught: { jump: false, slide: false, lane: false },   // first-run hints already learned
+    taught: { jump: false, slide: false, lane: false, cutKite: false },   // first-run hints already learned
     upgrades: { magnet: 1, jetpack: 1, sneakers: 1, double: 1, shield: 1, boost: 1, rickshaw: 1, cycle: 1, patang: 1 },
     dailyReward: { lastDay: null, streak: 0 },
     missions: [0, 1, 2].map(() => ({ n: 0, have: 0 })),   // how far along each row of missions, and progress on the open one

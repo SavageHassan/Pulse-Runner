@@ -70,6 +70,17 @@ export function weatherAt(z, seed = 0) {
   return { rain: roll < 0.32 ? 1 : 0, smog: roll >= 0.32 && roll < 0.55 ? 1 : 0 };
 }
 
+const DISTRICTS = ['market', 'flooded', 'viaduct', 'seawall', 'surge'], DISTRICT = 6 * S;
+/** The part of Lahore at `z`: the one picked on the map first, then another every 288 m, never the same twice running. */
+export function districtAt(z, seed = 0, first = 'market') {
+  let at = first;
+  for (let n = 1; n <= Math.floor(z / DISTRICT); n++) {
+    const others = DISTRICTS.filter((d) => d !== at);
+    at = others[Math.floor((Math.abs(Math.sin(n * 63.7 + (seed % 9973) * 0.53)) * 1000 % 1) * 4)];
+  }
+  return at;
+}
+
 /** Where a gap is cut in the roofs, metres from the start of a segment. */
 export const gapRows = (rows) => rows.flatMap((r, i) => (r === '~~~' ? [i * ROW_SPACING + ROW_SPACING / 2] : []));
 

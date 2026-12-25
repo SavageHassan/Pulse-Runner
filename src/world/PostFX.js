@@ -23,8 +23,8 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
     uVignette: { value: 0.14 },
-    uContrast: { value: 1.06 },
-    uSaturation: { value: 1.05 },
+    uContrast: { value: 1.09 },
+    uSaturation: { value: 1.2 },
     uLift: { value: new THREE.Color(0x0c0d14) },
     uWarm: { value: new THREE.Color(0xfff1d6) },
     uCool: { value: new THREE.Color(0xc4e4ff) },
@@ -37,9 +37,9 @@ const GradeShader = {
     tDepth: { value: null },
     uNearFar: { value: new THREE.Vector2(0.3, 900) },
     uTexel: { value: new THREE.Vector2() },
-    uFocus: { value: 45 },
+    uFocus: { value: 6.4 },
     uBlur: { value: 0 },
-    uTaps: { value: 22 }
+    uTaps: { value: 40 }
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -227,10 +227,8 @@ export class PostFX {
     u.tDepth.value = this.sceneTarget.depthTexture;
     u.uTexel.value.set(1 / width, 1 / height);
     u.uNearFar.value.set(this.camera.near, this.camera.far);
-    // Menu: shallow portrait lens on the runner. Run: only the far street softens.
-    u.uTaps.value = showcase ? 70 : 22;
-    u.uFocus.value = showcase ? 6.4 : 48;
-    u.uBlur.value = height * (showcase ? 0.011 : 0.0032) * (LENS ? this.quality?.dof ?? 0 : 0);
+    // A shallow portrait lens on the runner in the menu. Never in a run: it cost up to 22 reads a pixel and only softened the street ahead
+    u.uBlur.value = showcase && LENS ? height * 0.011 * (this.quality?.dof ?? 0) : 0;
     u.uSpeed.value += (speed - u.uSpeed.value) * Math.min(1, dt * 3);
     u.uFlash.value = flash;
     // Streaks only open up in the top third of the speed range.

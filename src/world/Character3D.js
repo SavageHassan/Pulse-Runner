@@ -1210,15 +1210,6 @@ export class Character3D {
       }
     }
 
-    if ((s.snatchT || 0) > 0) {
-      const side = Math.sign(s.snatchSide || 1) || 1;
-      const reach = Math.sin(Math.min(1, s.snatchT * 2.5) * Math.PI);
-      const arm = side > 0 ? AL : AR;
-      arm.hip.rotation.x = -1.45 * reach;
-      arm.hip.rotation.z = side * 0.85 * reach;
-      this.head.rotation.y = side * 0.45 * reach;
-    }
-
     const now = performance.now() * 0.001;
     if (this._rimUniforms) {
       const palette = [];

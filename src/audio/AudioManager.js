@@ -3,10 +3,10 @@ import { log } from '../core/Log.js';
 /** Finished songs, made by tools/make-music.mjs. Each file holds `loop` seconds plus a quarter second of overlap at both ends. */
 const SONGS = {
   menu: { url: './audio/menu.m4a', loop: 256 * 60 / 92 / 4 },
-  run: { url: './audio/run.m4a', loop: 512 * 60 / 126 / 4 },
-  chase: { url: './audio/chase.m4a', loop: 64 * 60 / 126 / 4 }
+  run: { url: './audio/run.m4a', loop: 512 * 60 / 126 / 4 }
 };
-const PAD = 0.25, OPEN = 19000, BEAT = 126 / 60;
+const load = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`))));
+const PAD = 0.25, BEAT = 126 / 60;
 
 /**
  * Music from files, sound effects synthesised on the spot.
@@ -25,7 +25,7 @@ export class AudioManager {
     this._playing = [];
     // Fetch behind the loading screen; decoding has to wait for the first tap
     this._files = typeof document === 'undefined' ? {} : Object.fromEntries(Object.entries(SONGS).map(([name, { url }]) => [name,
-      fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${r.status}`)))).catch((err) => { log.warn(`music ${name} missing`, err?.message); return null; })]));
+      load(url).catch(() => load(url)).catch((err) => { log.warn(`music ${name} missing`, err?.message); return null; })]));
     this._songs = {};
   }
 
@@ -35,6 +35,8 @@ export class AudioManager {
     const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AC) { this.failed = true; log.warn('WebAudio unavailable — running silent'); return false; }
     try {
+      // Without this an iPhone plays nothing at all while its silent switch is on
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not allowed here */ }
       this.ctx ??= new AC();
       if (this.ctx.state !== 'running') await this.ctx.resume();
       if (this.ready) return true;   // a second tap got here while the first was waiting
@@ -48,9 +50,7 @@ export class AudioManager {
       this.sfxBus = this.ctx.createGain();
       this.sfxBus.connect(this.master);
       this.musicBus = this.ctx.createGain();
-      this.tone = this.ctx.createBiquadFilter();   // closes when the runner slows down, opens as they get going
-      this.tone.frequency.value = OPEN;
-      this.musicBus.connect(this.tone).connect(this.master);
+      this.musicBus.connect(this.master);
 
       this.ready = true;
       this.applySettings();
@@ -58,8 +58,7 @@ export class AudioManager {
       log.info('audio ready');
       return true;
     } catch (err) {
-      this.failed = true;
-      log.warn('audio init failed — running silent', err?.name);
+      log.warn('audio not started, trying again on the next tap', err?.name);   // refusing once must not mean silence for good
       return false;
     }
   }
@@ -85,26 +84,17 @@ export class AudioManager {
     this.stopMusic(0.25);
     this.musicOn = true;
     this.track = track;
-    const names = track === 'run' ? ['run', 'chase'] : [track], turn = this._turn = {};
-    const songs = await Promise.all(names.map((n) => this._song(n)));
-    if (this._turn !== turn) return;   // something else was asked for meanwhile
-    const at = this.ctx.currentTime + 0.05;
-    this._rate = 1;
-    this._pos = 0;   // seconds into the song, for beat()
-    this._posAt = at;
-    this.tone.frequency.setTargetAtTime(OPEN, at, 0.1);
-    this._playing = names.flatMap((name, i) => {
-      if (!songs[i]) return [];
-      const src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
-      src.buffer = songs[i];
-      src.loop = true;
-      src.loopStart = PAD;
-      src.loopEnd = PAD + SONGS[name].loop;
-      gain.gain.value = name === 'chase' ? 0 : 1;
-      src.connect(gain).connect(this.musicBus);
-      src.start(at, PAD);
-      return [{ name, src, gain }];
-    });
+    const turn = this._turn = {}, song = await this._song(track);
+    if (this._turn !== turn || !song) return;   // something else was asked for meanwhile
+    // One speed and one tone from start to finish, whatever happens in the run
+    const at = this._startAt = this.ctx.currentTime + 0.05, src = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+    src.buffer = song;
+    src.loop = true;
+    src.loopStart = PAD;
+    src.loopEnd = PAD + SONGS[track].loop;
+    src.connect(gain).connect(this.musicBus);
+    src.start(at, PAD);
+    this._playing = [{ src, gain }];
   }
 
   stopMusic(fade = 0.5) {
@@ -120,35 +110,14 @@ export class AudioManager {
     this._playing = [];
   }
 
-  /**
-   * Keeps the song at the runner's pace: `k` is 0 at starting speed and 1 at full speed, below 0
-   * when they stumble and above 1 on a dash or ride. `danger` 0..1 brings in the chase drums.
-   */
-  setPace(k, danger = 0) {
-    if (!this.ready || this.track !== 'run' || !this._playing.length) return;
-    k = Math.max(-0.6, Math.min(1.3, k || 0));
-    const t = this.ctx.currentTime, dt = Math.max(0, t - this._posAt);
-    this._pos += dt * this._rate;
-    this._posAt = Math.max(t, this._posAt);
-    // Slowing down is felt at once, speeding up builds
-    const want = 0.98 + 0.15 * k;
-    this._rate += (want - this._rate) * (1 - Math.exp(-dt / (want < this._rate ? 0.18 : 0.6)));
-    this.tone.frequency.setTargetAtTime(k < 0 ? OPEN * 0.02 ** (-k / 0.6) : OPEN, t, 0.12);
-    const drums = Math.max(danger * 0.8, 0.45 * Math.max(0, Math.min(1, (k - 0.35) / 0.4)));
-    for (const { name, src, gain } of this._playing) {
-      src.playbackRate.setValueAtTime(this._rate, t);
-      if (name === 'chase') gain.gain.setTargetAtTime(drums, t, 0.35);
-    }
-  }
-
   /** Where the running song is, in beats, and how many go by in a second. Null when it is not playing. */
   beat() {
     if (!this.ready || this.track !== 'run' || !this._playing.length) return null;
-    return { at: this._pos * BEAT, perSecond: this._rate * BEAT };
+    return { at: Math.max(0, this.ctx.currentTime - this._startAt) * BEAT, perSecond: BEAT };
   }
 
   /** One-shot synthesised effects. Safe to call every frame; rate-limited. */
-  playSfx(name) {
+  playSfx(name, after = 0) {
     if (!this.ready || this.settings?.mute) return;
     const now = this.ctx.currentTime;
     const last = this.lastAt.get(name) || -1;
@@ -156,7 +125,7 @@ export class AudioManager {
     this.lastAt.set(name, now);
     const spec = SFX[name];
     if (!spec) return;
-    try { spec(this.ctx, this.sfxBus, now); } catch (err) { log.once('sfx', 3, 'sfx failed', err?.name); }
+    try { spec(this.ctx, this.sfxBus, now + after); } catch (err) { log.once('sfx', 3, 'sfx failed', err?.name); }
   }
 
   /** Steady rain, 0 to 1. */
@@ -209,6 +178,24 @@ function tone(ctx, bus, t, { type = 'sine', f0, f1, dur, gain = 0.3, attack = 0.
   o.start(t); o.stop(t + dur + 0.05);
 }
 
+/** What a bump sounds like, from what was hit: nothing on the road means it was a person. */
+export function bumpSound(cell) {
+  if (!cell) return 'hitBody';
+  if (cell.isFork) return 'hitWall';
+  return { low: 'hitBarrier', over: 'hitSign', gap: 'land' }[cell.kind] || 'hitCar';
+}
+
+/** A knock with weight below and a snap on top, so a phone's small speaker still carries it. */
+function knock(c, b, t, { low = 150, snap = 2400, gain = 0.5 }) {
+  tone(c, b, t, { type: 'triangle', f0: low * 2.2, f1: low * 0.6, dur: 0.2, gain, attack: 0.002 });
+  noise(c, b, t, { dur: 0.09, gain: gain * 1.1, freq: snap });
+  noise(c, b, t, { dur: 0.2, gain: gain * 0.9, freq: 650 });
+}
+/** Struck metal: overtones that do not line up. */
+function clang(c, b, t, f, gain, dur) {
+  [1, 1.48, 2.37, 3.61].forEach((k, i) => tone(c, b, t, { type: i ? 'sine' : 'triangle', f0: f * k, f1: f * k * 0.985, dur: dur / (1 + i * 0.35), gain: gain / (1 + i * 0.4), attack: 0.002 }));
+}
+
 let tapNote = 0;
 /** A short sitar-like string. */
 function pluck(c, b, t, f, gain) {
@@ -246,6 +233,11 @@ const SFX = {
   },
   nearMiss: (c, b, t) => { tone(c, b, t, { type: 'sine', f0: 1500, f1: 900, dur: 0.1, gain: 0.1 }); },
   warning: (c, b, t) => { tone(c, b, t, { type: 'square', f0: 440, f1: 440, dur: 0.1, gain: 0.12, filter: { freq: 900 } }); tone(c, b, t + 0.16, { type: 'square', f0: 440, f1: 440, dur: 0.1, gain: 0.12, filter: { freq: 900 } }); },
+  hitCar: (c, b, t) => { knock(c, b, t, { low: 150, gain: 0.55 }); clang(c, b, t, 310, 0.2, 0.34); noise(c, b, t + 0.07, { dur: 0.3, gain: 0.16, freq: 5200, type: 'highpass' }); },
+  hitBarrier: (c, b, t) => { knock(c, b, t, { low: 210, snap: 1700, gain: 0.5 }); for (const [at, f, g] of [[0.1, 520, 0.24], [0.19, 430, 0.18], [0.3, 560, 0.1]]) { tone(c, b, t + at, { type: 'square', f0: f, f1: f * 0.7, dur: 0.06, gain: g * 0.6, attack: 0.002 }); noise(c, b, t + at, { dur: 0.06, gain: g, freq: 1500 }); } },
+  hitSign: (c, b, t) => { knock(c, b, t, { low: 170, gain: 0.5 }); clang(c, b, t, 440, 0.26, 0.75); },
+  hitWall: (c, b, t) => { knock(c, b, t, { low: 110, snap: 1200, gain: 0.65 }); noise(c, b, t + 0.08, { dur: 0.5, gain: 0.2, freq: 2600, sweepTo: 700 }); },
+  hitBody: (c, b, t) => { knock(c, b, t, { low: 130, snap: 950, gain: 0.5 }); tone(c, b, t + 0.03, { type: 'sawtooth', f0: 230, f1: 120, dur: 0.17, gain: 0.2, attack: 0.02, filter: { freq: 900 } }); },
   stumble: (c, b, t) => { noise(c, b, t, { dur: 0.22, gain: 0.22, freq: 700, type: 'lowpass' }); tone(c, b, t, { type: 'sawtooth', f0: 180, f1: 90, dur: 0.2, gain: 0.14 }); },
   crash: (c, b, t) => { noise(c, b, t, { dur: 0.6, gain: 0.3, freq: 900, sweepTo: 120, type: 'lowpass' }); tone(c, b, t, { type: 'sawtooth', f0: 160, f1: 50, dur: 0.5, gain: 0.2 }); },
   // Wooden tap plus a plucked note; the note changes so a row of taps plays a little tune

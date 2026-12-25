@@ -49,7 +49,9 @@ function toBox(item) {
     halfFwd = 1.28;
   }
 
-  return { kind, lane, cx, cz, halfW, halfBack, halfFwd, ref: item.cell || item };
+  const body = item.obj?.userData?.clearHeight != null ? item.obj : item.obj?.children?.find((ch) => ch.visible);
+  const roof = kind === 'tram' || kind === 'blocker' ? body?.userData?.clearHeight ?? 1.8 : 0;
+  return { kind, lane, cx, cz, halfW, halfBack, halfFwd, roof, ref: item.cell || item };
 }
 
 /**
@@ -79,7 +81,10 @@ export function collectArrestObstacles({ crossings = [], activeTrams = [], crash
 }
 
 function isBoxBlocked(boxes, lx, lz, padX, padBack, padFwd) {
-  if (lx < ROAD_MIN_X || lx > ROAD_MAX_X) return true;
+  return lx < ROAD_MIN_X || lx > ROAD_MAX_X || insideBox(boxes, lx, lz, padX, padBack, padFwd);
+}
+
+export function insideBox(boxes, lx, lz, padX, padBack = padX, padFwd = padBack) {
   for (let i = 0; i < boxes.length; i++) {
     const b = boxes[i];
     if (

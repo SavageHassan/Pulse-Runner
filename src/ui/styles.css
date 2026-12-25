@@ -71,38 +71,10 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 
 /* HUD */
 .safe{padding-left:calc(14px + var(--safe-l));padding-right:calc(14px + var(--safe-r))}
-.hud-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding-top:calc(12px + var(--safe-t))}
-.hud-block{min-width:76px}
-.hud-center{text-align:center;flex:1}
-.hud-label{display:block;font-size:9.5px;font-weight:800;letter-spacing:.18em;color:#f1f5f9;text-shadow:0 1px 3px rgba(0,0,0,.95),0 0 6px rgba(0,0,0,.75)}
-.hud-value{display:block;font-size:26px;font-weight:800;text-shadow:0 2px 4px rgba(0,0,0,.95),0 0 12px rgba(0,0,0,.7);font-variant-numeric:tabular-nums}
-.hud-value small{font-size:13px;font-weight:700;color:#e2e8f0}
-.hud-sub-row{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:1px}
-.hud-mult{display:inline-block;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:900;letter-spacing:.04em;
-  background:rgba(15,23,42,.84);border:1.5px solid rgba(255,255,255,.28);color:#fde047}
-.hud-mult.hot{background:linear-gradient(180deg,#facc15,#f59e0b);color:#141c36;border-color:#fff;box-shadow:0 0 10px rgba(250,204,21,.65)}
-.hud-sub{font-size:10px;font-weight:700;color:var(--seaglass);letter-spacing:.1em;text-shadow:0 1px 4px rgba(0,0,0,.9)}
-.hud-top-2{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
-.chip{font-size:10px;letter-spacing:.12em;padding:5px 10px;border-radius:10px;background:rgba(12,18,28,.84);
-  border:1.5px solid rgba(255,255,255,.22);color:var(--ink-dim);text-transform:uppercase}
-.chip-caps{color:var(--amber);border-color:rgba(255,178,77,.45)}
-.chip-ghost{color:var(--seaglass);border-color:rgba(143,211,199,.45);display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:.06em}
-.chip-ghost .dot{width:7px;height:7px;border-radius:50%;background:var(--seaglass);box-shadow:0 0 8px var(--seaglass)}
 
 /* ---- the Surge chase meter ---------------------------------------------- */
-.surge-rail{display:flex;align-items:center;gap:8px;margin-top:9px;background:rgba(10,16,20,.78);
-  border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:5px 11px}
-.surge-label{font-size:9px;letter-spacing:.2em;color:var(--ink);text-shadow:0 1px 4px rgba(0,0,0,.8)}
-.surge-track{flex:1;height:7px;border-radius:999px;background:rgba(10,16,20,.65);
-  border:1px solid rgba(255,255,255,.14);overflow:hidden}
-.surge-track i{display:block;height:100%;width:100%;border-radius:999px;
-  background:linear-gradient(90deg,var(--danger),var(--amber) 55%,var(--seaglass));
-  transition:width .12s linear}
-.surge-gap{font-size:10px;font-variant-numeric:tabular-nums;color:var(--ink);min-width:36px;text-align:right;text-shadow:0 1px 4px rgba(0,0,0,.8)}
-.surge-rail.near .surge-label,.surge-rail.near .surge-gap{color:#ffb7aa}
-.surge-rail.near .surge-track{border-color:rgba(224,83,61,.65);animation:surgePulse .5s ease-in-out infinite alternate}
+
 .surge-rail[hidden],.run-hint[hidden]{display:none}
-@keyframes surgePulse{from{box-shadow:0 0 0 rgba(224,83,61,0)}to{box-shadow:0 0 14px rgba(224,83,61,.65)}}
 
 /* ---- active power-ups --------------------------------------------------- */
 @property --left{syntax:'<number>';inherits:true;initial-value:1}
@@ -141,8 +113,11 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 .dash-btn.active .dash-ring{opacity:.95}
 .dash-btn.active{border-color:#fff0d6;color:#fff0d6}
 
-.toast-stack{position:absolute;left:0;right:0;top:max(31%,calc(212px + var(--safe-t)));display:flex;flex-direction:column;align-items:center;gap:6px}
-.toast{font-size:14px;font-weight:700;letter-spacing:.1em;padding:8px 14px;border-radius:999px;
+/* All talk in a run stays between the meters and the runner's head: shouts, then a line of news, then the hint */
+:root{--say:calc(208px + var(--safe-t))}
+@media (max-height:520px){:root{--say:calc(112px + var(--safe-t))}}
+.toast-stack{position:absolute;left:0;right:0;top:calc(var(--say) + 52px);display:flex;flex-direction:column;align-items:center;gap:6px}
+.toast{max-width:min(88vw,440px);text-align:center;text-wrap:balance;font-size:12.5px;line-height:1.25;font-weight:700;letter-spacing:.05em;padding:5px 12px;border-radius:999px;
   background:rgba(12,18,24,.72);border:1px solid rgba(255,255,255,.18);animation:toast 1.1s ease-out forwards}
 .toast.good{color:var(--amber)} .toast.ghost{color:var(--seaglass)} .toast.warn{color:#ffd0c6}
 @keyframes toast{0%{opacity:0;transform:translateY(10px) scale(.92)}18%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-16px)}}
@@ -208,7 +183,6 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms !important;animation-iteration-count:1 !important}}
 @media (min-aspect-ratio:1/1){ .brand{margin-top:2vh} .screen-body{width:min(620px,92%)} }
-
 
 /* =========================================================================
    PULSE RUNNER: CLEAN OPEN 3D ARCADE HOME MENU
@@ -456,26 +430,15 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 /* =========================================================================
    CLEAN MOBILE GAMEPLAY HUD
    ========================================================================= */
-.surge-rail { max-width: 300px; margin: 8px auto 0; }
-.surge-gap { font-weight: 800; white-space: nowrap; }
+
 .run-hint {
-  position: absolute; left: 50%; top: 38%; transform: translateX(-50%);
-  padding: 6px 12px; border-radius: 99px; background: rgba(15,63,68,.88); color: #fff;
-  border: 2px solid #ffd23f; font-size: clamp(12px, 3.4vw, 15px); font-weight: 900; white-space: nowrap;
+  position: absolute; left: 50%; top: calc(var(--say) + 92px); transform: translateX(-50%);
+  padding: 6px 14px; border-radius: 20px; background: rgba(15,63,68,.88); color: #fff;
+  border: 2px solid #ffd23f; font-size: clamp(12px, 3.4vw, 15px); font-weight: 900; white-space: pre; text-align: center; line-height: 1.45;
   pointer-events: none; animation: hintIn .18s ease-out;
 }
 @keyframes hintIn { from { opacity: 0; transform: translate(-50%, 10px); } }
-.chip-rush {
-  color: #fde047;
-  border-color: rgba(250,204,21,.55);
-  font-weight: 800;
-}
-.chip-rush.active {
-  background: linear-gradient(90deg, #e11d48, #f59e0b);
-  color: #fff;
-  border-color: #fff;
-  box-shadow: 0 0 14px rgba(245,158,11,.7);
-}
+
 .shop-card, .daily-card {
   background: rgba(255,255,255,.07);
   border: 2px solid rgba(255,255,255,.16);
@@ -509,7 +472,6 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
   background:linear-gradient(180deg, rgba(255,255,255,.45), rgba(255,255,255,0));
   pointer-events:none;
 }
-
 
 /* =========================================================================
    INTERACTIVE 3-PANEL COMIC STORY CUTSCENE & LIVE OFFICER CALLOUTS
@@ -589,49 +551,37 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 .officer-callout b { display: block; font: 900 10px/1 var(--font); letter-spacing: .08em; color: #b91c1c; margin-bottom: 2px; }
 .officer-callout span { display: block; font: 800 12px/1.25 var(--font); color: #141c36; }
 
-/* Upgraded Bold Arcade Gameplay HUD */
-.hud-value {
-  -webkit-text-stroke: 2px #141c36; paint-order: stroke fill;
-  text-shadow: 0 3px 0 #141c36 !important;
-  color: #fff !important;
-}
-.hud .chip {
-  background: rgba(16, 24, 46, .88) !important;
-  border: 1.5px solid rgba(255,255,255,.35) !important;
-  font-weight: 800 !important;
-  color: #fff !important;
-}
 
 .arcade-popups {
   position: fixed;
-  inset: max(31%, 236px) 8px auto;
+  inset: var(--say) 8px auto;
   display: grid;
   justify-items: center;
-  white-space: nowrap;
   pointer-events: none;
   z-index: 25;
 }
 .arcade-pop {
-  font-family: var(--font);
-  font-size: 1.45rem;
-  font-weight: 900;
-  letter-spacing: 0.04em;
+  max-width: min(84vw, 420px);
+  text-align: center;
+  text-wrap: balance;
+  font: 900 min(19px, 5vw)/1.1 var(--font);
+  letter-spacing: 0.03em;
   color: #ffe04a;
   -webkit-text-stroke: 2.5px #10203a;
   paint-order: stroke fill;
-  text-shadow: 0 4px 0 #10203a, 0 8px 18px rgba(0,0,0,0.45);
+  text-shadow: 0 2px 0 #10203a, 0 5px 12px rgba(0,0,0,0.45);
   animation: arcadePopRise 0.92s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 .arcade-pop.gold { color: #ffe04a; }
 .arcade-pop.cyan { color: #38bdf8; }
-.arcade-pop.combo { color: #54ff9d; font-size: min(1.85rem, 5.9vw); }
-.arcade-pop.warn { color: #ff6b6b; font-size: min(1.7rem, 5.9vw); }
+.arcade-pop.combo { color: #54ff9d; font-size: min(22px, 5.6vw); }
+.arcade-pop.warn { color: #ff6b6b; }
 @keyframes arcadePopRise {
   0% { opacity: 1; transform: scale(0.72) translateY(10px); }
   20% { opacity: 1; transform: scale(1.12) translateY(0); }
   45% { opacity: 1; transform: scale(1.0) translateY(-8px); }
-  75% { opacity: 1; transform: scale(0.98) translateY(-24px); }
-  100% { opacity: 0; transform: scale(0.94) translateY(-48px); }
+  75% { opacity: 1; transform: scale(1.0) translateY(-10px); }
+  100% { opacity: 0; transform: scale(0.94) translateY(-20px); }
 }
 .combo-pill {
   background: linear-gradient(180deg, #ffe34f, #ff8f1f);
@@ -975,137 +925,6 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
   to   { opacity: 1; transform: none; }
 }
 
-/* === Clean Compact Subway-Surfers-Style In-Game HUD === */
-.hud-top {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding-top: calc(10px + var(--safe-t));
-  padding-left: calc(12px + var(--safe-l));
-  padding-right: calc(12px + var(--safe-r));
-}
-#btn-pause {
-  order: -1;
-  margin-right: auto;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, #a5d8f3 0%, #5ea8d3 100%);
-  border: 2.5px solid #ffffff;
-  color: #ffffff;
-  font-size: 18px;
-  font-weight: 900;
-  box-shadow: 0 3px 0 #1e4b6e, 0 6px 12px rgba(0, 0, 0, 0.25);
-  display: grid;
-  place-items: center;
-  text-shadow: 0 1px 2px rgba(15, 40, 65, 0.65);
-}
-.hud-block {
-  flex: 0 0 auto;
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 13px;
-  border-radius: 12px;
-  background: rgba(16, 86, 114, 0.88);
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  box-shadow: 0 3px 0 rgba(12, 54, 72, 0.55);
-}
-.hud-center {
-  flex: 0 0 auto !important;
-  flex-direction: row-reverse;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
-}
-.hud-label {
-  display: none;
-}
-.hud-value {
-  font-size: 21px;
-  line-height: 1;
-  font-weight: 900;
-  color: #ffffff;
-  letter-spacing: 0.04em;
-  text-shadow: 0 2px 0 rgba(10, 42, 58, 0.75);
-  font-variant-numeric: tabular-nums;
-}
-.hud-value small {
-  font-size: 12px;
-  font-weight: 800;
-  color: #e0f2fe;
-  margin-left: 1px;
-}
-.hud-sub-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin: 0;
-}
-.hud-mult {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 7px;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 900;
-  background: transparent;
-  border: none;
-  color: #fde047;
-  text-shadow: 0 2px 0 rgba(120, 53, 15, 0.85);
-}
-.hud-mult::after {
-  content: "";
-  width: 13px;
-  height: 13px;
-  display: inline-block;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.4L12 17.4l-5.7 3 1.1-6.4L2.8 9.5l6.4-.9z' fill='%23fde047' stroke='%2392400e' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
-}
-.hud-mult.hot {
-  background: linear-gradient(180deg, #facc15, #f59e0b);
-  color: #141c36;
-  border: 1.5px solid #fff;
-  box-shadow: 0 0 10px rgba(250, 204, 21, 0.65);
-}
-.hud-sub {
-  font-size: 10px;
-  font-weight: 800;
-  color: #fef08a;
-  letter-spacing: 0.06em;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
-}
-.hud-top-2 {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  margin-top: 6px;
-  padding-left: calc(12px + var(--safe-l));
-  padding-right: calc(12px + var(--safe-r));
-}
-.chip {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  padding: 4px 10px;
-  border-radius: 10px;
-  background: rgba(24, 108, 138, 0.68);
-  border: 1.5px solid rgba(255, 255, 255, 0.30);
-  color: #f8fafc;
-  box-shadow: 0 2px 0 rgba(12, 54, 72, 0.45);
-}
-.chip-caps {
-  font-size: 14px;
-  font-weight: 900;
-  color: #ffffff;
-  background: rgba(24, 108, 138, 0.78);
-  border-color: rgba(253, 224, 71, 0.55);
-}
-.chip-rush {
-  color: #fde68a;
-}
 
 /* Crisp compact results scoreboard matching the clean arcade palette */
 .result-main {
@@ -1133,14 +952,12 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 .officer-callout b { color: #fde047; }
 .officer-callout span { color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); }
 
-
 /* Home menu responsive polish */
 @media (max-width: 480px) {
   .ss-rank-pill { min-width: 136px; max-width: 164px; }
   .ss-nb-tile { height: 74px; }
   .ss-nb-tile-img { max-width: 70px; }
 }
-
 
 /* === Upgraded Subway-Surfers-Grade Arcade Results ("Busted!") Screen === */
 #screen-results.screen-results {
@@ -1425,7 +1242,6 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 #screen-results .res-mini-btn:hover {
   border-color: #fde047 !important;
 }
-
 
 /* === RPG Medal Tiers & Collectible Run Badges Card === */
 #screen-results .res-medal-card {
@@ -2097,8 +1913,6 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
   .rankup-card.is-reveal, .prog-bar i, .prog-medal-card { animation: none !important; transition: none !important; }
 }
 
-
-
 /* === One header for every menu screen === */
 .screen-head{
   position:sticky;top:calc(-18px - var(--safe-t));z-index:5;flex:0 0 auto;
@@ -2222,9 +2036,7 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 .ms-row small{font:800 12.5px/1 var(--font);color:#8a5a1c;font-variant-numeric:tabular-nums}
 .ms-row i{grid-column:1/-1;height:7px;border-radius:9px;background:linear-gradient(90deg,#e1511d var(--p),rgba(19,103,112,.16) var(--p))}
 #nav-mult{display:inline-block;margin-left:2px;padding:0 5px;border-radius:7px;background:#136770;color:#ffe27a}
-.hud-word{display:flex;gap:2px;letter-spacing:0!important;padding-inline:7px!important}
-.hud-word i{font-style:normal;font-weight:900;color:rgba(255,255,255,.42)}
-.hud-word i.on{color:#ffe27a;text-shadow:0 0 6px rgba(255,190,40,.9)}
+
 .dash-btn.trap{border-color:#fbd13d;background:#136770;color:#fff3cf;opacity:1;animation:trapReady .38s ease-in-out infinite alternate}
 .dash-btn.trap .dash-glyph{line-height:0}
 @keyframes trapReady{to{transform:scale(1.16);box-shadow:0 0 0 9px rgba(225,81,29,.35),0 0 30px #fbd13d}}
@@ -2255,26 +2067,64 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 .rk-s{font:900 16px/1 var(--font);font-variant-numeric:tabular-nums}
 .rk.top1{background:linear-gradient(90deg,#ffd34d,#fff0b8)}.rk.top2{background:linear-gradient(90deg,#d5dde8,#f6f8fb)}.rk.top3{background:linear-gradient(90deg,#eeb078,#fde9d3)}
 .rk.me{box-shadow:inset 0 0 0 3px #e1511d}
-@media (prefers-reduced-motion:reduce){.dash-btn.trap{animation:none}}
+/* First time with a kite: an arrow over the button, and everything but the button dims */
+.dash-btn.lesson{z-index:30;box-shadow:0 0 0 100vmax rgba(5,22,28,.36),0 0 34px #fbd13d;animation:lessonPulse .5s ease-in-out infinite alternate}
+.dash-btn.lesson::after{content:"";position:absolute;left:50%;bottom:calc(100% + 14px);width:34px;height:40px;margin-left:-17px;background:#ffd23f;clip-path:polygon(30% 0,70% 0,70% 48%,100% 48%,50% 100%,0 48%,30% 48%);animation:lessonArrow .45s ease-in-out infinite alternate}
+body:has(.dash-btn.lesson) .toast-stack{visibility:hidden}
+body:has(.dash-btn.lesson) .run-hint{z-index:31;font-size:17px;padding:10px 18px}
+@keyframes lessonPulse{to{transform:scale(1.18)}}
+@keyframes lessonArrow{to{transform:translateY(-12px)}}
+@media (prefers-reduced-motion:reduce){.dash-btn.trap,.dash-btn.lesson,.dash-btn.lesson::after{animation:none}}
 
 /* ================= Studio card and loading screen ================= */
 .boot{z-index:60;overflow:hidden;cursor:pointer;outline:none;background:#0a8fa3;transition:opacity .45s,transform .45s}
 .boot.out{opacity:0;transform:scale(1.08);pointer-events:none}
-.boot-studio{position:absolute;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:10px;background:radial-gradient(circle,#1b7781,#082d31)}
+/* Studio card, black and white letters on red and black: S and A slam together, the blow cracks the screen, ink floods one side, and the halves open on the game */
+.boot-studio{--lean:9vh;position:absolute;inset:0;z-index:3}
 /* Timed from when the logo is drawn, however long the page took to load */
-.boot-studio:not(:empty){animation:bootAway .4s 2.1s both}
-.boot-studio{background:radial-gradient(circle,#5cc8ff,#1467c8 62%,#0b3f8f)}
-.boot-studio svg{width:104px;height:104px;overflow:visible}
-.boot-studio b{font:900 clamp(30px,9vw,52px)/1 var(--font);letter-spacing:-.01em;color:#111}
-.boot-studio b span{display:inline-block;animation:bootLetter .42s cubic-bezier(.2,1.6,.4,1) both;animation-delay:calc(.25s + var(--i)*.045s)}
-.boot-studio b span.hot{color:#fff;-webkit-text-stroke:7px #111;paint-order:stroke fill}
-.boot-studio .mark{animation:bootMark .6s cubic-bezier(.2,1.5,.4,1) both}
-.boot-studio .bolt{stroke-dasharray:100;animation:bootDraw .7s .2s both}
-@keyframes bootLetter{from{opacity:0;transform:translateY(26px) rotate(8deg)}}
-@keyframes bootDraw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
-.boot.skip .boot-studio:not(:empty){animation:bootAway .2s both}
+.boot-studio:not(:empty){animation:saShake .34s .42s linear,saOff 0s 3.45s both}
+.sa-half{position:absolute;inset:-14px;display:grid;place-content:center;overflow:hidden}
+.paper{--fg:#0a0a0a;--dot:rgba(60,0,8,.42);background:radial-gradient(circle at 50% 45%,#f5333f,#d3142a 55%,#8f0a1d);animation:saLeft .55s 2.9s cubic-bezier(.7,0,.3,1) forwards}
+.ink{--fg:#fff;--dot:rgba(255,255,255,.2);background:radial-gradient(circle at 50% 45%,#1c1c1c,#050505 70%);clip-path:polygon(calc(50% + var(--lean)) 0,130% 0,130% 100%,calc(50% - var(--lean)) 100%);
+  animation:saFlood .42s .74s cubic-bezier(.7,0,.2,1) backwards,saRight .55s 2.9s cubic-bezier(.7,0,.3,1) forwards}
+/* Cut from the start: a phone busy loading slides layers but is late with cuts. Until the ink is in, a whole red one lies behind */
+.paper{clip-path:polygon(-30% 0,calc(50% + var(--lean) + 1px) 0,calc(50% - var(--lean) + 1px) 100%,-30% 100%)}
+.paper.whole{clip-path:none;animation:saOff 0s 1.3s forwards}
+/* Print dots, growing toward the corners */
+.sa-half::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,var(--dot) 34%,transparent 38%) 0 0/11px 11px;-webkit-mask:radial-gradient(ellipse 75% 60% at 50% 48%,transparent 55%,#000);mask:radial-gradient(ellipse 75% 60% at 50% 48%,transparent 55%,#000)}
+.sa-half svg{height:100%;overflow:hidden;fill:none;stroke:var(--fg);stroke-width:25}
+.sa-ghost{position:absolute;left:50%;top:47%;display:flex;height:92vh;transform:translate(-50%,-50%);opacity:.07;animation:saDrift 3.6s linear both}
+.sa-in{position:relative;display:grid;justify-items:center;color:var(--fg);animation:saPush 3.6s .45s linear both}
+.sa-mark{display:flex;gap:.03em;height:min(43vw,30vh,250px)}
+.sa-mark .sa-s{animation:saFromLeft .45s cubic-bezier(.7,0,1,.6) both}
+.sa-mark .sa-a{margin-left:min(1.6vw,9px);animation:saFromRight .45s cubic-bezier(.7,0,1,.6) both}
+.sa-in b{display:flex;margin-top:min(6.5vw,4vh,34px);padding-bottom:.06em;overflow:hidden;font:900 min(11.2vw,7.8vh,65px)/1.12 var(--font);letter-spacing:-.025em}
+.sa-in span{animation:saRise .45s calc(1.12s + var(--i)*.035s) cubic-bezier(.2,1.4,.4,1) backwards}
+.sa-in em{display:flex;align-items:center;gap:14px;width:100%;margin-top:min(2.6vw,12px);font:800 min(4.2vw,2.9vh,22px)/1 var(--font);letter-spacing:.5em;white-space:nowrap;animation:saRise .4s 1.62s cubic-bezier(.2,1,.4,1) backwards,saShow .3s 1.62s backwards}
+.sa-in em::before,.sa-in em::after{content:"";flex:1;height:4px;background:var(--fg);animation:saGrow .5s 1.75s cubic-bezier(.2,1,.3,1) backwards}
+.sa-in em::before{transform-origin:100% 50%;margin-right:.0em}.sa-in em::after{transform-origin:0 50%;margin-left:-.5em}
+.sa-hit{position:absolute;left:50%;top:44%}
+.sa-hit i{position:absolute;width:var(--z);height:var(--z);background:var(--fg);animation:saChip .7s .42s cubic-bezier(.1,.7,.3,1) both}
+.sa-crack{position:absolute;inset:0;background:#0a0a0a;clip-path:polygon(calc(50% + var(--lean) - 3px) 0,calc(50% + var(--lean) + 3px) 0,calc(50% - var(--lean) + 3px) 100%,calc(50% - var(--lean) - 3px) 100%);
+  -webkit-mask:linear-gradient(#000,#000) 50% 45%/100% 100% no-repeat;mask:linear-gradient(#000,#000) 50% 45%/100% 100% no-repeat;animation:saCrack .26s .46s ease-out backwards,saOff 0s .8s forwards}
+@keyframes saFromLeft{from{transform:translateX(-90vw) skewX(16deg)}}
+@keyframes saFromRight{from{transform:translateX(90vw) skewX(16deg)}}
+@keyframes saShake{0%,100%{transform:none}20%{transform:translate(9px,-7px) rotate(.7deg)}45%{transform:translate(-8px,6px) rotate(-.6deg)}70%{transform:translate(4px,3px)}}
+@keyframes saChip{0%{opacity:0;transform:rotate(var(--a)) translateY(0)}8%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateY(calc(var(--r)*-2)) rotate(220deg) scale(.3)}}
+@keyframes saCrack{from{-webkit-mask-size:100% 0;mask-size:100% 0}}
+@keyframes saFlood{from{clip-path:polygon(calc(50% + var(--lean)) 0,calc(50% + var(--lean)) 0,calc(50% - var(--lean)) 100%,calc(50% - var(--lean)) 100%)}}
+@keyframes saPush{to{transform:scale(1.07)}}
+@keyframes saDrift{from{transform:translate(-56%,-50%)}to{transform:translate(-44%,-50%)}}
+@keyframes saRise{from{transform:translateY(110%)}}
+@keyframes saShow{from{opacity:0}}
+@keyframes saGrow{from{transform:scaleX(0)}}
+@keyframes saLeft{to{transform:translateX(calc(-55% - var(--lean)))}}
+@keyframes saRight{to{transform:translateX(calc(55% + var(--lean)))}}
+@keyframes saOff{to{visibility:hidden}}
+.boot.skip .boot-studio:not(:empty){animation:saOff 0s .34s both}
+.boot.skip .paper{animation:saLeft .32s both}.boot.skip .ink{animation:saRight .32s both}.boot.skip .paper.whole{animation:saOff 0s both}
+@media (prefers-reduced-motion:reduce){.sa-half *{animation:none!important}.sa-hit,.sa-crack{display:none}.boot-studio:not(:empty){animation:saOff 0s 3.45s both}}
 @keyframes bootMark{from{opacity:0;transform:scale(.4) rotate(-25deg)}}
-@keyframes bootAway{to{opacity:0;visibility:hidden}}
 
 .boot-load{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
   background:linear-gradient(#0a8fa3 0%,#35bdb2 34%,#ffe7a0 64%,#ffc04a 100%)}
@@ -2291,7 +2141,7 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 @keyframes kiteSway{from{transform:rotate(-10deg)}to{transform:rotate(14deg)}}
 @keyframes kiteCut{30%{transform:scale(1.3) rotate(20deg)}to{transform:translateY(150px) rotate(300deg) scale(.3);opacity:0}}
 .boot-logo{position:relative;z-index:2;pointer-events:none;margin-top:calc(11vh + var(--safe-t))}
-.boot-logo:not(:empty){animation:bootMark .6s 2.25s cubic-bezier(.2,1.4,.4,1) both}
+.boot-logo:not(:empty){animation:bootMark .6s 3.15s cubic-bezier(.2,1.4,.4,1) both}
 .boot.skip .boot-logo:not(:empty){animation-delay:0s}
 .boot-logo .logo{width:min(440px,82vw)}
 .logo-kite{animation:kiteSway 2.1s ease-in-out infinite alternate}
@@ -2311,7 +2161,7 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 @keyframes bootBeat{0%,40%,100%{transform:scale(1)}12%{transform:scale(1.1)}26%{transform:scale(1.06)}}
 @media (max-height:560px){.boot-logo{margin-top:4vh}.boot-logo .logo{width:min(300px,44vw)}.boot-tip{min-height:0;margin-bottom:8px}}
 /* Upright windows: the logo tucks in between the rank card and the side buttons, clear of the runner's face */
-@media (max-aspect-ratio:1/1){.ss-graffiti-wrap{margin:-62px 22% 0 0}.ss-graffiti-wrap .logo{width:min(250px,56vw)}}
+@media (max-aspect-ratio:1/1){.ss-graffiti-wrap{margin:max(-218px,-27vh) 76px 0 0}.ss-graffiti-wrap .logo{width:min(330px,70vw)}}
 
 /* === Shop === */
 .sh-tabs{position:sticky;top:calc(58px);z-index:4;display:grid;grid-template-columns:repeat(4,auto);gap:6px;padding:4px 0 10px;background:#186770;box-shadow:0 -24px 0 #186770}
@@ -2397,9 +2247,7 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 @media (prefers-reduced-motion:reduce){.pz-box,.pz-rays,.pu.low span{animation:none}.pz-coins{display:none}}
 .pu img,.dash-glyph img{max-width:82%;height:auto}
 .ride-btn img,.start-boosts img{width:96%;height:auto;margin-top:-5px;filter:drop-shadow(0 4px 2px rgba(9,20,39,.45))}
-.hud-chirag{display:flex;align-items:center;gap:4px;letter-spacing:0!important}.hud-chirag img{margin:-4px 0}.hud-chirag b{font-weight:900;color:#ffe27a}.hud-chirag.near{animation:puLow .4s ease-in-out infinite alternate}
-.hud-top-2{flex-wrap:nowrap}.hud-top-2 .chip{white-space:nowrap}#hud-beat{min-width:0;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:480px){#hud-beat{display:none}}
+
 @media (max-width:400px){.ss-nb-tile-lbl{font-size:9px;letter-spacing:.01em}}
 
 /* === One theme for every menu: painted-truck maroon, gold and cream === */
@@ -2440,6 +2288,32 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 .ss-nb-tile,#btn-goals.ss-nb-tile,#btn-cosmetics.ss-nb-tile,#btn-shop.ss-nb-tile,#btn-badges.ss-nb-tile{background:repeating-conic-gradient(from 0deg at 50% 40%,rgba(255,255,255,.14) 0 12deg,transparent 12deg 24deg),var(--c);border:3px solid #fff3cf;box-shadow:0 4px 0 #0b3135}
 #btn-goals{--c:#0f8f86}#btn-cosmetics{--c:#e07a10}#btn-shop{--c:#c84b1e}#btn-badges{--c:#6d35c9}
 .ss-nb-tile-lbl{background:#0f3f44;border-top:2px solid #ffd23f;color:#fff6df;border-radius:0 0 9px 9px}
+/* One column of picture tiles, so the logo and the runner get the middle of the screen */
+.ss-side-right{gap:9px}
+.ss-story-pill{--c:#0f8f86;position:relative;box-sizing:border-box;width:60px;min-width:0;height:60px;padding:0;border-radius:15px;overflow:hidden}
+.ss-story-pill,.ss-story-pill.map-pill{background:repeating-conic-gradient(rgba(255,255,255,.18) 0 15deg,transparent 15deg 30deg),var(--c);border:2px solid #fff3cf;box-shadow:0 3px 0 #0b3135;color:#fff6df}
+.ss-gift-glow-btn{width:60px;height:60px;border-radius:15px;box-shadow:0 3px 0 #0b3135}
+#btn-daily-run{--c:#d9431a}#btn-story{--c:#6d35c9}#btn-ranks{--c:#e07a10}#btn-map{--c:#1b77b8}
+.ss-story-pill span{flex-direction:column;justify-content:space-between;gap:0;width:100%;height:100%;font-size:9px;letter-spacing:0;white-space:nowrap}
+.ss-story-pill img{width:34px;height:34px;margin-top:3px}
+.ss-story-pill u{width:100%;padding:3px 0 4px;text-decoration:none;text-align:center;background:#0f3f44}
+@media (max-height:700px){.ss-story-pill,.ss-gift-glow-btn{width:52px;height:52px}.ss-gift-glow-btn img{width:38px;height:38px}.ss-story-pill img{width:27px;height:27px}.ss-story-pill span{font-size:8.5px}.ss-side-right{gap:6px}}
+/* The menu is alive: things arrive in turn, the logo rides the wind, light runs over PLAY */
+.home-sky{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.home-sky svg{position:absolute;left:0;top:0;width:var(--w);overflow:visible;animation:kiteFly var(--d) var(--wait) linear infinite}
+.home-sky g{transform-box:fill-box;transform-origin:50% 50%;animation:kiteSway 1.9s ease-in-out infinite alternate}
+.ss-graffiti-wrap .logo{animation:logoRide 3.4s ease-in-out infinite alternate}
+@keyframes logoRide{from{transform:translateY(-3px) rotate(-1.4deg)}to{transform:translateY(5px) rotate(1.2deg)}}
+.ss-play-hero{position:relative;overflow:hidden;width:min(270px,70vw);height:68px}
+.ss-play-hero::after{content:"";position:absolute;top:0;bottom:0;left:0;width:34%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);animation:playShine 2.8s ease-in-out infinite}
+@keyframes playShine{0%,45%{transform:translateX(-130%)}100%{transform:translateX(420%)}}
+.ss-cta-wrap{animation:playBeat 1.4s ease-in-out infinite alternate}
+@keyframes playBeat{to{transform:scale(1.035)}}
+.screen-home:not([hidden]) :is(.ss-side-left>*,.ss-side-right>*,.ss-nb-tile){animation:tileIn .5s calc(var(--n,0)*.05s) cubic-bezier(.2,1.5,.4,1) backwards}
+.screen-home :is(.ss-side-col,.ss-bottom-nav-inner)>:nth-child(2){--n:1}.screen-home :is(.ss-side-col,.ss-bottom-nav-inner)>:nth-child(3){--n:2}.screen-home :is(.ss-side-col,.ss-bottom-nav-inner)>:nth-child(4){--n:3}.screen-home .ss-side-col>:nth-child(5){--n:4}
+@keyframes tileIn{from{opacity:0;transform:translateY(22px) scale(.8)}}
+#btn-daily img{animation:kiteSway .8s ease-in-out infinite alternate}
+@media (prefers-reduced-motion:reduce){.home-sky{display:none}.ss-graffiti-wrap .logo,.ss-cta-wrap,.ss-play-hero::after,#btn-daily img,.screen-home :is(.ss-side-left>*,.ss-side-right>*,.ss-nb-tile){animation:none!important}}
 /* Results */
 #screen-results .result-main{background:repeating-conic-gradient(rgba(255,255,255,.14) 0 10deg,transparent 10deg 20deg),linear-gradient(#ffb52e,#e0651a)!important;box-shadow:0 6px 0 #092427!important}
 #screen-results :is(.res-stat-card,.res-medal-card,.res-next-card){background:linear-gradient(#155157,#0b3438)!important;border-color:rgba(255,210,63,.6)!important;box-shadow:0 4px 0 #092427!important}
@@ -2451,7 +2325,8 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 #screen-results :is(.res-teaser,.res-prog-summary,.result-notes){background:linear-gradient(#155157,#0b3438)!important;border-color:rgba(255,210,63,.6)!important;box-shadow:0 4px 0 #092427!important}
 #screen-results .btn.res-mini-btn{background:linear-gradient(#17a69a,#0c746c)!important;border:2px solid #fff3cf!important;box-shadow:0 3px 0 #092427!important}
 .full-map-svg{background:none!important}.full-map-svg>rect:first-of-type{fill:#0b6b68!important}
-.mission-card{position:fixed;left:0;right:0;bottom:calc(12px + var(--safe-b));width:max-content;margin:0 auto;pointer-events:none;display:grid;gap:4px;max-width:min(78vw,300px);padding:7px 12px;border-radius:12px;background:linear-gradient(#fff8e2,#ffe9b5);border:2px solid #ffd23f;box-shadow:0 3px 0 #092427;font:700 12.5px/1.25 var(--font);color:#136770;animation:mcard 3.6s both}
+.mission-card{position:fixed;left:calc(14px + var(--safe-l));bottom:calc(24px + var(--safe-b));width:max-content;pointer-events:none;display:grid;gap:4px;max-width:min(280px,calc(100vw - 130px));padding:7px 12px;border-radius:12px;background:linear-gradient(#fff8e2,#ffe9b5);border:2px solid #ffd23f;box-shadow:0 3px 0 #092427;font:700 12.5px/1.25 var(--font);color:#136770;animation:mcard 3.6s both}
+.tip-card{animation-duration:5s}.hud:has(.mission-card) .officer-callout{visibility:hidden}.tip-card img{width:26px;height:26px}
 .mission-card b{display:flex;gap:5px;align-items:center;color:#0a6b45}
 .mission-card em{font-style:normal;font-weight:900;font-size:10px;padding:2px 6px;border-radius:99px;background:#136770;color:#ffe27a}
 @keyframes mcard{0%{opacity:0;transform:translateX(-40px)}7%,90%{opacity:1;transform:none}100%{opacity:0;transform:translateX(40px)}}
@@ -2461,12 +2336,64 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 .daily-card:last-child:nth-child(odd){grid-column:1/-1}
 .res-rev-tag{white-space:nowrap}
 .prog-tab{min-height:40px}.prog-filter-btn{min-height:36px}
-#btn-pause{flex:0 0 44px}
-/* A phone has room for what matters in the run: the record is on the results, the ghost is on the street */
-@media (max-width:480px){#hud-best{display:none}.hud-top-2{gap:5px}.hud-top-2 .chip{padding-inline:7px}.hud-top-2:has(.chip-rush.active) .chip-ghost{display:none}}
-@media (max-width:380px){.hud-top-2 .chip-ghost{display:none}}
+
 
 .start-boosts:has(.gift){padding:0}
 .gift{position:relative;display:grid;place-items:center;width:84px;height:84px;border-radius:26px;background:linear-gradient(#3aa0ff,#1b4f9c);border:4px solid #fff3cf;box-shadow:0 0 0 3px #092427,0 8px 18px rgba(9,20,39,.45)}
 .gift.won{background:linear-gradient(#ffd95a,#e0801a);animation:giftWon .45s cubic-bezier(.2,1.8,.4,1)}
 @keyframes giftWon{from{scale:.6}}
+
+/* ================= What you see while running =================
+   Painted straight on the street like a truck's lettering: no boxes, one ink outline, cream and marigold. */
+.hud{--ink-line:#2a1210;--cream:#fff4da;--mari:#ffc531;--lal:#c9261b}
+.hud-top,.hud-top-2,.surge-rail{padding-left:calc(14px + var(--safe-l));padding-right:calc(14px + var(--safe-r))}
+.hud-top{display:flex;align-items:center;gap:12px;padding-top:calc(10px + var(--safe-t))}
+.hud-top-2{display:flex;align-items:center;gap:14px;margin-top:9px}
+.hud-value,.chip,.surge-gap{color:var(--cream);font:italic 800 21px/1 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",var(--font);font-variant-numeric:tabular-nums;white-space:nowrap;
+  -webkit-text-stroke:5px var(--ink-line);paint-order:stroke fill}
+.hud-value small{font-size:.72em;margin-left:1px}
+.hud-label,.surge-label,.hud-sub:empty{display:none}
+.hud-center{display:flex;flex-direction:row-reverse;align-items:center;gap:10px;margin-left:auto}
+.hud-center .hud-value{font-size:38px;letter-spacing:-.01em}
+.hud-sub-row{display:flex;align-items:center;gap:12px}
+.hud-sub{font:700 13px/1 var(--font);color:var(--cream);-webkit-text-stroke:3px var(--ink-line);paint-order:stroke fill}
+/* The multiplier is a little patang */
+.hud-mult{position:relative;z-index:0;display:grid;place-items:center;width:40px;height:40px;font:italic 800 15px/1 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",var(--font);color:var(--cream)}
+.hud-mult::before{content:"";position:absolute;inset:6px;z-index:-1;transform:rotate(45deg);background:linear-gradient(135deg,#8d3a2f 50%,#74291f 0);border:2px solid var(--cream);outline:2px solid var(--ink-line)}
+.hud-mult.hot::before{background:linear-gradient(135deg,var(--lal) 50%,#a11a12 0)}
+#btn-pause{order:-1;flex:0 0 44px;width:44px;height:44px;min-height:0;padding:0;display:grid;place-items:center;border-radius:50%;background:var(--cream);color:var(--lal);border:3px solid var(--lal);outline:2.5px solid var(--ink-line);box-shadow:none}
+.chip{display:flex;align-items:center;gap:5px}
+.chip img{margin:-5px 0;filter:drop-shadow(0 0 0 var(--ink-line))}
+.chip-caps{order:9;margin-left:auto;font-size:25px}
+.chip-caps img{width:25px;height:25px}
+.hud-word{gap:2px}
+.hud-word i{display:grid;place-items:center;width:19px;height:24px;font:800 16px/1 "Avenir Next Condensed","Roboto Condensed","Arial Narrow",var(--font);-webkit-text-stroke:0;color:rgba(255,244,218,.8);background:rgba(42,18,16,.62)}
+.hud-word i.on{color:var(--lal);background:var(--mari)}
+.hud-chirag.near{animation:puLow .4s ease-in-out infinite alternate}
+.chip-rush.active{color:var(--mari);animation:puLow .4s ease-in-out infinite alternate}
+.chip-ghost .dot{display:none}
+/* Chacha closes in along the string */
+.surge-rail{display:flex;align-items:center;gap:12px;margin-top:12px;max-width:430px}
+.surge-track{position:relative;flex:1;height:30px;margin-right:30px}
+.surge-track::before{content:"";position:absolute;left:0;right:0;top:13px;height:4px;background:var(--cream);outline:2px solid var(--ink-line)}
+.surge-track i{position:absolute;top:0;width:30px;height:30px;box-sizing:border-box;border-radius:50%;background:#f0b429 -61px -46px/150px auto no-repeat;border:2px solid var(--cream);outline:2px solid var(--ink-line)}
+.surge-track #surge-me{left:100%}
+.surge-track #surge-cop{background-color:#2f6f8f;background-image:url(/images/runners/inspector-chacha.webp);transition:left .12s linear}
+.surge-gap{min-width:46px;text-align:right;font-size:18px}
+.surge-rail.near .surge-gap{color:#ff8f7d}
+.surge-rail.near .surge-track::before{background:var(--lal)}
+.surge-rail.near #surge-cop{border-color:var(--lal);animation:copShake .16s linear infinite alternate}
+@keyframes copShake{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+@media (max-width:600px){#hud-beat,#hud-best,.hud .chip-ghost,.hud-chirag:has(~ .chip-rush.active){display:none}.hud-top-2{gap:9px}.hud-word i{width:17px}.hud-top-2 .chip:not(.chip-caps){font-size:18px}}
+@media (max-width:380px){.hud-center .hud-value{font-size:30px}.hud-word i{width:15px;font-size:14px}}
+@media (prefers-reduced-motion:reduce){.surge-rail.near #surge-cop,.hud-chirag.near,.chip-rush.active{animation:none}}
+/* Wide screens: tiles in a row, clear of the runner, with the logo and PLAY kept on screen */
+@media (min-aspect-ratio:1/1){.ss-side-right{flex-direction:row}.ss-stage-ui{min-height:0}.ss-tap-zone{min-height:0}}
+/* Phone held sideways: everything a size smaller; the boost offer sits by the edge, off the runner */
+@media (max-height:520px) and (min-aspect-ratio:1/1){
+  .ss-graffiti-wrap{margin:-74px 90px 0 0}.ss-graffiti-wrap .logo{width:min(160px,21vw)}
+  .ss-stage-ui{padding-top:6px;padding-bottom:0}.ss-cta-wrap{margin:0;gap:0}.ss-notice{min-height:0}
+  .screen-home .ss-nb-tile{height:66px}.ss-bottom-nav{padding-top:4px;padding-bottom:calc(6px + var(--safe-b))}
+  .ss-tap-zone{min-height:0}.ss-play-hero{height:52px}
+  .start-boosts{left:auto;right:calc(118px + var(--safe-r));bottom:calc(20px + var(--safe-b));top:auto;transform:none}
+}

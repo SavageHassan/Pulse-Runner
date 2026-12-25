@@ -2,6 +2,7 @@ import { CONFIG, beatForDistance, bandForDistance } from '../core/Config.js';
 import { Rng } from '../core/Rng.js';
 import { TEMPLATES, RISK_TEMPLATES, FALLBACK_TEMPLATE } from './segments.js';
 import { pieceRows } from './SetPieces.js';
+import { clearCarWalls } from './carWalls.js';
 import { validateTemplate, validateSeam } from './validator.js';
 
 /**
@@ -94,6 +95,13 @@ export class Generator {
           }
         }
       }
+
+      if (!risk && !pieceRows(distance)) {
+        // The same pattern met back to front, or with its jumps and slides traded, is a new street
+        if (this.rng.chance(0.5)) rows.reverse();
+        if (!pick.teaches?.length && this.rng.chance(0.4)) rows = rows.map((r) => r.replace(/[_=]/g, (c) => (c === '_' ? '=' : '_')));
+      }
+      rows = clearCarWalls(rows, this.prevRows, this.rng);
 
       const cand = { ...pick, rows };
       const vt = validateTemplate(cand, [speed, Math.min(CONFIG.run.maxSpeed, speed + 3)]);

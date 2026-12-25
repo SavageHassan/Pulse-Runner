@@ -55,11 +55,25 @@ function normalizeRigTemplate(scene, idleClip, targetH = 1.62) {
   });
 }
 
+/** The clips carry the body along as they play, and it jumped back at every loop: the game moves people, the clip only their limbs. */
+export function stayPut(clip) {
+  const t = clip.tracks.find((k) => k.name === 'Hips.position');
+  if (!t) return clip;
+  const v = t.values, last = v.length - 3, span = t.times[t.times.length - 1] - t.times[0] || 1;
+  const gone = [v[last] - v[0], 0, v[last + 2] - v[2]];
+  for (let i = 0; i <= last; i += 3) {
+    const k = (t.times[i / 3] - t.times[0]) / span;
+    v[i] -= gone[0] * k;
+    v[i + 2] -= gone[2] * k;
+  }
+  return clip;
+}
+
 /** Drop animation tracks for bones the crowd rigs do not have (fingers, eyes). */
 function trimClip(clip, scene) {
   const names = new Set();
   scene.traverse((o) => names.add(o.name));
-  return new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter((t) => names.has(t.name.split('.')[0])));
+  return stayPut(new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter((t) => names.has(t.name.split('.')[0]))));
 }
 
 /**
@@ -813,6 +827,7 @@ function _buildRiggedCrowdNPC(role, stock) {
     actions,
     activeAction: actions.walk || null,
     phase: Math.random() * Math.PI * 2,
+    size: st.scale,
     baseY: 0
   };
   return g;

@@ -82,11 +82,11 @@ async function start() {
     timer = setTimeout(poll, 16);
   };
 
-  const loop = () => {
+  const loop = (now) => {
     if (stopped) return;
     if (!game.isSoftwareGl) raf = requestAnimationFrame(loop);
     try {
-      game.tick();
+      game.tick(now);
     } catch (err) {
       errorCount++;
       log.once('tick', 3, 'frame error', err);

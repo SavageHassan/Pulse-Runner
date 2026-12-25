@@ -7,7 +7,7 @@ export const BOOSTS = {
   score: { name: 'Score Booster', icon: 'star', price: 800, color: '#f59e0b', start: true, text: 'Adds 5 to your score multiplier for one whole run.' },
   head: { name: 'Flying Carpet Start', icon: 'jetpack', price: 500, color: '#c026d3', start: true, text: 'Fly over the first stretch and scoop up the sky coins.' },
   shield: { name: 'Shield Start', icon: 'shield', price: 350, color: '#3b82f6', start: true, text: 'Start with a shield that takes one crash for you.' },
-  trap: { name: 'Kite Trap Start', icon: 'patang', price: 300, color: '#0f9b8e', start: true, text: 'Start with a kite ready to carry off the first officer who blocks the road.' },
+  trap: { name: 'Kite Trap Start', icon: 'patang', price: 300, color: '#0f9b8e', start: true, text: 'Start with a kite ready to carry off the first Chacha who blocks the road.' },
   revive: { name: 'Revive', icon: 'bolt', price: 150, color: '#16a34a', text: 'Carry on from where you were caught.' }
 };
 export const PACK = 5, PACK_PAYS = 4;   // five for the price of four
