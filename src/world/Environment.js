@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { hillY, offRoad } from './Hills.js';
+import { rollMist } from './Mist.js';
+import { Rain } from './Rain.js';
 import { hash3 } from './StaticBake.js';
 import { surfaceDetail, nightGlow } from './SurfaceDetail.js';
 import { PALETTE } from './Materials.js';
@@ -9,7 +11,7 @@ import { Rng } from '../core/Rng.js';
 import { log } from '../core/Log.js';
 
 /** Sun relative to the patch of road it lights: low and from the side, for long shadows. */
-const SUN_OFFSET = new THREE.Vector3(-28, 24, -17);
+const SUN_OFFSET = new THREE.Vector3(-28, 24, -17), UP = new THREE.Vector3(0, 1, 0), _sun = new THREE.Vector3();
 
 /**
  * Lahore Sky, Lighting, Horizon Landmarks & Basant Kites.
@@ -28,6 +30,7 @@ export class Environment {
     this.q = quality;
     this.renderer = renderer;
     this.rng = new Rng(20260401);
+    this.sunward = new THREE.Vector3();
     this.time = 0;
     this.beat = 'market';
     this.surge = 0;
@@ -107,7 +110,8 @@ export class Environment {
         sunCol: { value: new THREE.Color(0xfff6cf) },
         cloudCol: { value: new THREE.Color(0xffffff) },
         uTime: { value: 0 },
-        storm: { value: 0 }
+        storm: { value: 0 },
+        glow: { value: 0.16 }
       },
       vertexShader: `
         varying vec3 vDir;
@@ -127,6 +131,7 @@ export class Environment {
         uniform vec3 cloudCol;
         uniform float uTime;
         uniform float storm;
+        uniform float glow;
         varying vec3 vDir;
 
         float hash21(vec2 p) {
@@ -197,7 +202,7 @@ export class Environment {
           sky = mix(sky, sky * vec3(0.68, 0.62, 0.80), storm * 0.38);
 
           float horizonFade = 1.0 - smoothstep(-0.04, 0.13, h);
-          sky = mix(sky, fogCol, horizonFade);
+          sky = mix(sky, fogCol + sunCol * pow(sunDot, 6.0) * glow, horizonFade);   // the same air as Mist.js
 
           sky += (hash21(gl_FragCoord.xy) - 0.5) / 160.0;   // breaks up colour banding
           gl_FragColor = vec4(sky, 1.0);
@@ -392,36 +397,14 @@ export class Environment {
     this.bands.push({ batch, span, rate: 0.65, items });
   }
 
-  /** Streaks of rain round the camera: one draw call, hidden when dry. */
   _rainfall() {
-    this.wet = this.haze = 0;
-    const n = 240, at = new Float32Array(n * 6);
-    this._drops = Array.from({ length: n }, () => [(Math.random() - 0.5) * 26, Math.random() * 15, Math.random() * 42 - 8, 0.8 + Math.random() * 0.5]);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(at, 3));
-    this.rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xd6e8f5, transparent: true, opacity: 0, depthWrite: false }));
-    this.rain.frustumCulled = false;
-    this.rain.visible = false;
-    this.group.add(this.rain);
+    this.wet = this.haze = this.shine = 0;
+    this.rain = new Rain();
+    this.rain.setDensity(this.q.rain);
+    this.group.add(this.rain.group);
     this._grey = new THREE.Color();
     this._mix = new THREE.Color();
     this._roads = ['road', 'roadCrosswalk'].map((k) => getLahoreAssets()[k]);
-  }
-
-  _rainOn(dt, speed) {
-    this.rain.visible = this.wet > 0.02;
-    if (!this.rain.visible) return;
-    this.rain.material.opacity = 0.5 * this.wet;
-    const p = this.rain.geometry.attributes.position, fall = 24;
-    this._drops.forEach((d, i) => {
-      d[1] -= fall * d[3] * dt;
-      d[2] -= speed * dt;
-      if (d[1] < 0) d[1] += 15;
-      if (d[2] < -8) d[2] += 42;
-      p.setXYZ(i * 2, d[0], d[1], d[2]);
-      p.setXYZ(i * 2 + 1, d[0] + 0.04, d[1] + 0.75 * d[3], d[2] + 0.75 * speed / fall);
-    });
-    p.needsUpdate = true;
   }
 
   _weather() {
@@ -503,14 +486,16 @@ export class Environment {
     this.surgeTotal = seconds;
   }
 
-  update(dt, { worldX = 0, worldZ = null, distanceZ = null, playerZ = 0, speed = 0, reducedEffects = false, rain = 0, smog = 0 } = {}) {
+  update(dt, { worldX = 0, worldZ = null, distanceZ = null, playerZ = 0, yaw = 0, speed = 0, camHeight = 3.4, rain = 0, smog = 0 } = {}) {
     this.time += dt;
     this.wet += (rain - this.wet) * Math.min(1, dt * 0.7);
     this.haze += (smog - this.haze) * Math.min(1, dt * 0.7);
-    this._rainOn(dt, speed);
+    this.rain.update(dt, { wet: this.wet, speed, along: distanceZ ?? playerZ, across: worldX });
     const { wet, haze } = this, dull = Math.max(wet * 0.6, haze * 0.75);
     this.scene.fog.far = this.q.fogFar * (1 - 0.42 * haze - 0.15 * wet);
     this.scene.fog.near = this.q.fogFar * 0.44 * (1 - 0.72 * haze - 0.3 * wet);
+    // Something to see in it: a wet road, or the canal alongside
+    this.shine += ((this.beat === 'viaduct' ? 1 : 0) - this.shine) * Math.min(1, dt * 1.5);
     for (const m of this._roads) { m.roughness = 0.82 - 0.6 * wet; m.color.setScalar(1 - 0.38 * wet); }
     if (this._envIn > 0 && (this._envIn -= dt) <= 0) this.refreshEnv();
     this.sky.material.uniforms.uTime.value = this.time;
@@ -529,6 +514,8 @@ export class Environment {
       u.cloudCol.value.lerp(t.cloudColC, k);
       u.storm.value += (t.storm - u.storm.value) * k;
       nightGlow.value = Math.max(THREE.MathUtils.smoothstep(u.storm.value, 0.05, 0.3), dull);   // lamps come on in bad weather too
+      for (const m of getLahoreAssets().nightSigns) m.emissiveIntensity = 0.95 * nightGlow.value;
+      u.glow.value = 0.16 * (1 - 0.8 * dull);
       this.sun.intensity += (t.sun * 2.1 * (1 - 0.8 * dull) - this.sun.intensity) * k;
       this.hemi.intensity += (t.hemi * (this.scene.environment ? 0.38 : 0.9) - this.hemi.intensity) * k;
       this.scene.fog.color.lerp(dulled(t.fogC), k);
@@ -546,14 +533,22 @@ export class Environment {
     const wz = worldZ ?? playerZ;
     const dist = distanceZ ?? playerZ;
 
+    // Sky and sun come round a corner with the camera
     this.group.position.set(wx, 0, wz);
+    this.group.rotation.y = yaw;
+    const sun = _sun.copy(SUN_OFFSET).applyAxisAngle(UP, yaw);
     // Texel-snap directional sun shadow frustum to eliminate shimmering/crawling shadows while running!
     const texelWorld = this.q?.shadowMap ? (48 / this.q.shadowMap) : 0.05;
     const snapX = Math.round(wx / texelWorld) * texelWorld;
     const snapZ = Math.round(wz / texelWorld) * texelWorld;
+    const u = this.sky.material.uniforms;
+    rollMist({
+      time: this.time, density: 0.007 + 0.012 * wet + 0.03 * haze + 0.008 * nightGlow.value, glow: u.glow.value,
+      sunDir: this.sunward.copy(u.sunDir.value).applyAxisAngle(UP, yaw), sunCol: u.sunCol.value, camHeight,
+    });
     const up = hillY(snapZ + 10);
     this.sunTarget.position.set(snapX, up, snapZ + 10);
-    this.sun.position.set(snapX + SUN_OFFSET.x, up + SUN_OFFSET.y, snapZ + 10 + SUN_OFFSET.z);
+    this.sun.position.set(snapX + sun.x, up + sun.y, snapZ + 10 + sun.z);
     this.fill.position.set(wx + 14, 9, wz + 14);
     this.rim.position.set(wx + 7, 4.5, wz + 26);
     this.rimTarget.position.set(wx, 1.2, wz);
@@ -641,6 +636,7 @@ export class Environment {
       this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     }
     if (this.spray) this.spray.visible = !!q.spray;
+    this.rain.setDensity(q.rain);
   }
 
   dispose() {
@@ -654,5 +650,6 @@ export class Environment {
     this.group.traverse((o) => { if (o.isMesh || o.isPoints) { o.geometry?.dispose?.(); } });
     this.sky.material.dispose();
     this.sprayMat?.dispose();
+    this.rain.dispose();
   }
 }

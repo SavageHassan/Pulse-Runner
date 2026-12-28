@@ -59,7 +59,7 @@ export function standRound(men, blocked) {
 
 /** Everybody the runner has stolen from, on their heels until the police have them. */
 export class Mob {
-  constructor(scene) { this.scene = scene; this.list = []; this.away = 0; }
+  constructor(scene) { this.scene = scene; this.list = []; }
 
   /** @param {object} sn the track's stall entry @param {object} r the runner */
   join(sn, r) {
@@ -85,20 +85,23 @@ export class Mob {
     if (sn.retired) sn.pool.release(stall);
   }
 
-  clear() { for (const m of this.list) this._leave(m); this.list.length = 0; this.away = 0; }
+  clear() { for (const m of this.list) this._leave(m); this.list.length = 0; }
 
   _show(m, on) { m.vendor.visible = on; for (const tool of m.tools) tool.visible = on; }
 
-  /** @param {boolean} gone the runner is where nobody can follow: up on the roofs, or in the bike chase */
-  update(dt, t, r, trail, gone, pass = (z, x) => ({ x, up: 0, duck: 0 })) {
-    // Nobody keeps up with a flying carpet: they drop back, and catch up once it lands
-    this.away = gone ? FAR : r.power?.jetpack ? Math.min(FAR, this.away + 7 * dt) : this.away * Math.exp(-1.1 * dt);
-    const v = r.effSpeed || r.speed, street = r.worldX - r.x;
+  /**
+   * @param {boolean} gone the runner is where nobody can follow: up on the roofs, or in the bike chase
+   * @param {number} away metres they have dropped back from their places
+   */
+  update(dt, t, r, trail, gone, away, pass = (z, x) => ({ x, up: 0, duck: 0 })) {
+    const v = r.effSpeed || r.speed, street = r.lineX;
     for (const m of this.list) {
       m.t += dt;
-      const { back: own, up } = comeUp(m.t, m.from, m.seat.back, m.v), back = own + this.away, on = easyAt(trail, r.z - back);
+      const { back: own, up } = comeUp(m.t, m.from, m.seat.back, m.v);
+      const back = own + (SEATS.indexOf(m.seat) < 2 ? away : FAR) * up;   // two come up with Chacha: a phone has no room for more
+      const on = easyAt(trail, r.z - back);
       // Off the pavement and into his file while nobody can see him
-      const across = Math.min(1, up * 2.5), path = on ? on.x - street : r.x;
+      const across = Math.min(1, up * 2.5), path = on ? on.lane : r.x;
       const was = m.x, wasBack = m.back ?? back;
       const by = pass(r.z - back, street + path + m.seat.beside);
       m.x = m.start + (by.x - street - m.start) * across;
@@ -107,8 +110,9 @@ export class Mob {
       const kerb = 0.22 * (1 - Math.min(1, Math.max(0, across - 0.2) / 0.3));
       const yaw = dt > 0 ? Math.atan2((m.x - was) / dt, Math.max(4, m.speed)) : m.yaw;
       m.yaw += (yaw - m.yaw) * (1 - Math.exp(-14 * dt));
-      m.vendor.position.set(street + m.x, kerb + Math.max(on?.y || 0, by.up) * across, r.worldZ - back);
-      m.vendor.rotation.set(0.10 + 0.5 * by.duck, m.yaw, 0, 'YXZ');
+      const at = r.roadAt(r.z - back, m.x);
+      m.vendor.position.set(at.x, kerb + Math.max(on?.y || 0, by.up) * across, at.z);
+      m.vendor.rotation.set(0.10 + 0.5 * by.duck, m.yaw + at.yaw, 0, 'YXZ');
       this._show(m, !gone);
       if (!gone) chaseVendor(m, dt, t, { speed: m.speed, grab: Math.max(0, 1 - m.t / 0.55), stop: 0 });
     }

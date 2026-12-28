@@ -1,6 +1,6 @@
 # Pulse Runner
 
-A game by SavageAhsan.
+A game by Disaster Gamer Studio.
 
 ## The story
 

@@ -28,7 +28,13 @@ export const PAINTS = {
   firozi: { name: 'Firozi Phool', price: 1200, body: '#0fa3a3', trim: '#ff7a3c', glow: '#2fe6d2', tint: 'hue-rotate(45deg)' },
   gulabi: { name: 'Gulabi Dulhan', price: 1800, body: '#e11d74', trim: '#ffd23f', glow: '#ff5fa8', tint: 'hue-rotate(185deg) saturate(1.5)' },
   jugnu: { name: 'Raat Ka Jugnu', price: 3000, body: '#1b1f4b', trim: '#8b5cf6', glow: '#7cf5ff', tint: 'hue-rotate(110deg) brightness(.6)' },
-  badshah: { name: 'Badshahi Gold', price: 6000, body: '#e0a010', trim: '#b91c1c', glow: '#ffd95a', tint: 'hue-rotate(-95deg) saturate(1.5) brightness(1.15)' }
+  badshah: { name: 'Badshahi Gold', price: 6000, body: '#e0a010', trim: '#b91c1c', glow: '#ffd95a', tint: 'hue-rotate(-95deg) saturate(1.5) brightness(1.15)' },
+  // Won on the street of the same id in Streets.js, never sold
+  challan: { name: 'VIP Protocol', body: '#f1f5f9', trim: '#1d4ed8', glow: '#ff4d4d', tint: 'grayscale(1) brightness(1.6)' },
+  food: { name: 'Chatkhara', body: '#c2410c', trim: '#fde047', glow: '#ff8a3c', tint: 'hue-rotate(-115deg) saturate(1.6)' },
+  bazaar: { name: 'Bazaar Bargain', body: '#7e22ce', trim: '#fbbf24', glow: '#e879f9', tint: 'hue-rotate(140deg) saturate(1.3)' },
+  cricket: { name: 'Chhakka Green', body: '#065f46', trim: '#f8fafc', glow: '#4ade80', tint: 'hue-rotate(15deg) brightness(.65)' },
+  canal: { name: 'Nehar Blue', body: '#0369a1', trim: '#a5f3fc', glow: '#38bdf8', tint: 'hue-rotate(75deg) saturate(1.4)' }
 };
 export const HORNS = {
   asli: { name: 'Plain Horn', price: 0 },
@@ -107,7 +113,7 @@ export function pick(profile, kind, id) {
   const item = { kites: KITES, rides: RIDES, paints: PAINTS, horns: HORNS }[kind]?.[id], mine = profile[kind];
   if (!item) return false;
   if (!mine.owned.includes(id)) {
-    if (!pay(profile, item.price)) return false;
+    if (item.price == null || !pay(profile, item.price)) return false;
     mine.owned.push(id);
   }
   mine.selected = id;
@@ -118,6 +124,21 @@ export function buySkip(profile) {
   const m = skippable(profile);
   if (!m || !pay(profile, skipPrice(profile))) return null;
   return finishMission(profile, m.i);
+}
+
+/** Opens one chest caught in a run. Null when there is none left. */
+export function openChest(profile, rnd = Math.random) {
+  if (!(profile.chests > 0)) return null;
+  profile.chests--;
+  const roll = rnd();
+  if (roll < 0.6) {
+    const coins = 100 + Math.floor(rnd() * 151);
+    profile.coins += coins;
+    return { icon: 'coin', text: `${coins} coins`, coins };
+  }
+  const id = roll < 0.88 ? ['ride', 'shield', 'trap', 'score', 'head'][Math.floor(rnd() * 5)] : 'revive';
+  stock(profile, { [id]: 1 });
+  return { icon: BOOSTS[id].icon, text: BOOSTS[id].name };
 }
 
 /** Pays for a box and hands over what was in it. Null when it cannot be bought. */

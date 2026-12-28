@@ -1,4 +1,5 @@
 import { log } from './Log.js';
+import { STREETS } from '../game/Streets.js';
 import { KITES, RIDES, PAINTS, HORNS } from '../game/Shop.js';
 
 export const SAVE_VERSION = 4;
@@ -44,11 +45,13 @@ export function defaultProfile() {
     goals: { dailyKey: null, weeklyKey: null, daily: [], weekly: [] },
     coins: 0,
     revives: 2,
+    chests: 0,   // caught on the road and not opened yet
     bag: { ride: 0, score: 0, head: 0, shield: 0, trap: 0 },   // boosts in stock, all of them bought or found
     kites: { owned: ['shahi'], selected: 'shahi' },
     rides: { owned: ['cycle'], selected: 'cycle' },
     paints: { owned: ['asli'], selected: 'asli' },
     horns: { owned: ['asli'], selected: 'asli' },
+    streets: Object.fromEntries(Object.keys(STREETS).map((id) => [id, 0])),   // challans, sixes and the rest, ever
     daily: { day: 0, best: 0 },   // the daily run: UTC day number and best score on it
     dealDay: null,
     taught: { jump: false, slide: false, lane: false, cutKite: false },   // first-run hints already learned
@@ -130,12 +133,14 @@ export function sanitizeProfile(raw) {
   }
   p.coins = Math.max(0, num(raw.coins, 250));
   p.revives = Math.max(0, Math.min(99, num(raw.revives, 2)));
+  p.chests = Math.max(0, Math.min(99, Math.floor(num(raw.chests, 0))));
   if (raw.bag && typeof raw.bag === 'object') for (const k of Object.keys(base.bag)) p.bag[k] = Math.max(0, Math.min(99, Math.floor(num(raw.bag[k], 0))));
   for (const [k, all] of [['kites', KITES], ['rides', RIDES], ['paints', PAINTS], ['horns', HORNS]]) {
     if (!Array.isArray(raw[k]?.owned)) continue;
     p[k].owned = [...new Set([...p[k].owned, ...raw[k].owned.filter((id) => Object.hasOwn(all, id))])];
     if (p[k].owned.includes(raw[k].selected)) p[k].selected = raw[k].selected;
   }
+  if (raw.streets && typeof raw.streets === 'object') for (const k of Object.keys(base.streets)) p.streets[k] = Math.max(0, Math.min(9999, Math.floor(num(raw.streets[k], 0))));
   if (raw.daily && typeof raw.daily === 'object') p.daily = { day: Math.max(0, Math.floor(num(raw.daily.day, 0))), best: Math.max(0, Math.floor(num(raw.daily.best, 0))) };
   p.dealDay = typeof raw.dealDay === 'string' ? raw.dealDay : null;
   if (raw.taught && typeof raw.taught === 'object') for (const k of Object.keys(base.taught)) p.taught[k] = !!raw.taught[k];

@@ -35,15 +35,17 @@ const stall = (side) => {
   return { userData: { vendor: part(), side, tools: { R: part() } }, add() {} };
 };
 test('everyone robbed keeps running, no two in one place, and all go home at the end', () => {
-  const released = [], mob = new Mob({ add() {} }), r = { x: 0, z: 0, worldX: 0, worldZ: 0, speed: 20, effSpeed: 20 }, trail = [], stalls = [];
+  const released = [], mob = new Mob({ add() {} }), r = { x: 0, z: 0, lineX: 0, roadAt: (z, x) => ({ x, z: r.worldZ + z - r.z, yaw: 0 }), worldX: 0, worldZ: 0, speed: 20, effSpeed: 20 }, trail = [], stalls = [];
   for (let i = 0; i < 60 * 60; i++) {
     r.z += 20 / 60; r.worldZ = r.z;
     if (i % 24 === 0) trail.push({ x: 0, z: r.z, yaw: 0, y: 0, dist: r.z });
     if (i % 600 === 0) { const sn = { obj: stall(stalls.length % 2 ? 1 : -1), z: r.z, retired: true, pool: { release: (o) => released.push(o) } }; stalls.push(sn); mob.join(sn, r); }
-    mob.update(1 / 60, i / 60, r, trail, false);
+    mob.update(1 / 60, i / 60, r, trail, false, i < 1800 ? 0 : 7.8);
   }
   assert.equal(mob.list.length, 6);
-  mob.list.forEach((m) => assert.ok(Math.abs(m.back - m.seat.back) < 1e-6));
+  mob.list.forEach((m) => assert.ok(m.back > 9.2, 'all out of sight while nothing is wrong'));
+  mob.update(1 / 60, 60, r, trail, false, 0);
+  assert.equal(mob.list.filter((m) => m.back < 9.2).length, 2, 'only the front two come up');
   mob.clear();
   assert.equal(released.length, stalls.length);
 });

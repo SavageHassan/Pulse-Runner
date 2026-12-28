@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { MIRROR_GLSL, mirrorUniforms } from './Mirror.js';
 
 /**
  * Brick, plaster and worn asphalt for materials that only carry a flat colour.
@@ -12,7 +13,7 @@ const SIZE = 512;
 const TILE_M = 4;   // metres covered by one repeat
 
 /** Added to road positions so the pattern stays put when the world is re-centred. */
-export const surfaceOrigin = new THREE.Vector2();
+export const surfaceFrame = new THREE.Matrix3();
 
 /** 0 by day, 1 at night: how brightly occupied rooms shine. */
 export const nightGlow = { value: 0 };
@@ -37,6 +38,27 @@ function litRooms(shader) {
         float on = vRoom < 2.5 ? 1.0 : step(0.60, h) * step(max(f.x, f.y), 0.43);
         totalEmissiveRadiance += mix(vec3(1.0, 0.46, 0.13), vec3(0.9, 0.62, 0.34), h) * (on * uNight * (0.28 + 0.34 * h));
       }`);
+}
+
+/**
+ * Each part of a merged prop keeps its own roughness and metalness, baked into its vertices as `aPbr`:
+ * steel, rubber, paint and plaster in one draw. Without reflections (low quality) metal would only go black.
+ */
+function vertexPbr(shader) {
+  shader.vertexShader = `attribute vec2 aPbr; varying vec2 vPbr;\n${shader.vertexShader}`
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n vPbr = aPbr;');
+  shader.fragmentShader = `varying vec2 vPbr;\n${shader.fragmentShader}`
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n if (vPbr.x > 0.0) roughnessFactor = vPbr.x;')
+    .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      #ifdef USE_ENVMAP
+        if (vPbr.x > 0.0) metalnessFactor = vPbr.y;
+      #endif`);
+}
+
+export function pbrParts(mat) {
+  mat.onBeforeCompile = vertexPbr;
+  mat.customProgramCacheKey = () => 'parts';
+  return mat;
 }
 
 export function glassRooms(mat) {
@@ -113,20 +135,33 @@ const ROAD = /* glsl */`
   vec2 sdUv = vSdPos.xz;
   vec4 sdT = texture2D(tSurface, sdUv / 1.7);
   vec4 sdB = texture2D(tSurface, sdUv * vec2(0.075, 0.032));
-  float sdDamp = smoothstep(0.52, 0.66, sdB.b);
+  float sdDamp = smoothstep(0.52 - 0.12 * uMirror.w, 0.66 - 0.12 * uMirror.w, sdB.b);   // puddles spread in the rain
   diffuseColor.rgb *= (0.70 + 0.52 * sdT.r) * (1.0 - 0.38 * sdDamp);
   diffuseColor.rgb *= 1.0 - 0.35 * sdB.a * (1.0 - sdDamp);
   float sdHeight = sdT.r * 0.010 * (1.0 - 0.85 * sdDamp);
   float sdRough = mix(1.12, 0.46, sdDamp);
 `;
 
+const SHEEN = /* glsl */`
+  if (uMirror.x > 0.0) {
+    float sdFace = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+    float sdShine = uMirror.x * mix(0.30 * uMirror.w, 0.55 + 0.30 * uMirror.w, sdDamp) * mix(0.10, 1.0, pow(1.0 - sdFace, 2.0));
+    // Rough asphalt smears the picture, standing water keeps it sharp
+    vec2 sdAt = gl_FragCoord.xy * uMirror.yz + vec2(sdT.r - 0.5, sdT.a - 0.5) * 0.02 * (1.0 - 0.85 * sdDamp);
+    vec2 sdUp = vec2(0.0, mix(0.016, 0.003, sdDamp));
+    vec3 sdSeen = (texture2D(tMirror, sdAt - sdUp).rgb + texture2D(tMirror, sdAt).rgb + texture2D(tMirror, sdAt + sdUp).rgb) / 3.0;
+    outgoingLight = mix(outgoingLight, sdSeen, sdShine);
+  }
+  #include <opaque_fragment>`;
+
 export function surfaceDetail(mat, kind = 'wall') {
   const road = kind === 'road';
   mat.onBeforeCompile = (shader) => {
-    if (!road) litRooms(shader);
+    if (road) mirrorUniforms(shader);
+    else litRooms(shader);
     shader.uniforms.tSurface = { value: detailTexture() };
-    shader.uniforms.uSdOrigin = { value: surfaceOrigin };
-    shader.vertexShader = `uniform vec2 uSdOrigin; varying vec3 vSdPos; varying vec3 vSdNormal;\n${shader.vertexShader}`
+    shader.uniforms.uSdFrame = { value: surfaceFrame };
+    shader.vertexShader = `uniform mat3 uSdFrame; varying vec3 vSdPos; varying vec3 vSdNormal;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vSdNormal = normal;
         vSdPos = position;
@@ -135,7 +170,8 @@ export function surfaceDetail(mat, kind = 'wall') {
         #else
           vSdPos = (modelMatrix * vec4(position, 1.0)).xyz;
         #endif
-        vSdPos.xz += uSdOrigin;` : ''}`);
+        vSdPos.xz = (uSdFrame * vec3(vSdPos.xz, 1.0)).xy;` : ''}`);
+    if (road) shader.fragmentShader = MIRROR_GLSL + shader.fragmentShader.replace('#include <opaque_fragment>', SHEEN);
     shader.fragmentShader = `uniform sampler2D tSurface; varying vec3 vSdPos; varying vec3 vSdNormal;\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', `#include <color_fragment>\n${road ? ROAD : WALL}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * sdRough, 0.05, 1.0);')
@@ -149,6 +185,7 @@ export function surfaceDetail(mat, kind = 'wall') {
           vec3 grad = sign(det) * (dFdx(sdHeight) * r1 + dFdy(sdHeight) * r2) * amt;
           normal = normalize(abs(det) * normal - grad);
         }`);
+    if (!road) vertexPbr(shader);   // last, so the grain above still varies each part's own roughness
   };
   mat.customProgramCacheKey = () => `surface-${kind}`;
   return mat;

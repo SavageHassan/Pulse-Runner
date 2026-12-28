@@ -1,8 +1,9 @@
-import { CONFIG, beatForDistance, bandForDistance } from '../core/Config.js';
+import { CONFIG, SEGMENT_LENGTH, beatForDistance, bandForDistance } from '../core/Config.js';
 import { Rng } from '../core/Rng.js';
 import { TEMPLATES, RISK_TEMPLATES, FALLBACK_TEMPLATE } from './segments.js';
 import { pieceRows } from './SetPieces.js';
 import { clearCarWalls } from './carWalls.js';
+import { isJunction } from './turns.js';
 import { validateTemplate, validateSeam } from './validator.js';
 
 /**
@@ -113,6 +114,9 @@ export class Generator {
       chosen = cand;
     }
     if (!chosen) { chosen = FALLBACK_TEMPLATE; this.stats.fallbacks++; }
+    // A swipe at a corner means "turn", so nobody may need one to dodge there
+    const bare = isJunction(distance) ? 0 : isJunction(distance + SEGMENT_LENGTH) ? chosen.rows.length - 2 : Infinity;
+    chosen = { ...chosen, rows: chosen.rows.map((row, i) => (i >= bare ? '...' : row)) };
 
     // A teaching template is only "spent" once; afterwards its ideas may recur
     // in combination templates.

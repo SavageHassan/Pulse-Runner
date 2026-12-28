@@ -1,7 +1,7 @@
 import { deckAt } from './SetPieces.js';
 import { CONFIG, LANE_X } from '../core/Config.js';
 import { ACTIONS } from '../input/InputManager.js';
-import { HEADINGS, localToWorld } from './DirectionSystem.js';
+import { CENTRE, RADIUS, bend, turnRadius } from './turns.js';
 
 const COLLIDE_X = 1.05;   // |x - laneX| below this counts as being in that lane
 const AIR_CLEAR_Y = 0.70; // feet height that clears a low barrier
@@ -51,7 +51,9 @@ export class Runner {
     this.segZStart = 0;
     this.worldX = 0;
     this.worldZ = 0;
-    this.bufferedTurn = null;
+    this.wantTurn = false;
+    this.turn = null;
+    this.lineX = this.lineZ = this.yaw = 0;   // the point on the middle of the road, bends left out
     this.speed = CONFIG.run.startSpeed;
     this.boostV = 0;
     this.grounded = true;
@@ -76,19 +78,26 @@ export class Runner {
     this.stats = { capsules: 0, nearMisses: 0, jumps: 0, slides: 0, laneChanges: 0, stumbles: 0, powerups: 0, smashed: 0, shielded: 0, dodges: 0, over: 0, under: 0 };
   }
 
-  setTurnFrame(heading, originX, originZ, zStart) {
-    this.heading = heading;
-    this.segOriginX = originX;
-    this.segOriginZ = originZ;
-    this.segZStart = zStart;
-    this.z = Math.max(this.z, zStart);
-    this.lane = 1;
-    this.targetLane = 1;
-    this.x = 0;
-    const wp = localToWorld(originX, originZ, heading, this.z - zStart, this.x);
-    this.worldX = wp.x;
-    this.worldZ = wp.z;
+  /** Where `z` metres into the run and `x` metres left of the middle is in the scene, and which way the road runs there. */
+  roadAt(z, x) {
+    if (!this.turn) return { x: this.lineX + x, z: this.lineZ + z - this.z, yaw: 0 };
+    const p = bend(z, x, this.turn);
+    p.x += this.lineX;
+    p.z += this.lineZ + this.turn.z - this.z;
+    return p;
   }
+
+  place() {
+    this.lineX = this.segOriginX;
+    this.lineZ = this.segOriginZ + this.z - this.segZStart;
+    const at = this.roadAt(this.z, this.x);
+    this.worldX = at.x;
+    this.worldZ = at.z;
+    this.yaw = at.yaw;
+  }
+
+  /** On the bend itself. */
+  get turning() { return !!this.turn && this.z < this.turn.z + this.turn.r; }
 
   revive() {
     this.alive = true;
@@ -117,23 +126,11 @@ export class Runner {
     // Lane changes are always legal (including mid-air, which players expect).
     let act = input.take((a) => a === ACTIONS.LEFT || a === ACTIONS.RIGHT);
     if (act) {
-      const turnDir = act === ACTIONS.LEFT ? 'left' : 'right';
-      const nextFork = track?.segments?.find((s) => s.isFork && !s.decided && s.decisionZ > this.z - 4.0);
-      const distToFork = nextFork ? (nextFork.decisionZ - this.z) : Infinity;
-      const canTurn = nextFork && ((turnDir === 'left' && nextFork.openLeft !== false) || (turnDir === 'right' && nextFork.openRight !== false));
-      if (canTurn && distToFork <= 8.5 && distToFork >= -3.5) {
-        this.bufferedTurn = null;
-        this.bus.emit('commitTurn', { seg: nextFork, dir: turnDir });
-      } else if (canTurn && distToFork > 8.5 && distToFork <= 15.0) {
-        this.bufferedTurn = { dir: turnDir, expiresAt: this.time + 0.42, seg: nextFork };
-        const dir = act === ACTIONS.LEFT ? 1 : -1;
-        const next = Math.max(0, Math.min(2, this.targetLane + dir));
-        if (next !== this.targetLane) { this.prevLane = this.targetLane; this.targetLane = next; this.stats.laneChanges++; this.bus.emit('sfx', 'lane'); }
-      } else {
-        const dir = act === ACTIONS.LEFT ? 1 : -1; // +X is screen-left in segment-local space
-        const next = Math.max(0, Math.min(2, this.targetLane + dir));
-        if (next !== this.targetLane) { this.prevLane = this.targetLane; this.targetLane = next; this.stats.laneChanges++; this.bus.emit('sfx', 'lane'); }
-      }
+      const dir = act === ACTIONS.LEFT ? 1 : -1, j = track?.junction; // +X is screen-left
+      // At a corner a swipe towards the side road takes it; the other way, or none, is as on any street
+      this.wantTurn = !!j && !j.taken && dir === j.dir && turnRadius(this.z, j.z0, this.effSpeed || this.speed) > 0;
+      const next = Math.max(0, Math.min(2, this.targetLane + dir));
+      if (!this.wantTurn && next !== this.targetLane) { this.prevLane = this.targetLane; this.targetLane = next; this.stats.laneChanges++; this.bus.emit('sfx', 'lane'); }
     }
     // Jump: grounded, or inside the coyote window after leaving the ground.
     const canJump = this.grounded || (this.time - this.lastGroundedAt) <= CONFIG.input.coyoteTime;
@@ -291,48 +288,21 @@ export class Runner {
       if (!this.grounded) { this.vy = 0; this.grounded = true; }
     }
 
-    // 1. Fire buffered 90-degree turn as soon as we enter the Chowk Turn Window
-    if (this.bufferedTurn) {
-      if (this.time > this.bufferedTurn.expiresAt) {
-        this.bufferedTurn = null;
-      } else {
-        const f = this.bufferedTurn.seg;
-        if (f && !f.decided && (f.decisionZ - this.z) <= 8.5 && (f.decisionZ - this.z) >= -3.5) {
-          const dir = this.bufferedTurn.dir;
-          this.bufferedTurn = null;
-          this.bus.emit('commitTurn', { seg: f, dir });
-        }
+    if (this.wantTurn) {
+      const { z0, dir } = track.junction, corner = z0 + CENTRE;
+      if (this.z >= corner - RADIUS) {
+        this.wantTurn = false;
+        this.turn = { z: corner, r: Math.max(2, Math.min(RADIUS, corner - this.z)), dir };
+        this.bus.emit('turn', this.turn);   // the city swings round, and the runner is on the bend
       }
     }
+    if (this.turn && this.z > this.turn.z + 60) this.turn = null;   // everyone behind is round it too
 
-    // 2. Dead-end wall check on T_JUNCTION / L_LEFT / L_RIGHT (no running through walls!)
-    const wallFork = track?.segments?.find((s) => s.isFork && !s.decided && !s.openStraight && s.decisionZ <= this.z + 1.0 && s.decisionZ >= z0 - 6.0);
-    if (wallFork) {
-      const firstOpen = wallFork.openLeft !== false ? 'left' : 'right';
-      if (this.power?.jetpack && this.z >= wallFork.decisionZ) {
-        this.bus.emit('commitTurn', { seg: wallFork, dir: firstOpen, auto: 'jetpack' });
-      } else if (this.z >= wallFork.decisionZ + 3.6) {
-        if (this.power?.boost || this.power?.rickshaw || this.power?.cycle || this.power?.absorb?.()) {
-          const pick = (this.x >= 0 && wallFork.openLeft !== false) ? 'left' : (wallFork.openRight !== false ? 'right' : firstOpen);
-          this.bus.emit('commitTurn', { seg: wallFork, dir: pick, auto: 'shield' });
-        } else {
-          this.z = wallFork.decisionZ + 3.6;
-          this.alive = false;
-          this.crashKind = 'WALL_IMPACT';
-          this.mode = 'crash';
-          this.bus.emit('crash', { kind: 'WALL_IMPACT', cell: wallFork });
-        }
-      }
-    }
-
-    // 3. Update true 3D world position from active segment origin + 4-heading transform
-    const wp = localToWorld(this.segOriginX, this.segOriginZ, this.heading, this.z - this.segZStart, this.x);
-    this.worldX = wp.x;
-    this.worldZ = wp.z;
+    this.place();
 
     // mode for the animator
     this.mode = this.stumbleT > 0 ? 'stumble' : (!this.grounded ? 'air' : (this.sliding ? 'slide' : 'run'));
-    this.lean = this.laneLean;
+    this.lean = this.turning ? this.turn.dir * Math.sin(Math.min(1, Math.max(0, (this.z - this.turn.z) / this.turn.r * 0.5 + 0.5)) * Math.PI) : this.laneLean;
 
     this._collide(track, z0, this.z);
     this._pickups(track, dt);

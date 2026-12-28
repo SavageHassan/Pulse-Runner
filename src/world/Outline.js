@@ -66,11 +66,11 @@ function ensureSmoothNormals(geometry) {
 }
 
 /** Outline materials are shared per (colour, thickness) pair. */
-const cache = new Map();
+export const outlineMaterials = new Map();
 
 function outlineMaterial(color, thickness) {
   const key = `${color}:${thickness}`;
-  if (cache.has(key)) return cache.get(key);
+  if (outlineMaterials.has(key)) return outlineMaterials.get(key);
 
   const mat = new THREE.MeshBasicMaterial({
     color,
@@ -98,7 +98,7 @@ function outlineMaterial(color, thickness) {
   };
   // Thickness is a uniform, so every outline can share one compiled program
   mat.customProgramCacheKey = () => 'outline';
-  cache.set(key, mat);
+  outlineMaterials.set(key, mat);
   return mat;
 }
 
@@ -152,6 +152,6 @@ export function addOutline(root, { ratio = 0.035, color = DEFAULT_COLOR } = {}) 
 }
 
 export function disposeOutlines() {
-  for (const m of cache.values()) m.dispose();
-  cache.clear();
+  for (const m of outlineMaterials.values()) m.dispose();
+  outlineMaterials.clear();
 }

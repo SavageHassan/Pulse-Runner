@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModel } from './loadModel.js';
 import { log } from '../core/Log.js';
 
 const SLOTS = {
@@ -22,17 +22,6 @@ const SLOTS = {
 };
 
 const loaded = new Map();
-const loader = new GLTFLoader();
-
-function loadOne(url) {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), 10000);
-    try {
-      loader.load(url, (gltf) => { clearTimeout(timer); resolve(gltf); }, undefined, () => { clearTimeout(timer); resolve(null); });
-    } catch { clearTimeout(timer); resolve(null); }
-  });
-}
-
 function normalizeProp(scene, targetHeight) {
   const root = new THREE.Group();
   const clone = scene.clone(true);
@@ -66,15 +55,9 @@ function bakedGlbs() {
 export async function preloadDropInModels() {
   await Promise.all(Object.entries(SLOTS).map(async ([key, cfg]) => {
     let gltf = null;
-    if (cfg.bakedKey) gltf = await loadOne((await bakedGlbs())[cfg.bakedKey]);
-    if (!gltf && cfg.url) {
-      try {
-        const res = await fetch(cfg.url, { method: 'HEAD' });
-        if (res.ok && !(res.headers.get('content-type') || '').includes('text/html')) {
-          gltf = await loadOne(cfg.url);
-        }
-      } catch {}
-    }
+    const baked = cfg.bakedKey && (await bakedGlbs())[cfg.bakedKey];
+    if (baked) gltf = await loadModel(baked);
+    if (!gltf) gltf = await loadModel(cfg.url);
     if (!gltf) return;
     loaded.set(key, { gltf, targetHeight: cfg.targetHeight });
     log.info(`loaded baked sculpted GLB: ${key}`);

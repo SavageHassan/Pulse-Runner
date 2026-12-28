@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SaveStore, defaultProfile, sanitizeProfile } from '../src/core/SaveStore.js';
-import { BOOSTS, BOXES, KITES, GIFTS, boostPrice, buyBoost, buySkip, dealOf, genieGift, openBox, pick } from '../src/game/Shop.js';
+import { BOOSTS, BOXES, KITES, GIFTS, boostPrice, buyBoost, buySkip, dealOf, genieGift, openBox, openChest, pick } from '../src/game/Shop.js';
 
 const rich = (coins = 1e5) => Object.assign(defaultProfile(), { coins });
 
@@ -45,6 +45,19 @@ test('box odds add up, and coins from boxes cost more than they give', () => {
     for (let i = 0; i < 4000; i++) assert.ok(openBox(p, kind, () => ((i * 0.6180339) % 1)).text);
     assert.ok(p.coins < 1e7, kind);
   }
+});
+
+test('a caught chest opens once, always holds something, and waits in the save', () => {
+  const p = sanitizeProfile(JSON.parse(JSON.stringify({ ...rich(0), chests: 500 })));
+  assert.equal(p.chests, 99);
+  for (let i = 0; i < 99; i++) {
+    const worth = () => p.coins + p.revives + Object.values(p.bag).reduce((a, b) => a + b), before = worth();
+    assert.ok(openChest(p, () => (i * 0.6180339) % 1).text);
+    assert.ok(worth() > before);
+  }
+  const empty = JSON.stringify(p);
+  assert.equal(openChest(p), null);
+  assert.equal(JSON.stringify(p), empty);
 });
 
 test('a skip finishes a mission, and the fifth raises the multiplier', () => {

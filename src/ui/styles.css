@@ -122,13 +122,7 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 .toast.good{color:var(--amber)} .toast.ghost{color:var(--seaglass)} .toast.warn{color:#ffd0c6}
 @keyframes toast{0%{opacity:0;transform:translateY(10px) scale(.92)}18%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-16px)}}
 
-.fork-prompt{position:absolute;left:0;right:0;bottom:25%;display:flex;justify-content:space-between;
-  padding:0 calc(18px + var(--safe-l)) 0 calc(18px + var(--safe-r));animation:pulse 1s ease-in-out infinite alternate}
 @keyframes pulse{from{opacity:.65}to{opacity:1}}
-.fork-side{display:flex;align-items:center;gap:8px;font-size:13px;letter-spacing:.14em;padding:10px 14px;border-radius:14px;
-  background:rgba(12,18,24,.6);border:1px solid rgba(255,255,255,.2)}
-.fork-side small{display:block;font-size:9px;color:var(--ink-dim);letter-spacing:.06em}
-.fork-safe{color:var(--seaglass)} .fork-risk{color:var(--amber)}
 
 /* lists */
 .teach-list{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:12px}
@@ -404,11 +398,11 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
 #btn-shop.ss-nb-tile{background:linear-gradient(180deg,#523618,#26180a)}
 #btn-badges.ss-nb-tile{background:linear-gradient(180deg,#2c3e68,#152038)}
 .ss-nb-tile-img{
-  /* The art has its own caption painted on; show only the picture above it */
-  width:82%;max-width:78px;aspect-ratio:1/.72;object-fit:cover;object-position:50% 12%;border-radius:0 0 10px 10px;
+  width:82%;max-width:78px;aspect-ratio:1/.72;object-fit:contain;
   display:grid;place-items:center;
   filter:drop-shadow(0 2px 4px rgba(0,0,0,.35));
 }
+.ss-nb-tile-img.face{background:18% 24%/230% no-repeat}
 .ss-nb-tile-lbl{
   position:absolute;bottom:0;left:0;right:0;
   width:100%;text-align:center;
@@ -623,28 +617,18 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
   z-index: 16;
   filter: drop-shadow(0 4px 10px rgba(0,0,0,0.45));
 }
+/* The green road sign for a side road */
 .fork-prompt {
-  position: fixed;
-  top: 18%;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(11, 19, 32, 0.88);
-  border: 2.5px solid #ffe04a;
-  border-radius: 14px;
-  padding: 6px 12px;
-  font-family: var(--font);
-  font-size: 0.86rem;
-  font-weight: 900;
-  color: #fff;
-  box-shadow: 0 4px 0 #10203a;
-  z-index: 22;
-  pointer-events: none;
+  position: absolute; top: var(--say); left: 50%; transform: translateX(-50%); z-index: 22; pointer-events: none;
+  display: flex; align-items: center; gap: 10px; max-width: 84vw; padding: 7px 16px;
+  background: #0b6b3c; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 4px 0 rgba(8, 30, 20, .55);
+  font: 900 min(17px, 4.6vw)/1.1 var(--font); color: #fff; animation: turnSign .7s ease-in-out infinite alternate;
 }
-.fork-sign { color: #54ff9d; letter-spacing: 0.03em; }
-.fork-mid { color: #ffe04a; font-size: 0.72rem; opacity: 0.9; }
+.fork-prompt[hidden] { display: none; }
+.fork-prompt small { display: block; font-size: .68em; letter-spacing: .1em; color: #ffe04a; }
+.fork-prompt.on { background: #ffc629; color: #14202e; animation: none; }
+.fork-prompt.on small { color: #14202e; }
+@keyframes turnSign { to { transform: translateX(-50%) scale(1.06); } }
 
 .map-pill {
   background: rgba(13, 24, 40, 0.88);
@@ -661,19 +645,8 @@ h3{margin:14px 0 2px;font-size:13px;letter-spacing:.18em;text-transform:uppercas
   border-radius: 14px; padding: 10px 12px;
 }
 .map-sel-name { font-family: var(--font); font-size: 1rem; font-weight: 900; color: #ffe04a; }
+.map-sel-known { font-size: 0.74rem; font-weight: 700; line-height: 1.25; margin-top: 4px; color: #4b2a26; }
 .map-sel-branches { font-size: 0.78rem; color: #54ff9d; font-weight: 700; margin-top: 2px; }
-
-#fork-prompt.fork-prompt, #fork-prompt {
-  top: 104px !important;
-  bottom: auto !important;
-  height: auto !important;
-  min-height: 0 !important;
-  width: auto !important;
-  max-width: 92vw !important;
-  white-space: nowrap !important;
-  padding: 6px 14px !important;
-  border-radius: 999px !important;
-}
 
 /* =========================================================================
    INLINE SVG ICON KIT + ANIMATED SUBWAY-SURFERS MENUS & RESULTS SCREEN
@@ -2079,56 +2052,28 @@ body:has(.dash-btn.lesson) .run-hint{z-index:31;font-size:17px;padding:10px 18px
 /* ================= Studio card and loading screen ================= */
 .boot{z-index:60;overflow:hidden;cursor:pointer;outline:none;background:#0a8fa3;transition:opacity .45s,transform .45s}
 .boot.out{opacity:0;transform:scale(1.08);pointer-events:none}
-/* Studio card, black and white letters on red and black: S and A slam together, the blow cracks the screen, ink floods one side, and the halves open on the game */
-.boot-studio{--lean:9vh;position:absolute;inset:0;z-index:3}
-/* Timed from when the logo is drawn, however long the page took to load */
-.boot-studio:not(:empty){animation:saShake .34s .42s linear,saOff 0s 3.45s both}
-.sa-half{position:absolute;inset:-14px;display:grid;place-content:center;overflow:hidden}
-.paper{--fg:#0a0a0a;--dot:rgba(60,0,8,.42);background:radial-gradient(circle at 50% 45%,#f5333f,#d3142a 55%,#8f0a1d);animation:saLeft .55s 2.9s cubic-bezier(.7,0,.3,1) forwards}
-.ink{--fg:#fff;--dot:rgba(255,255,255,.2);background:radial-gradient(circle at 50% 45%,#1c1c1c,#050505 70%);clip-path:polygon(calc(50% + var(--lean)) 0,130% 0,130% 100%,calc(50% - var(--lean)) 100%);
-  animation:saFlood .42s .74s cubic-bezier(.7,0,.2,1) backwards,saRight .55s 2.9s cubic-bezier(.7,0,.3,1) forwards}
-/* Cut from the start: a phone busy loading slides layers but is late with cuts. Until the ink is in, a whole red one lies behind */
-.paper{clip-path:polygon(-30% 0,calc(50% + var(--lean) + 1px) 0,calc(50% - var(--lean) + 1px) 100%,-30% 100%)}
-.paper.whole{clip-path:none;animation:saOff 0s 1.3s forwards}
-/* Print dots, growing toward the corners */
-.sa-half::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,var(--dot) 34%,transparent 38%) 0 0/11px 11px;-webkit-mask:radial-gradient(ellipse 75% 60% at 50% 48%,transparent 55%,#000);mask:radial-gradient(ellipse 75% 60% at 50% 48%,transparent 55%,#000)}
-.sa-half svg{height:100%;overflow:hidden;fill:none;stroke:var(--fg);stroke-width:25}
-.sa-ghost{position:absolute;left:50%;top:47%;display:flex;height:92vh;transform:translate(-50%,-50%);opacity:.07;animation:saDrift 3.6s linear both}
-.sa-in{position:relative;display:grid;justify-items:center;color:var(--fg);animation:saPush 3.6s .45s linear both}
-.sa-mark{display:flex;gap:.03em;height:min(43vw,30vh,250px)}
-.sa-mark .sa-s{animation:saFromLeft .45s cubic-bezier(.7,0,1,.6) both}
-.sa-mark .sa-a{margin-left:min(1.6vw,9px);animation:saFromRight .45s cubic-bezier(.7,0,1,.6) both}
-.sa-in b{display:flex;margin-top:min(6.5vw,4vh,34px);padding-bottom:.06em;overflow:hidden;font:900 min(11.2vw,7.8vh,65px)/1.12 var(--font);letter-spacing:-.025em}
-.sa-in span{animation:saRise .45s calc(1.12s + var(--i)*.035s) cubic-bezier(.2,1.4,.4,1) backwards}
-.sa-in em{display:flex;align-items:center;gap:14px;width:100%;margin-top:min(2.6vw,12px);font:800 min(4.2vw,2.9vh,22px)/1 var(--font);letter-spacing:.5em;white-space:nowrap;animation:saRise .4s 1.62s cubic-bezier(.2,1,.4,1) backwards,saShow .3s 1.62s backwards}
-.sa-in em::before,.sa-in em::after{content:"";flex:1;height:4px;background:var(--fg);animation:saGrow .5s 1.75s cubic-bezier(.2,1,.3,1) backwards}
-.sa-in em::before{transform-origin:100% 50%;margin-right:.0em}.sa-in em::after{transform-origin:0 50%;margin-left:-.5em}
+/* Studio card on black: the logo slams in with STUDIO under it, then it all clears to the loading screen */
+.boot-studio{position:absolute;inset:0;z-index:3;display:grid;place-content:center;background:#000}
+.boot-studio:not(:empty){animation:saOff .45s 2.9s ease-in both}
+.sa-in{position:relative;animation:saShake .34s .42s linear}
+.sa-lock{position:relative;display:grid;justify-items:center;color:#fff;animation:saSlam .45s cubic-bezier(.7,0,1,.6) both}
+.sa-lock img{width:min(74vw,56vh,440px);aspect-ratio:1}
+.sa-lock em{display:flex;align-items:center;gap:14px;width:min(56vw,42vh,330px);margin-top:min(6vw,3.6vh,28px);font:800 min(5vw,3.6vh,26px)/1 var(--font);letter-spacing:.5em;white-space:nowrap}
+.sa-lock em::before,.sa-lock em::after{content:"";flex:1;height:3px;background:#fff}
+.sa-lock em::after{margin-left:-.5em}
 .sa-hit{position:absolute;left:50%;top:44%}
-.sa-hit i{position:absolute;width:var(--z);height:var(--z);background:var(--fg);animation:saChip .7s .42s cubic-bezier(.1,.7,.3,1) both}
-.sa-crack{position:absolute;inset:0;background:#0a0a0a;clip-path:polygon(calc(50% + var(--lean) - 3px) 0,calc(50% + var(--lean) + 3px) 0,calc(50% - var(--lean) + 3px) 100%,calc(50% - var(--lean) - 3px) 100%);
-  -webkit-mask:linear-gradient(#000,#000) 50% 45%/100% 100% no-repeat;mask:linear-gradient(#000,#000) 50% 45%/100% 100% no-repeat;animation:saCrack .26s .46s ease-out backwards,saOff 0s .8s forwards}
-@keyframes saFromLeft{from{transform:translateX(-90vw) skewX(16deg)}}
-@keyframes saFromRight{from{transform:translateX(90vw) skewX(16deg)}}
+.sa-hit i{position:absolute;width:var(--z);height:var(--z);background:#fff;animation:saChip .7s .42s cubic-bezier(.1,.7,.3,1) both}
+@keyframes saSlam{from{opacity:0;transform:scale(3.2) rotate(-14deg)}40%{opacity:1}}
 @keyframes saShake{0%,100%{transform:none}20%{transform:translate(9px,-7px) rotate(.7deg)}45%{transform:translate(-8px,6px) rotate(-.6deg)}70%{transform:translate(4px,3px)}}
 @keyframes saChip{0%{opacity:0;transform:rotate(var(--a)) translateY(0)}8%{opacity:1}100%{opacity:0;transform:rotate(var(--a)) translateY(calc(var(--r)*-2)) rotate(220deg) scale(.3)}}
-@keyframes saCrack{from{-webkit-mask-size:100% 0;mask-size:100% 0}}
-@keyframes saFlood{from{clip-path:polygon(calc(50% + var(--lean)) 0,calc(50% + var(--lean)) 0,calc(50% - var(--lean)) 100%,calc(50% - var(--lean)) 100%)}}
-@keyframes saPush{to{transform:scale(1.07)}}
-@keyframes saDrift{from{transform:translate(-56%,-50%)}to{transform:translate(-44%,-50%)}}
-@keyframes saRise{from{transform:translateY(110%)}}
-@keyframes saShow{from{opacity:0}}
-@keyframes saGrow{from{transform:scaleX(0)}}
-@keyframes saLeft{to{transform:translateX(calc(-55% - var(--lean)))}}
-@keyframes saRight{to{transform:translateX(calc(55% + var(--lean)))}}
-@keyframes saOff{to{visibility:hidden}}
-.boot.skip .boot-studio:not(:empty){animation:saOff 0s .34s both}
-.boot.skip .paper{animation:saLeft .32s both}.boot.skip .ink{animation:saRight .32s both}.boot.skip .paper.whole{animation:saOff 0s both}
-@media (prefers-reduced-motion:reduce){.sa-half *{animation:none!important}.sa-hit,.sa-crack{display:none}.boot-studio:not(:empty){animation:saOff 0s 3.45s both}}
 @keyframes bootMark{from{opacity:0;transform:scale(.4) rotate(-25deg)}}
-
+@keyframes saOff{99%{visibility:visible}to{opacity:0;transform:scale(1.12);visibility:hidden}}
+.boot.skip .boot-studio:not(:empty){animation:saOff .3s .1s ease-in both}
+@media (prefers-reduced-motion:reduce){.sa-in,.sa-lock{animation:none}.sa-hit{display:none}}
 .boot-load{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
   background:linear-gradient(#0a8fa3 0%,#35bdb2 34%,#ffe7a0 64%,#ffc04a 100%)}
-.boot-sun{position:absolute;left:50%;top:58%;width:220vmax;height:220vmax;margin:-110vmax;background:radial-gradient(circle,#fff6d0 0 8vmax,transparent 8.3vmax),repeating-conic-gradient(rgba(255,246,208,.34) 0 7.5deg,transparent 7.5deg 15deg);animation:pzTurn 90s linear infinite}
+/* Drawn, not a gradient: gradient rays have jagged edges. Just big enough to reach the corners as it turns, or a phone draws it coarsely */
+.boot-sun{position:absolute;left:50%;top:58%;width:130vmax;height:130vmax;margin:-65vmax;animation:pzTurn 90s linear infinite}
 .boot-sky>.flags{position:absolute;left:0;top:var(--safe-t);width:100%;height:min(16vw,76px)}
 .boot-sky,.boot-sky>svg.city{position:absolute;inset:0;width:100%;height:100%}
 .boot-sky>svg.city{top:auto;bottom:128px;height:52%;overflow:visible}
@@ -2149,7 +2094,7 @@ body:has(.dash-btn.lesson) .run-hint{z-index:31;font-size:17px;padding:10px 18px
 @keyframes logoBeat{to{stroke-dashoffset:-100}}
 .boot-score{position:relative;z-index:2;margin:14px 0 0;padding:7px 14px;border-radius:99px;font:800 15px/1.2 var(--font);color:#fff6df;background:#1b7781;pointer-events:none}
 .boot-foot{position:relative;z-index:2;pointer-events:none;margin-top:auto;box-sizing:border-box;width:100%;padding:26px max(22px,calc(50% - 260px)) calc(18px + var(--safe-b));background:var(--strip) 0 0/auto 12px repeat-x,linear-gradient(#1b7781,#0f3f44)}
-.boot-bar{position:relative;height:24px;margin-top:44px;border-radius:8px;border:3px solid #092427;background:repeating-linear-gradient(90deg,rgba(255,246,223,.5) 0 16px,transparent 16px 32px) 0 50%/100% 3px no-repeat,#3b3440}
+.boot-bar{position:relative;height:24px;margin-top:58px;border-radius:8px;border:3px solid #092427;background:repeating-linear-gradient(90deg,rgba(255,246,223,.5) 0 16px,transparent 16px 32px) 0 50%/100% 3px no-repeat,#3b3440}
 .boot-bar i{display:block;height:100%;width:100%;border-radius:4px;background:linear-gradient(#ffe27a,#f59e0b);clip-path:inset(0 calc(100% - var(--p,0%)) 0 0 round 4px);transition:clip-path .35s}
 .boot-bar span{position:absolute;bottom:4px;left:clamp(26px,var(--p,0%),calc(100% - 26px));width:72px;margin-left:-36px;transition:left .35s;animation:bootDrive .22s ease-in-out infinite alternate}
 .boot-bar img{display:block;width:100%;height:auto;transform:scaleX(-1)}
@@ -2213,6 +2158,15 @@ body:has(.dash-btn.lesson) .run-hint{z-index:31;font-size:17px;padding:10px 18px
 .pz-rays{position:absolute;inset:-60%;z-index:-1;background:repeating-conic-gradient(var(--c) 0 12deg,transparent 12deg 24deg);opacity:.4;-webkit-mask:radial-gradient(circle,#000,transparent 55%);mask:radial-gradient(circle,#000,transparent 55%);animation:pzTurn 26s linear infinite}
 @keyframes pzTurn{to{transform:rotate(1turn)}}
 .prize.open .box-pic .shut{opacity:0}.prize.open .box-pic .open{opacity:1}
+/* Chests caught in a run */
+.pz-head,.pz-foot{z-index:1;display:grid;justify-items:center;gap:8px;text-align:center;color:#fff3cf;font:800 16px/1.2 var(--font)}
+.pz-head{align-self:start;margin-top:calc(9vh + var(--safe-t))}.pz-head b{font:900 min(8vw,34px)/1.05 var(--font);color:#ffe27a;-webkit-text-stroke:6px #092427;paint-order:stroke fill}
+.pz-foot{align-self:end;margin-bottom:calc(8vh + var(--safe-b))}.pz-foot .sh-buy{flex:none;width:230px;min-height:58px;font-size:20px;animation:bootBeat .9s ease-in-out infinite}
+.pz-foot .pz-all{padding:10px 18px;border:0;background:none;color:#fff3cf;font:800 15px/1.2 var(--font);text-decoration:underline;cursor:pointer}
+.prize.chests .pz-box{animation-duration:.5s}.prize.open .pz-foot{display:none}
+.pz-list{display:grid;gap:8px;margin:0;padding:0;list-style:none;font:800 19px/1.2 var(--font);color:#fff3cf}.pz-list li{display:flex;align-items:center;gap:10px}
+.prize.all .pz-box,.prize.all .pz-head{visibility:hidden}
+@media (max-height:600px){.pz-head{margin-top:calc(8px + var(--safe-t))}.pz-foot{margin-bottom:calc(10px + var(--safe-b))}.pz-box img{width:150px;height:150px}}
 .pz-coins{position:relative;width:0;height:0}
 .pz-coins i{position:absolute;opacity:0}
 .prize.open .pz-coins i{animation:pzCoin 1.3s var(--d) cubic-bezier(.2,.7,.5,1) both}
@@ -2315,6 +2269,12 @@ body:has(.dash-btn.lesson) .run-hint{z-index:31;font-size:17px;padding:10px 18px
 #btn-daily img{animation:kiteSway .8s ease-in-out infinite alternate}
 @media (prefers-reduced-motion:reduce){.home-sky{display:none}.ss-graffiti-wrap .logo,.ss-cta-wrap,.ss-play-hero::after,#btn-daily img,.screen-home :is(.ss-side-left>*,.ss-side-right>*,.ss-nb-tile){animation:none!important}}
 /* Results */
+.res-catch{display:grid;gap:9px;padding:12px;border-radius:16px;background:linear-gradient(180deg,#fff6df,#ffe7b5);box-shadow:0 3px 0 #c98a2b;color:#4b2a26}
+.res-catch[hidden]{display:none}#res-catch h3{color:#4b2a26;text-shadow:none;display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0;font:900 16px/1.1 var(--font)}.res-catch h3 small{font:700 11px/1.2 var(--font);color:#7a5547}
+.res-catch ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.res-catch li{display:grid;grid-template-columns:36px 1fr;align-items:center;gap:1px 6px;padding:7px;border-radius:12px;background:rgba(255,255,255,.75);font:700 11px/1.15 var(--font)}
+.res-catch img{grid-row:span 2;width:36px;height:36px}.res-catch b{font:900 19px/1 var(--font);color:#0a6b45}
+.res-catch i{grid-column:1/-1;height:7px;margin-top:5px;border-radius:9px;background:linear-gradient(90deg,#f59e0b,#ffc931) 0 0/var(--p) 100% no-repeat,#d9c19a}.res-catch small{grid-column:1/-1;font:700 10px/1.2 var(--font);color:#7a5547}
 #screen-results .result-main{background:repeating-conic-gradient(rgba(255,255,255,.14) 0 10deg,transparent 10deg 20deg),linear-gradient(#ffb52e,#e0651a)!important;box-shadow:0 6px 0 #092427!important}
 #screen-results :is(.res-stat-card,.res-medal-card,.res-next-card){background:linear-gradient(#155157,#0b3438)!important;border-color:rgba(255,210,63,.6)!important;box-shadow:0 4px 0 #092427!important}
 #screen-results .res-revive-btn{background:linear-gradient(#ff7c4d,#c84b1e)!important;border-color:#fff3cf!important;box-shadow:0 5px 0 #092427!important}

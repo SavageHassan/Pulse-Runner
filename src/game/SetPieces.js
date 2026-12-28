@@ -70,7 +70,8 @@ export function weatherAt(z, seed = 0) {
   return { rain: roll < 0.32 ? 1 : 0, smog: roll >= 0.32 && roll < 0.55 ? 1 : 0 };
 }
 
-const DISTRICTS = ['market', 'flooded', 'viaduct', 'seawall', 'surge'], DISTRICT = 6 * S;
+const DISTRICTS = ['market', 'flooded', 'viaduct', 'seawall', 'surge'];
+export const DISTRICT = 6 * S;
 /** The part of Lahore at `z`: the one picked on the map first, then another every 288 m, never the same twice running. */
 export function districtAt(z, seed = 0, first = 'market') {
   let at = first;

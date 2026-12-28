@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildWaterMat } from './Mirror.js';
 import { surfaceDetail } from './SurfaceDetail.js';
 import { ART_ASSETS } from './ArtAssets.js';
 
@@ -656,12 +657,17 @@ export function getLahoreAssets() {
     new THREE.MeshStandardMaterial({ map: buildPakRoadSignTex('CANAL VIEW  ↑', 'نہر کنارے سڑک', 'GULBERG  1.2 KM'), roughness: 0.38 })
   ];
 
+  // Emissive maps: the lettering itself lights up at dusk (Environment turns `nightSigns` up)
+  const nightSigns = [...signs, ...neonCafes, ...shopFascias, ...pakRoadSigns];
+  for (const m of nightSigns) { m.emissiveMap = m.map; m.emissive.setHex(0xffffff); m.emissiveIntensity = 0; }
+  const canalWater = buildWaterMat();
+
   const charDetail = { clothBumpTex, punjabBandTex, pakBadgeTex, ajrakTex };
 
   cached = {
     facades, haveliArt, truckArt, trainArt, flyingCarpet, skylineArt, railTrack,
     anarkaliArt, mallGpoArt, coinFace, signs, awnings, neonCafes, road, roadCrosswalk,
-    sidewalk, goldCoin, shopFascias, pakRoadSigns, charDetail
+    sidewalk, goldCoin, shopFascias, pakRoadSigns, nightSigns, canalWater, charDetail
   };
   return cached;
 }

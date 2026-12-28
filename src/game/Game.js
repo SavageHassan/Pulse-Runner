@@ -1,7 +1,7 @@
 import { HEADINGS, shortestAngleDelta, localToWorld } from './DirectionSystem.js';
 import { LAHORE_NODES } from '../world/LahoreMap.js';
 import * as THREE from 'three';
-import { surfaceOrigin } from '../world/SurfaceDetail.js';
+import { surfaceFrame } from '../world/SurfaceDetail.js';
 import { BEATS, CONFIG, LANE_X, beatForDistance } from '../core/Config.js';
 import { bus } from '../core/EventBus.js';
 import { log } from '../core/Log.js';
@@ -11,6 +11,8 @@ import { InputManager, ACTIONS } from '../input/InputManager.js';
 import { buildMaterials, setHighContrast } from '../world/Materials.js';
 import { Environment } from '../world/Environment.js';
 import { PostFX } from '../world/PostFX.js';
+import { Mirror } from '../world/Mirror.js';
+import { getLahoreAssets } from '../world/LahoreTextures.js';
 import { VFX } from '../world/VFX.js';
 import { Character3D } from '../world/Character3D.js';
 import { Animal3D } from '../world/Animal3D.js';
@@ -40,21 +42,26 @@ import { FAR, Mob } from './Mob.js';
 import { DIVE, FALL_TIME, STANCES, beatPace, divesNow, findBlock, meetOfficer, officerFall } from './RoadBlock.js';
 import { buildGoody } from '../world/Goodies.js';
 import { Chaser } from './Chaser.js';
+import { MEDALS } from '../progression/ProgressionConfig.js';
 import { PowerupState, POWERUPS, upgradeCost, CHIRAGS } from './Powerups.js';
 import { KIT } from '../world/WorldKit.js';
 import { evaluateUnlocks, cosmeticById, characterMeta } from './Cosmetics.js';
 import { buildPatang, paintPatang, patangPicture } from '../world/Patang.js';
-import { BOOSTS, PAINTS, buyBoost, buySkip, openBox, pick, stock } from './Shop.js';
+import { LIMIT, STREETS, countStreet, streetOf } from './Streets.js';
+import { BOOSTS, PAINTS, buyBoost, buySkip, openBox, openChest, pick } from './Shop.js';
 import { Pieces } from './Pieces.js';
-import { dayNo, daySeed, districtAt, pieceAt, weatherAt } from './SetPieces.js';
+import { dayNo, daySeed, pieceAt, weatherAt } from './SetPieces.js';
 import { STANCE, livingPose } from '../world/Stances.js';
 import { AudioManager, bumpSound } from '../audio/AudioManager.js';
 import { UI } from '../ui/UI.js';
 import { t } from '../ui/i18n.js';
 import { hillY, rollHills, seedHills } from '../world/Hills.js';
+import { CENTRE, RADIUS, swing } from './turns.js';
 import { ProgressionManager } from '../progression/ProgressionManager.js';
 
 export const STATE = { BOOT: 'boot', HOME: 'home', TUTORIAL: 'tutorial', RUN: 'run', PAUSE: 'pause', RESULTS: 'results' };
+
+const _frame = new THREE.Matrix3(), _eye = new THREE.Vector3();
 
 export class Game {
   constructor(canvas) {
@@ -93,6 +100,7 @@ export class Game {
     this._showMissions();
     this.ui.show('home');
     this.state = STATE.HOME;
+    this._fitRatio();
     this.courier.setState('pose');
     if (this.warden) { this.warden.root.visible = false; this.warden.root.position.set(0, 0, -14); }
     if (this.pursuer) { this.pursuer.root.visible = false; this.pursuer.root.position.set(0, 0, -15); }
@@ -171,6 +179,8 @@ export class Game {
   /** The first tap of the session: sound may start now, and the menu tune with it. */
   welcome() {
     this._welcomed = true;
+    this.frameTimes.length = 0;
+    this._welcomed = true;
     this._wakeSound();
   }
 
@@ -188,7 +198,7 @@ export class Game {
     this.audio.unlock().catch(() => {});   // must happen inside the tap
     if (!this._allIn) {
       this.ui.toast(t('toast.loading'), 'ghost');
-      await Promise.race([this.ready, new Promise((r) => setTimeout(r, 30000))]);
+      await this.ready;
     }
     this._waiting = false;
     if (this.state !== STATE.RUN) this.startRun();
@@ -197,7 +207,14 @@ export class Game {
   /** A phone is held close and has few pixels to fill, so it is drawn finer than a desktop window. */
   _pixelRatio(q) {
     const phone = Math.min(screen.width, screen.height) < 500;
+    // The menu holds still and close, so it gets every pixel of the screen; a run needs the speed more
+    if (phone && this.state === STATE.HOME && q !== CONFIG.quality.low && !this._menuSlow) return Math.min(devicePixelRatio, 3);
     return Math.min(globalThis.devicePixelRatio || 1, phone ? q.phoneRatioCap : q.pixelRatioCap);
+  }
+
+  _fitRatio() {
+    const want = this._pixelRatio(this.quality);
+    if (this.renderer.getPixelRatio() !== want) { this.renderer.setPixelRatio(want); this.resize(); }
   }
 
   _resolveQuality() {
@@ -224,6 +241,12 @@ export class Game {
     this.camRig.add(this.camera);
     this.env = new Environment(this.scene, this.materials, this.quality, this.renderer);
     this.post = this.isSoftwareGl ? null : new PostFX(this.renderer, this.scene, this.camera, this.quality);
+    if (this.post) {
+      const { road, roadCrosswalk, canalWater } = getLahoreAssets();
+      this.mirror = new Mirror(this.renderer, this.scene, this.camera);
+      this.mirror.surfaces.push(road, roadCrosswalk, canalWater);
+      this.mirror.hidden.push(this.env.sky, this.env.ground, this.env.rain.group, ...(this.env.spray ? [this.env.spray] : []));
+    }
     try {
       const maxAniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy?.() || 4);
       const texList = [
@@ -495,32 +518,7 @@ export class Game {
   _wire() {
     const on = (e, fn) => this.bus.on(e, fn);
     on('sfx', (name) => this.audio.playSfx(name));
-    on('commitTurn', ({ seg, dir, auto }) => {
-      if (!seg || seg.decided) return;
-      const curNode = LAHORE_NODES[this.mapNode] || LAHORE_NODES.junction;
-      const wentLeft = dir === 'left';
-      const nextId = wentLeft ? curNode.left : curNode.right;
-      const nextNode = LAHORE_NODES[nextId] || curNode;
-      this.mapNode = nextNode.id;
-      this.mapVisited.add(nextNode.id);
-      this._markRoadDiscovered?.(nextNode.id);
-      this.track.overrideBeat = nextNode.beat;
-      const frame = this.track.commitTurn(seg, dir);
-      this.runner.setTurnFrame(frame.newHeading, frame.originX, frame.originZ, frame.zStart);
-      this.track.ensureAhead(this.runner.z, this.runner.speed, 4);
-      this.turnSweepT = 0.28;
-      this.turnSweepDir = wentLeft ? 1 : -1;
-      const targetYaw = HEADINGS[frame.newHeading & 3].yaw;
-      this.cameraYaw = (this.cameraYaw ?? 0) + shortestAngleDelta(this.cameraYaw ?? 0, targetYaw) * 0.42;
-      const tag = auto === 'jetpack' ? 'AUTO-TURN:' : auto === 'shield' ? 'SHIELD TURN:' : (wentLeft ? 'LEFT:' : 'RIGHT:');
-      this.ui.arcadePop?.(`${tag} ${nextNode.name.toUpperCase()}!`, 'combo');
-      this.ui.setHud?.({ beat: nextNode.name.toUpperCase() });
-      this.ui.updateMiniMap?.(this.mapNode, this.mapVisited, frame.newHeading);
-      const _pr = this._runnerPronouns();
-      this.ui.showOfficerCallout?.(`CHACHA RASHEED: "ALL CHACHAS! ${nextNode.name.toUpperCase()}. INTERCEPT ${_pr.obj}!"`);
-      this._triggerFlankOfficer('turn', wentLeft ? -1 : 1, `CHACHA: "ROK RAHA HOON! BLOCKING ${nextNode.short.toUpperCase()}!"`);
-      this.bus.emit('sfx', 'fork');
-    });
+    on('turn', () => this._turnCorner());
 
     on('ui:map', () => this._openCityMap());
     on('ui:play', () => {
@@ -592,6 +590,7 @@ export class Game {
       this._haptic(8);
     });
     on('obstacleDodged', (evt) => {
+      this._streetDid(evt.how);
       if (evt.how === 'over') this.profile.taught.jump = true;
       if (evt.how === 'under') this.profile.taught.slide = true;
       this.progression?.handleEvent('OBSTACLE_DODGED', { timeSec: evt?.timeSec });
@@ -603,8 +602,8 @@ export class Game {
       this.accumScore += pts;
       this.runSnatches++;
       this.runCoins = (this.runCoins || 0) + (item.coins || 5);
+      this._streetDid('snack');
       this.progression?.handleEvent('SPECIAL_COLLECTIBLE', { kind: 'stall_snatch' });
-      this.chaseHeat = Math.min(7.0, (this.chaseHeat || 0) + 4.5);
       this.chaser.penalise(2.2);
       this.bus.emit('sfx', 'powerup');
       this.vfx?.snatchBurst(this.runner.worldX + (sideSign || 0) * 1.0, this.runner.y + 0.9, this.runner.worldZ, item.color || 0xfbbf24);
@@ -750,29 +749,9 @@ export class Game {
       this.progression?.handleEvent('SPECIAL_COLLECTIBLE', { kind: 'mystery_box' });
       this.vfx?.powerBurst(this.runner.worldX, this.runner.y + 0.8, this.runner.worldZ, 0xf59e0b);
       this.runMysteryBoxes = (this.runMysteryBoxes || 0) + 1;
-      const roll = Math.random();
-      // Only power-ups he can use right now; with none left the box pays coins
-      const kinds = ['magnet', 'sneakers', 'patang', 'double'].filter((k) => this.power.adds(k));
-      if (roll < 0.55 || (roll >= 0.85 && !kinds.length)) {
-        const amt = 100 + Math.floor(Math.random() * 151);
-        this.profile.coins = (this.profile.coins || 0) + amt;
-        this.runMysteryBoxLoot.push(`+${amt} Coins`);
-        this.ui.arcadePop?.(`TRUCK-ART BOX: +${amt} COINS!`, 'gold');
-      } else if (roll < 0.75) {   // kept for the start of the next run
-        const id = ['ride', 'shield', 'trap', 'score', 'head'][Math.floor(Math.random() * 5)], { name } = BOOSTS[id];
-        stock(this.profile, { [id]: 1 });
-        this.runMysteryBoxLoot.push(`+1 ${name}`);
-        this.ui.arcadePop?.(`TRUCK-ART BOX: +1 ${name.toUpperCase()}!`, 'cyan');
-      } else if (roll < 0.85) {
-        this.profile.revives = (this.profile.revives || 0) + 1;
-        this.runMysteryBoxLoot.push('+1 Revive');
-        this.ui.arcadePop?.('TRUCK-ART BOX: +1 REVIVE!', 'cyan');
-      } else {
-        const k = kinds[Math.floor(Math.random() * kinds.length)];
-        this.power.grant(k);
-        this.runMysteryBoxLoot.push(`${POWERUPS[k]?.name || k} Boost`);
-        this.ui.arcadePop?.(`TRUCK-ART BOX: FREE ${(POWERUPS[k]?.name || k).toUpperCase()}!`, 'good');
-      }
+      this.profile.chests = Math.min(99, this.profile.chests + (streetOf(this.mapNode)?.[1].did === 'chest' ? 2 : 1));
+      this.ui.arcadePop?.(this.runMysteryBoxes > 1 ? `CHEST ×${this.runMysteryBoxes}!` : 'CHEST CAUGHT!', 'gold');
+      this._streetDid('chest');
       this.store.save();
     });
     on('ui:dash', () => this._fireDash());
@@ -824,6 +803,7 @@ export class Game {
     });
     on('stumble', ({ kind, cell } = {}) => {
       this._trip = { t: 0, kind, side: Math.sign(LANE_X[this.runner.targetLane] - this.runner.x) || 1 };
+      this.chaseHeat = 3;   // seconds they are in view; the meter keeps showing the danger after that
       this.track.crowdShock = 1.4;
       this.progression?.handleEvent('STUMBLE_OR_CRASH', { kind: 'stumble' });
       this.bus.emit('sfx', bumpSound(cell));
@@ -1069,7 +1049,7 @@ export class Game {
     this._crashStartZ = 0;
     this._crashStartY = 0;
     if (this._arrestCuffs) this._arrestCuffs.visible = false;
-    const yaw = HEADINGS[this.runner.heading & 3].yaw;
+    const yaw = this.runner.yaw;
     this.runnerVisualYaw = yaw;
     this.courier.root.rotation.set(0, yaw, 0);
     if (this.courier.tilt) {
@@ -1232,7 +1212,8 @@ export class Game {
     this.accumScore = 0;
     this.runWordHuntMultiplier = 1;
     this.runMysteryBoxes = 0;
-    this.runMysteryBoxLoot = [];
+    this.runStreets = {};
+    this._challanFor = false; this._sabeel = false;
     this.shake = 0;
     this.crashAt = 0;
     this.outroT = 0; this._arrestLight.intensity = 0;
@@ -1333,11 +1314,12 @@ export class Game {
     this.mapVisited = new Set([this.mapNode]);
     this._markRoadDiscovered?.(this.mapNode);
     this.track.overrideBeat = (LAHORE_NODES[this.mapNode]?.beat) || null;
-    this.turnSweepT = 0;
+    this._flatUntil = -999;
+    this.track.rickshawRoad = () => streetOf(this.mapNode)?.[1].did === 'speeding';
+    this.track.roadAt = (dir) => LAHORE_NODES[this._roadTo(dir)].beat;
     this.cameraYaw = 0;
     this.runnerVisualYaw = 0;
     this.chaseTrail = [];
-    this.turnSweepDir = 0;
     this.ui.updateMiniMap?.(this.mapNode, this.mapVisited, this.runner.heading);
     this.pursuerBack = 2.15;
     this.ui.showGame();
@@ -1345,6 +1327,7 @@ export class Game {
     this.input.setEnabled(true);
     this.audio.startMusic();
     this.state = STATE.RUN;
+    this._fitRatio();
     this.runActive = true;
     this.power.setUpgrades(this.profile.upgrades);
     this.introT = 0;
@@ -1382,6 +1365,22 @@ export class Game {
     this.input.setEnabled(true);
     this.state = STATE.RUN;
     this._tickAt = null;
+  }
+
+  /** What is worth showing off from a run, each with how far it is to the next badge for it. */
+  _catches(run, powerups) {
+    const all = this.progression?.getSnapshot().state || {};
+    return [
+      ['boxtruck.webp', run.mysteryBoxes, 'chests', 'total_mysteryBoxes'], ['chirag.webp', run.chirags, 'genie lamps'], ['scroll.webp', run.words, 'words', 'total_words'],
+      ['star.webp', run.letters, 'letters', 'total_letters'], ['bolt.webp', powerups, 'power-ups', 'totalPowerUpsUsed'], ['shop.svg', run.snatches, 'snacks', 'total_snatches'],
+      ['cap.webp', run.caps, 'Chacha caps', 'total_caps'], ['patang.webp', run.traps, 'Chachas kited', 'total_traps']
+    ].filter(([, n]) => n > 0).map(([icon, n, name, stat]) => {
+      const tiers = MEDALS.find((m) => m.stat === stat && m.mode === 'lifetime')?.tiers, have = all[stat] || 0;
+      return { icon, n, name, have, need: (tiers?.find((x) => x.target > have) || tiers?.at(-1))?.target };
+    }).concat(Object.entries(this.runStreets).map(([id, n]) => {
+      const s = STREETS[id], have = Math.min(this.profile.streets[id], s.need);
+      return { icon: s.icon, n, name: s.unit, have, need: s.need };
+    }));
   }
 
   /** What this run has done so far, by the names goals and missions use. */
@@ -1425,6 +1424,7 @@ export class Game {
 
   goHome() {
     this.state = STATE.HOME;
+    this._fitRatio();
     this.pieces.reset();
     this.env.setBeat('flooded');   // the menu is always at golden hour
     this.playerBeat = null;
@@ -1562,9 +1562,7 @@ export class Game {
     const notes = [];
     notes.push(t('res.surgeClosest', { v: Math.round(this.chaser.closest) }));
     if (earnedCoins > caps) notes.push(`Coins banked: ${earnedCoins.toLocaleString()} (street snatches and badge bonus included)`);
-    if (collected) notes.push(t('res.powerups', { v: collected }));
     if (dashesFired) notes.push(t('res.dashes', { v: dashesFired }));
-    if (this.runMysteryBoxes) notes.push(`Truck-Art Mystery Boxes opened: ${this.runMysteryBoxes} (${this.runMysteryBoxLoot.join(', ')})`);
     const beat = beatForDistance(distance);
     notes.push(t('res.beat', { v: beat.name }));
     if (reason === 'crash' && this.runner.crashKind) {
@@ -1577,7 +1575,6 @@ export class Game {
     if (dailyNote) notes.unshift(dailyNote);
     if (this.pieces.cuts) notes.push(`Kites cut: ${this.pieces.cuts}`);
     if (this.pieces.chases) notes.push(`Chacha outridden: ${this.pieces.chases}`);
-    if (this.runWords) notes.push(`Words spelled: ${this.runWords}`);
     for (const g of completed) notes.push(`${t('toast.goal')}: ${g.text} (${g.reward} coins to claim)`);
     for (const id of fresh) notes.push(`${t('toast.unlock')}: ${cosmeticById(id).name}`);
     if (this.store.volatile) notes.push(t('notice.storageReadonly'));
@@ -1607,32 +1604,39 @@ export class Game {
     else if (progressionSummary?.newMedals?.length) this.bus.emit('sfx', 'medalUnlock');
     else if (progressionSummary?.newAchievements?.length) this.bus.emit('sfx', 'achievementUnlock');
 
-    try {
-      this.ui.showResults({
-        score: Math.floor(this.accumScore),
-        distance,
-        capsules: caps,
-        best: stats.bestScore,
-        isPB,
-        notes,
-        beatName: beat.name,
-        crashKind: reason === 'crash' ? (this.runner.crashKind || 'caught') : reason,
-        profile: this.profile,
-        progressionSummary,
-        progressionSnap
-      });
-    } catch (err) {
-      log.error('showResults failed — forcing results screen', err);
-      this.ui.show('results');
-    }
-    if (this.profile.player.name) submitScore(this.profile, { score, distance, daily: this.daily }).then((r) => this.ui.setOnlineRank(r?.day ?? r?.week, r?.day != null)).catch(() => {});
-    if (progressionSummary?.rankUps?.length && this.ui.showRankUps) {
-      setTimeout(() => {
-        if (this.state === STATE.RESULTS) {
-          this.ui.showRankUps(progressionSummary.rankUps, progressionSummary.rankProgress, this.progression.getSnapshot());
-        }
-      }, 680);
-    }
+    const rank = this.profile.player.name ? submitScore(this.profile, { score, distance, daily: this.daily }).catch(() => null) : null;
+    const results = () => {
+      try {
+        this.ui.showResults({
+          score: Math.floor(this.accumScore),
+          distance,
+          capsules: caps,
+          best: stats.bestScore,
+          isPB,
+          notes,
+          catches: this._catches(runStats, collected),
+          beatName: beat.name,
+          crashKind: reason === 'crash' ? (this.runner.crashKind || 'caught') : reason,
+          profile: this.profile,
+          progressionSummary,
+          progressionSnap
+        });
+      } catch (err) {
+        log.error('showResults failed — forcing results screen', err);
+        this.ui.show('results');
+      }
+      rank?.then((r) => { if (r) this.ui.setOnlineRank(r.day ?? r.week, r.day != null); });
+      if (progressionSummary?.rankUps?.length && this.ui.showRankUps) {
+        setTimeout(() => {
+          if (this.state === STATE.RESULTS) {
+            this.ui.showRankUps(progressionSummary.rankUps, progressionSummary.rankProgress, this.progression.getSnapshot());
+          }
+        }, 680);
+      }
+    };
+    // Chests first, as one treat before the numbers. What is in them is already in the save by the time it is shown
+    if (this.profile.chests) this.ui.showChests(this.profile.chests, () => { const prize = openChest(this.profile); this.store.saveNow(); return prize; }, results);
+    else results();
     try { this.ui.renderGoals(this.goals, (g) => this._claimGoal(g)); } catch {}
     this.power.setUpgrades(this.profile.upgrades);
     log.info('run ended', { reason, score, distance: Math.round(distance), isPB, ghostSaved });
@@ -1666,13 +1670,86 @@ export class Game {
   }
 
   /** District beat at the courier's position drives HUD, lighting and set pieces. */
+  /** The chowk a side road leads to, by the map. */
+  _roadTo(dir) { return LAHORE_NODES[this.mapNode][dir > 0 ? 'left' : 'right']; }
+
+  /** Round the corner: everything standing in the street swings with the city, and the camera and the sun come after. */
+  _turnCorner() {
+    const { cx, cz, dir } = this.track.turn(), r = this.runner, node = LAHORE_NODES[this._roadTo(dir)], quarter = dir * Math.PI / 2;
+    this._dropBlock();
+    // The stains on the asphalt stay where they are: back from the new place to the old one
+    surfaceFrame.multiply(_frame.set(0, dir, cx - dir * cz, -dir, 0, cz + dir * cx, 0, 0, 1));
+    for (const o of this._loose()) { swing(o.position, cx, cz, dir); o.rotation.y -= quarter; }
+    for (const pt of this.chaseTrail) { swing(pt, cx, cz, dir); pt.yaw -= quarter; }
+    for (const p of this.vfx?.particles || []) {
+      swing(p, cx, cz, dir);
+      [p.vx, p.vz] = [-dir * p.vz, dir * p.vx];
+    }
+    for (const o of [this.warden, this.pursuer]) if (o?._off) swing(o._off, 0, 0, dir);
+    this.cameraYaw = (this.cameraYaw || 0) - quarter;
+    this.runnerVisualYaw = (this.runnerVisualYaw || 0) - quarter;
+    this._flatUntil = r.z;
+    this._skyCoinsUntil = 0;
+    this.mapNode = node.id;
+    this.mapVisited.add(node.id);
+    this._markRoadDiscovered(node.id);
+    this.ui.updateMiniMap?.(this.mapNode, this.mapVisited, 0);
+    this.ui.arcadePop?.(node.name.toUpperCase(), 'combo');
+    this.playerBeat = null;   // the street and its light are the new road's
+    this.bus.emit('sfx', 'fork');
+    this._haptic([14]);
+    this._greetStreet();
+    if (node.id === 'data' && !this._sabeel) {   // the sabeels outside Data Darbar give milk to everyone
+      this._sabeel = true;
+      this.power.grant('shield');
+      this.ui.toast('FREE DOODH! YOU GOT A SHIELD', 'good');
+    }
+  }
+
+  _greetStreet() {
+    const s = streetOf(this.mapNode)?.[1];
+    if (s) this.ui.toast(s.greet, 'gold');
+  }
+
+  /** Something was done that may be what this street is known for: it pays, and counts towards the street's paint. */
+  _streetDid(what) {
+    const [id, s] = streetOf(this.mapNode) || [];
+    if (s?.did !== what || this.state !== STATE.RUN) return false;
+    this.runCoins = Math.max(-this.runner.stats.capsules, this.runCoins + s.coins);   // a fine never costs more than this run made
+    this.runStreets[id] = (this.runStreets[id] || 0) + 1;
+    if (s.pop) this.ui.arcadePop?.(s.pop, 'gold');
+    if (countStreet(this.profile, id)) {
+      this.ui.toast(`${PAINTS[id].name.toUpperCase()} RIDE PAINT WON!`, 'gold');
+      this.bus.emit('sfx', 'rewardUnlock');
+    }
+    this.store.save();
+    return true;
+  }
+
+  /** One challan a ride, a moment after it sets off. */
+  _speedCamera() {
+    if (!this.power.rickshaw) { this._challanFor = false; return; }
+    if (this._challanFor || this.power.timers.rickshaw > this.power._dur('rickshaw') - 1.2 || !this._streetDid('speeding')) return;
+    this._challanFor = true;
+    const kmh = Math.max(LIMIT + 7, Math.round(this.runner.speed * 3.6)), jokes = [
+      `${kmh} IN A ${LIMIT} ZONE! THIS IS A RICKSHAW, NOT A JET!`, `SMILE FOR THE CAMERA! ${kmh} KM/H!`, `${kmh} KM/H? EVEN MY BIKE CAN'T DO THAT!`, 'LICENCE? HELMET? BRAKES? ANYTHING?'];
+    this.ui.arcadePop?.(`CHALLAN! ${kmh} KM/H -50`, 'gold');
+    this.ui.showOfficerCallout?.(jokes[this.profile.streets.challan % jokes.length], 'TRAFFIC CHACHA');
+    this.audio.playSfx('whistle', 0.1);
+  }
+
+  /** Whatever stands in the scene by itself and has to come along when the street is moved under it. */
+  _loose() {
+    return [this.flankOfficer?.root, this.warden?.root, this.pursuer?.root, this._blockMark, this._blockArrow, this._loot?.obj, this._cutKite, this.camRig, this.courier.root, this.ghostCourier.root].filter(Boolean);
+  }
+
   _syncBeat(z) {
-    const id = districtAt(z, this.seed, LAHORE_NODES[this.mapNode]?.beat);
+    const id = this.track.districtOf(z);
     if (id === this.playerBeat) return;
     const beat = BEATS.find((b) => b.id === id);
     this.playerBeat = beat.id;
     const _activeNode = LAHORE_NODES[this.mapNode];
-    this.ui.setHud({ beat: (z < 288 && _activeNode ? _activeNode.name : beat.name).toUpperCase() });
+    this.ui.setHud({ beat: (_activeNode?.name || beat.name).toUpperCase() });
     this.env.setBeat(beat.id);
     if (this.state === STATE.RUN) {
       this.progression?.handleEvent('LANDMARK_REACHED', { nodeId: this.mapNode, beatId: beat.id });
@@ -1760,11 +1837,11 @@ export class Game {
       const threatFlash = this.state === STATE.RUN ? (this.chaser?.state.threat || 0) * 0.35 : 0;
       this.post?.update(dt, {
         speed: Math.max(0, Math.min(1, (this.runner.speed - CONFIG.run.startSpeed) / (CONFIG.run.maxSpeed - CONFIG.run.startSpeed))),
-        showcase: this.state === STATE.HOME,
         flash: Math.max(this.hitFlash, threatFlash),
         flashColor: this.hitFlash > threatFlash ? 0xff6a3d : 0x2a5f63
       });
       if (this.state === STATE.RUN && this.runner.alive && !(this.openingT > 0)) this._clearLens();
+      this.mirror?.render({ strength: Math.max(this.env.wet, this.env.shine), wet: this.env.wet, scale: this.quality.mirror, dt });
       this.post ? this.post.render() : this.renderer.render(this.scene, this.camera);
     }
   }
@@ -1811,12 +1888,11 @@ export class Game {
     if (alive && Math.hypot(runner.worldX, runner.worldZ) > 400) {
       const sx = runner.worldX, sz = runner.worldZ;
       this.track.shiftOrigin(sx, sz);
-      surfaceOrigin.x += sx; surfaceOrigin.y += sz;
+      surfaceFrame.multiply(_frame.set(1, 0, sx, 0, 1, sz, 0, 0, 1));
       runner.segOriginX -= sx; runner.segOriginZ -= sz;
       runner.worldX -= sx; runner.worldZ -= sz;
-      this.camRig.position.x -= sx; this.camRig.position.z -= sz;
-      this.courier.root.position.x -= sx; this.courier.root.position.z -= sz;
-      for (const o of [this.flankOfficer?.root, this.warden?.root, this.pursuer?.root, this._blockMark, this._blockArrow, this._loot?.obj]) if (o) { o.position.x -= sx; o.position.z -= sz; }
+      runner.lineX -= sx; runner.lineZ -= sz;
+      for (const o of this._loose()) { o.position.x -= sx; o.position.z -= sz; }
       if (this.flankState) {
         this.flankState.originX -= sx; this.flankState.originZ -= sz;
         if (typeof this.flankState.prevX === 'number') this.flankState.prevX -= sx;
@@ -1832,7 +1908,7 @@ export class Game {
       // Any move or tap cuts straight to the getaway
       if (was < HEIST.cut && this.input.take((a) => a !== ACTIONS.PAUSE)) heistT = HEIST.cut;
       this.openingT = HEIST.end - heistT;
-      if (this.openingT === 0) { runner.invulnT = 0; this._offerBoosts(); }
+      if (this.openingT === 0) { runner.invulnT = 0; this._offerBoosts(); this._greetStreet(); }
       if (heistT > HEIST.go + 0.9) this.ui.setCinematic(false);
       this._heistCues(was, heistT, dt);
     } else if (!alive && this._arrest && this.outroT > this._arrest.beats.grab + 0.3 && this.input.take((a) => a !== ACTIONS.PAUSE)) {
@@ -1849,7 +1925,7 @@ export class Game {
     this.input.pollGamepad();
 
     this.track.ensureAhead(runner.z, runner.speed, 2);
-    this.track.runnerX = runner.worldX;
+    this.track.runnerX = runner.x;
     this.track.runnerLaneX = runner.x;
     this.track.runnerSpeed = runner.speed;
     this.track.update(dt, runner.z, runner.speed, !alive);
@@ -1866,22 +1942,8 @@ export class Game {
     }
     this.ui.setSpeedLines?.(!!(this.power?.boost || this.power?.jetpack || this.power?.rickshaw || this.power?.cycle || this.power?.rushActive));
 
-    // Open 3-Way Chowk straight pass (2-way turns are committed via swipe/buffer `commitTurn`!)
-    for (const seg of []) { // Fork turns disabled: pure smooth Lahore street running
-      if (seg.openStraight) {
-        const curNode = LAHORE_NODES[this.mapNode] || LAHORE_NODES.junction;
-        this.ui.arcadePop?.(`STRAIGHT ON ${curNode.short.toUpperCase()}!`, 'good');
-        this.bus.emit('sfx', 'fork');
-      }
-    }
-    // Show upcoming Lahore Chowk Roundabout Turn Suggestions 42m ahead with live distance!
-    const nextFork = this.track.segments.find((s) => s.isFork && !s.decided && s.decisionZ > runner.z);
-    if (false && nextFork && nextFork.decisionZ - runner.z < 42) {
-      const cn = LAHORE_NODES[this.mapNode] || LAHORE_NODES.junction;
-      this.ui.setForkPrompt(Math.ceil(nextFork.decisionZ - runner.z), LAHORE_NODES[cn.left]?.short, LAHORE_NODES[cn.right]?.short, !!nextFork.isThreeWay);
-    } else {
-      this.ui.setForkPrompt(null);
-    }
+    const j = this.track.junction, toCorner = j && !j.taken ? j.z0 + CENTRE - RADIUS - runner.z : -1;
+    this.ui.setTurn(alive && toCorner > 0 && toCorner < 48 ? { dir: j.dir, name: LAHORE_NODES[this._roadTo(j.dir)].name, on: runner.wantTurn } : null);
 
     if (alive) {
       // score: distance x segment reward x any active multiplier
@@ -1901,6 +1963,7 @@ export class Game {
         });
         this.progression?.handleEvent('SPEED_UPDATED', { speed: runner.speed });
         this._checkMissions();
+        this._speedCamera();
       }
     }
 
@@ -1919,16 +1982,17 @@ export class Game {
 
     // ---- the Surge -------------------------------------------------------
     this.power.update(dt);
-    if (this.pieces.chasing || runner.deck > 0) this.chaser.grace = Math.max(this.chaser.grace || 0, 0.5);   // nobody is behind you up there
+    if (this.pieces.chasing || runner.deck > 0 || runner.turning) this.chaser.grace = Math.max(this.chaser.grace || 0, 0.5);   // nobody is behind you up there
     const surge = this.chaser.update(simDt, {
       distance: runner.z, alive: runner.alive, boosting: this.power.boost
     });
-    const trail = this.chaseTrail || [], street = runner.worldX - runner.x, newest = trail[trail.length - 1]?.dist ?? -1;
+    const trail = this.chaseTrail || [], street = runner.lineX, newest = trail[trail.length - 1]?.dist ?? -1;
     const inWay = collectArrestObstacles({ crossings: this.track.crossings(runner.z - 14, runner.z + 4), activeTrams: this.track.activeTrams, zCenter: runner.z });
-    const ran = (z) => { const q = z <= newest + 0.4 && trailAt(trail, z); return q ? q.x - street : null; };
+    const ran = (z) => { const q = z <= newest + 0.4 && trailAt(trail, z); return q ? q.lane : null; };
     this._pass = (z, x) => { const q = passBy(inWay, ran, z, x - street); q.x += street; return q; };
     this._placePursuer(dt, surge);
-    if (alive) this.mob.update(dt, runner.time, runner, trail, !!this.pieces.chasing || runner.deck > 0.3, this._pass);
+    // The robbed keep the police company, so nobody falls back through them
+    if (alive) this.mob.update(dt, runner.time, runner, trail, !!this.pieces.chasing || runner.deck > 0.3, Math.max(0, this.pursuerBack - 3.6), this._pass);
     this._updateFlankOfficer(dt);
     this.ui.setSurge(surge, runner.alive && runner.chaserHotT > 0);
     this._teach(alive && !inOpening && !this.power.jetpack);
@@ -1977,7 +2041,7 @@ export class Game {
         this.courier.update(dt, { speed: 0, mode: 'crash', lean: 0, y: runner.y, groundY: runner.deck });
       }
     } else {
-      const bodyYaw = HEADINGS[runner.heading & 3].yaw + (heist?.yaw || 0);
+      const bodyYaw = runner.yaw + (heist?.yaw || 0);
       this.runnerVisualYaw = heistT < HEIST.go && heist ? bodyYaw
         : (this.runnerVisualYaw ?? 0) + shortestAngleDelta(this.runnerVisualYaw ?? 0, bodyYaw) * (1 - Math.exp(-18 * dt));
       const wasX = this.courier.root.position.x, wasZ = this.courier.root.position.z;
@@ -1991,7 +2055,7 @@ export class Game {
       if (!this.chaseTrail) this.chaseTrail = [];
       const lastPt = this.chaseTrail[this.chaseTrail.length - 1];
       if (!lastPt || (runner.z - lastPt.dist) >= 0.4) {
-        this.chaseTrail.push({ x: runner.worldX, z: runner.worldZ, yaw: this.runnerVisualYaw, dist: runner.z, y: this.power.jetpack || runner.deck > 0 ? 0 : runner.y * HOP });
+        this.chaseTrail.push({ x: runner.worldX, z: runner.worldZ, yaw: this.runnerVisualYaw, lane: runner.x, dist: runner.z, y: this.power.jetpack || runner.deck > 0 ? 0 : runner.y * HOP });
         if (this.chaseTrail.length > 95) this.chaseTrail.shift();
       }
 
@@ -2035,11 +2099,11 @@ export class Game {
       const f = this.ghost.at(runner.time);
       if (f) {
         // It remembers metres run and place across the street: the street itself turns
-        const on = f.z - runner.segZStart, at = on >= 0 ? localToWorld(runner.segOriginX, runner.segOriginZ, runner.heading, on, f.x) : trailAt(this.chaseTrail, f.z);
+        const at = runner.roadAt(f.z, f.x);
         // Not in the opening scene, and never drawn through the runner's own body
-        this.ghostCourier.root.visible = !!at && alive && !inOpening && Math.abs(f.z - runner.z) < 60 && Math.hypot(at.x - runner.worldX, at.z - runner.worldZ) > 1.2;
-        if (at) this.ghostCourier.root.position.set(at.x, f.y, at.z);
-        this.ghostCourier.root.rotation.y = HEADINGS[runner.heading & 3].yaw;
+        this.ghostCourier.root.visible = alive && !inOpening && Math.abs(f.z - runner.z) < 60 && Math.hypot(at.x - runner.worldX, at.z - runner.worldZ) > 1.2;
+        this.ghostCourier.root.position.set(at.x, f.y, at.z);
+        this.ghostCourier.root.rotation.y = at.yaw;
         this.ghostCourier.update(dt, { speed: runner.speed, mode: ghostModeName(f.state), lean: 0, y: f.y, groundY: 0 });
         this.ui.setGhostStatus(runner.z - f.z);
       } else {
@@ -2056,9 +2120,10 @@ export class Game {
       worldZ: runner.worldZ,
       distanceZ: runner.z,
       playerZ: runner.worldZ,
+      yaw: this.cameraYaw,
       speed: runner.speed,
       ...air,
-      reducedEffects: this.quality === CONFIG.quality.low
+      camHeight: this.camera.getWorldPosition(_eye).y - hillY(_eye.z)
     });
 
     this.ui.setHud({
@@ -2307,7 +2372,7 @@ export class Game {
     this._updateArrestCuffs(act.cuffed, hit(A.beats.cuff));
 
     this.mob.gather(dt, t, ramp(t, 0, Math.max(0.8, A.beats.grab)), spot,   // round before the camera comes in
-      body.position, r.worldX - r.x);
+      body.position, r.lineX);
     const siren = ramp(t, A.beats.grab, A.beats.grab + 0.4);
     this._arrestLight.intensity = 2.8 * siren;
     this._arrestLight.color.setHex(Math.sin(t * 14) > 0 ? 0xff2a4b : 0x2563eb);
@@ -2349,13 +2414,12 @@ export class Game {
     if (this.chaseHeat > 0) this.chaseHeat = Math.max(0, this.chaseHeat - dt);
     const inIntro = (this.openingT || 0) > 0 || this.runner.time < 2.2;
     const stumbling = r.stumbleT > 0;
-    const hot = (r.chaserHotT || 0) > 0.05 || (this.chaseHeat || 0) > 0.15 || stumbling || this.mob.list.length > 0;   // the robbed keep the police company, so nobody falls back through them
+    const hot = this.chaseHeat > 0 || stumbling;
     const flying = this.power.jetpack && r.alive;
-    const wantBack = flying ? 3.6 + FAR : inOpening ? ((this.openingT || 0) > 1.85 ? 2.15 : 2.45) : stumbling ? 2.5 : hot || inIntro ? 3.6 : 3.7 + 7.7 * Math.min(1, surge.gap / CONFIG.chaser.minVisibleGap);   // on screen he is as close as the meter says
+    const wantBack = flying ? 3.6 + FAR : inOpening ? ((this.openingT || 0) > 1.85 ? 2.15 : 2.45) : stumbling ? 2.5 : hot || inIntro ? 3.6 : 3.7 + 7.7 * Math.min(1, surge.gap / 8);   // out of sight behind the camera, so a phone keeps its view of the road, until he has all but caught up
     if (this.pursuerBack == null) this.pursuerBack = 2.15;
-    const rate = flying ? 1 : stumbling ? 7.5 : (hot || inIntro ? 4.4 : 0.85);
+    const rate = flying ? 1 : stumbling ? 7.5 : (hot || inIntro ? 4.4 : 1.6);
     this.pursuerBack += (wantBack - this.pursuerBack) * (1 - Math.exp(-dt * rate));
-    if (this.mob.list.length && this.mob.away > 0.05) this.pursuerBack = 3.6 + this.mob.away;   // back from where they could not follow, all together
     const back = this.pursuerBack;
     const onScreen = back < 9.2;
     if (w) w.root.visible = onScreen;
@@ -2702,16 +2766,23 @@ export class Game {
     o.update(dt, { speed: 0, mode: 'idle', y: 0, groundY: 0, pose: { ...arms, sit: f.sit, legL: [-0.35, 0.5, 0.25], legR: [0.3, 0.6, -0.25] } });
     if (fs.t > 0.2 && fs.t < 0.9 && fs.how !== 'smash' && !late && Math.random() < dt * 24) this.vfx?.dustPuff(at.x, 0, at.z, 3);
     if (fs.t < FALL_TIME) return;
+    this._dropBlock();
+  }
+
+  /** The officer in the road, his mark and his arrow are done with. */
+  _dropBlock() {
+    if (!this.flankState) return;
     this._standOfficer();
-    o.root.visible = false;
-    fs.active = false;
+    this.flankOfficer.root.visible = false;
+    for (const o of [this._blockMark, this._blockArrow]) if (o) o.visible = false;
     this.flankState = null;
   }
 
   /** A spot clear of what stands in the road and of every car still driving down to it. */
   _findBlock() {
-    const { track, runner } = this;
-    return findBlock((a, b) => [...track.crossings(a, b), ...track.activeTrams.filter((c) => c.minZ - 3 <= b && c.z + 3 >= a)], runner.z, runner.targetLane);
+    const { track, runner } = this, j = track.junction;
+    const block = findBlock((a, b) => [...track.crossings(a, b), ...track.activeTrams.filter((c) => c.minZ - 3 <= b && c.z + 3 >= a)], runner.z, runner.targetLane);
+    return block && j && block.z > j.z0 - 30 && block.z < j.z0 + 70 ? null : block;   // a swipe there is a turn, not a dodge
   }
 
   _standOfficer() {
@@ -3066,7 +3137,7 @@ export class Game {
   /** Aims the camera on the flat, then lifts and tips it with the road. */
   _camera(dt, idle = false) {
     const r = this.runner, onRoad = this.state !== STATE.HOME && this.state !== STATE.TUTORIAL;
-    rollHills(onRoad ? r.z : 0, onRoad ? r.worldZ : 0);
+    rollHills(onRoad ? r.z : 0, onRoad ? r.lineZ : 0, Math.min(1, Math.max(0, (r.z - (this._flatUntil ?? -999) - 20) / 140)));
     this.camera.position.set(0, 0, 0);
     this._aimCamera(dt, idle);
     const eye = this.camRig.position, look = this._camLook, up = hillY(eye.z);
@@ -3170,12 +3241,11 @@ export class Game {
     const inJet = !idle && !!this.power?.jetpack;
     // Down from the carpet the camera comes with the runner, and only then goes back to its place
     const fly = this._flyCam = inJet ? 1 : idle ? 0 : Math.min(this._flyCam || 0, Math.max(0, Math.min(1, (r.y - r.deck) / 6)));
-    const targetCamYaw = idle ? 0 : HEADINGS[r.heading & 3].yaw;
+    const targetCamYaw = idle ? 0 : r.yaw;
     this.cameraYaw = (this.cameraYaw ?? 0) + shortestAngleDelta(this.cameraYaw ?? 0, targetCamYaw) * (1 - Math.exp(-16 * dt));
     const camFwdX = Math.sin(this.cameraYaw);
     const camFwdZ = Math.cos(this.cameraYaw);
-    const turnPull = (this.turnSweepT || 0) > 0 ? Math.min(1, this.turnSweepT / 0.28) * 1.6 : 0;
-    const camDist = Math.max(4.8, (inJet ? 7.2 : c.offset.z) + threat * 1.1 - turnPull);
+    const camDist = Math.max(4.8, (inJet ? 7.2 : c.offset.z) + threat * 1.1);
     let wx = 0;
     let wz = 0;
     if (idle) {
@@ -3219,18 +3289,8 @@ export class Game {
       }
     }
 
-    let turnRoll = 0;
-    let turnYawX = 0;
     if (!idle) {
-      if (this.turnSweepT > 0) {
-        this.turnSweepT = Math.max(0, this.turnSweepT - dt);
-        const p = 1 - (this.turnSweepT / 0.48);
-        const whip = Math.sin(p * Math.PI);
-        turnRoll = whip * 0.28 * (this.turnSweepDir || 1);
-        turnYawX = whip * 18.0 * (this.turnSweepDir || 1);
-        rig.position.x -= whip * 3.2 * (this.turnSweepDir || 1);
-      }
-      const wantRoll = r.lean * 0.042 + turnRoll;
+      const wantRoll = r.lean * (r.turning ? 0.1 : 0.042);
       this.camRoll = (this.camRoll || 0) + (wantRoll - (this.camRoll || 0)) * ease(8);
     } else {
       this.camRoll = 0;
@@ -3275,6 +3335,11 @@ export class Game {
       );
     }
 
+    if (this.state === STATE.HOME && this._welcomed && !this._menuSlow && avg < 40) {   // behind the loading screen it is always slow
+      this.lowFpsFor += dtRaw;
+      if (this.lowFpsFor > CONFIG.perf.lowFpsSeconds) { this._menuSlow = true; this.lowFpsFor = 0; this._fitRatio(); }
+      return;
+    }
     // The opening does not count: a stutter while things settle is not the phone's pace
     if (this.profile.settings.quality !== 'auto' || this.state !== STATE.RUN || this._rateHeld || this.openingT > 0) { this.lowFpsFor = 0; return; }
     if (avg < CONFIG.perf.lowFpsThreshold) {

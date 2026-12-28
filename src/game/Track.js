@@ -1,4 +1,4 @@
-import { deckAt, districtAt, gapRows, pieceAt } from './SetPieces.js';
+import { DISTRICT, deckAt, districtAt, gapRows, pieceAt } from './SetPieces.js';
 import { buildCot, buildRoofs, buildWashing } from '../world/SetPieceArt.js';
 import * as THREE from 'three';
 import { restVendor, updateVendor } from '../world/Vendor.js';
@@ -15,7 +15,8 @@ import { STREET } from '../world/StreetKit.js';
 import { LAHORE_SCENERY } from '../world/LahoreScenery.js';
 import { LAHORE_CROWD, onCrowdModelsReady, preloadCrowdModels } from '../world/LahoreCrowd.js';
 import { getDropInGltf } from '../world/ModelRegistry.js';
-import { HEADINGS, turnLeft, turnRight, localToWorld } from './DirectionSystem.js';
+import { CENTRE, isJunction, sideAt, swing } from './turns.js';
+import { buildCorner, buildSplitKerb } from '../world/CornerArt.js';
 import { addOutline } from '../world/Outline.js';
 
 const LANE_W = 2.3;
@@ -33,6 +34,11 @@ function outlined(obj, ratio) {
   return obj;
 }
 
+/** What a stretch of road keeps track of. The road not taken has its own, so its coins cannot be picked up from this one. */
+const LISTS = ['activeTrams', 'activeCapsules', 'activePowerups', 'activeMysteryBoxes', 'activeWordLetters', 'activeSnatches', 'animLamps', 'activeCrowd'];
+const emptyRoad = () => ({ segments: [], ...Object.fromEntries(LISTS.map((k) => [k, []])) });
+const SIDE_SEGMENTS = 2;   // how much of a side road is there before anyone turns into it
+
 const GATES = ['delhiGate', 'footbridge', 'neonArch'];
 
 /** Lamps per 48 m of street: about nine a kilometre, so five take most of one to find. */
@@ -42,7 +48,7 @@ const CHIRAG_CHANCE = 0.3, CHIRAG_GAP = 4;   // segments with none after each la
  * Streams authored segments in front of the player and recycles them behind.
  *
  * Nothing is created during a run: obstacles, props, floor tiles, capsules and
- * fork gantries all come from pools. Collision uses the authored row grid (the
+ * corners all come from pools. Collision uses the authored row grid (the
  * same data the validator proves solvable), so what the player sees and what
  * the game tests are guaranteed to agree.
  */
@@ -57,12 +63,15 @@ export class Track {
 
     this.segments = [];
     this.nextZ = -48;
-    this.heading = 0;
     this.cursorX = 0;
     this.cursorZ = -48;
     this.lastBeat = null;
     this.onBeatChange = null;
-    this.onForkSpawn = null;
+    this.junction = null;    // { z0, dir, seg } of the corner in sight
+    this.nextJunction = null;   // one laid before the corner in sight was reached; its side road waits
+    this.side = null;        // the road not taken there: ahead of a turn the side road, after it the old street
+    this.bearing = null;     // the district turned into, until the next one is due
+    this.roadAt = null;      // tells which district a side road leads to
 
     const P = (f, r, label) => new Pool(f, r, { label, warnAt: CONFIG.perf.poolWarnSize });
     const hide = (o) => { o.visible = false; this.root.remove(o); };
@@ -79,6 +88,9 @@ export class Track {
         (o) => { o.visible = true; }, 'tram'),
       capsule: P(() => new THREE.Object3D(), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'capsule'),
       kerb: P(() => this._makeKerb(), (o) => { o.visible = true; }, 'kerb'),
+      kerbSplit: P(() => buildSplitKerb(this.M), (o) => { o.visible = true; }, 'kerbSplit'),
+      cornerL: P(() => buildCorner(1), (o) => { o.visible = true; }, 'cornerL'),
+      cornerR: P(() => buildCorner(-1), (o) => { o.visible = true; }, 'cornerR'),
       pu_magnet: P(() => outlined(KIT.buildPowerup(this.M, 'magnet'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_magnet'),
       pu_shield: P(() => outlined(KIT.buildPowerup(this.M, 'shield'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_shield'),
       pu_boost: P(() => outlined(KIT.buildPowerup(this.M, 'boost'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_boost'),
@@ -90,7 +102,6 @@ export class Track {
       pu_hyper: P(() => outlined(KIT.buildPowerup(this.M, 'hyper'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_hyper'),
       pu_chirag: P(() => outlined(KIT.buildPowerup(this.M, 'chirag'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_chirag'),
       pu_patang: P(() => outlined(KIT.buildPowerup(this.M, 'patang'), 0.05), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); o.userData.core?.rotation.set(0, 0, 0); }, 'pu_patang'),
-      fork: P(() => this._makeForkGantry(), (o) => { o.visible = true; if (o.userData.armLeft) o.userData.armLeft.visible = true; if (o.userData.armRight) o.userData.armRight.visible = true; }, 'fork'),
       mysteryBox: P(() => outlined(KIT.buildMysteryBox(), 0.02), (o) => { o.visible = true; o.scale.setScalar(1); o.rotation.set(0, 0, 0); }, 'mysteryBox'),
       roofUp: P(() => buildRoofs('up'), (o) => { o.visible = true; }, 'roofUp'),
       roofDown: P(() => buildRoofs('down'), (o) => { o.visible = true; }, 'roofDown'),
@@ -174,126 +185,6 @@ export class Track {
     g.userData.kind = kind;
     // Vehicles read by their lit paint and shadow; ink edges would make them flat
     if (kind !== 'blocker') addOutline(g, { ratio: 0.03 });
-    return g;
-  }
-
-  _makeForkGantry() {
-    const g = new THREE.Group();
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x3b4859, roughness: 0.85 });
-    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-    const kerbY = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.6 });
-    const kerbB = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
-    const brickMat = new THREE.MeshStandardMaterial({ color: 0x9f3c2d, roughness: 0.72 });
-    const creamMat = new THREE.MeshStandardMaterial({ color: 0xf4e4c1, roughness: 0.68 });
-    const tealMat = new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.55 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.35, roughness: 0.3 });
-    const winGlow = new THREE.MeshBasicMaterial({ color: 0xfff3b0 });
-    const greenSign = new THREE.MeshStandardMaterial({ color: 0x0f6b3a, roughness: 0.4 });
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.4 });
-
-    // Wide 14x14m Chowk asphalt plaza connecting straight, Left (+7m), and Right (-7m) roads seamlessly
-    const plaza = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.14, 14.0), roadMat);
-    plaza.position.set(0, -0.04, 0);
-    g.add(plaza);
-
-    // TWO REAL 3D PERPENDICULAR BRANCHING LAHORE STREETS (Left +X and Right -X, 30m preview arms)
-    // Placed in separate groups so commitTurn can hide the chosen preview arm when real segments spawn at ±7m!
-    for (const side of [-1, 1]) {
-      const armGroup = new THREE.Group();
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(30, 0.14, 7.6), roadMat);
-      arm.position.set(side * 22.0, -0.04, 0);
-      armGroup.add(arm);
-
-      // Dashed white lane lines down both branching streets
-      for (let dx = 8.5; dx < 36; dx += 3.2) {
-        for (const lz of [-1.2, 1.2]) {
-          const dash = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.03, 0.14), stripeMat);
-          dash.position.set(side * dx, 0.04, lz);
-          armGroup.add(dash);
-        }
-      }
-
-      // Alternating yellow-black kerbs + brick sidewalks along both sides of the branching street
-      for (const kz of [-4.0, 4.0]) {
-        const kb = new THREE.Mesh(new THREE.BoxGeometry(30, 0.24, 0.36), kerbY);
-        kb.position.set(side * 22.0, 0.10, kz);
-        const sw = new THREE.Mesh(new THREE.BoxGeometry(30, 0.22, 2.8), creamMat);
-        sw.position.set(side * 22.0, 0.09, kz + Math.sign(kz) * 1.55);
-        armGroup.add(kb, sw);
-      }
-
-      // Real flanking Lahore shopfronts + glowing windows + striped awnings lining both branching passages!
-      for (let i = 0; i < 4; i++) {
-        const bx = side * (10.5 + i * 7.2);
-        const h = 6.2 + (i % 2) * 1.8;
-        const bMat = i % 2 === 0 ? brickMat : tealMat;
-        for (const bz of [-7.4, 7.4]) {
-          const bldg = new THREE.Mesh(new THREE.BoxGeometry(6.4, h, 3.6), bMat);
-          bldg.position.set(bx, h / 2, bz);
-          const trim = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.35, 3.8), goldMat);
-          trim.position.set(bx, h - 0.3, bz);
-          const awn = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 1.4), i % 2 === 0 ? kerbY : brickMat);
-          awn.position.set(bx, 2.8, bz - Math.sign(bz) * 2.3);
-          const win = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 0.12), winGlow);
-          win.position.set(bx, 4.3, bz - Math.sign(bz) * 1.82);
-          armGroup.add(bldg, trim, awn, win);
-        }
-      }
-      if (side === 1) g.userData.armLeft = armGroup;
-      else g.userData.armRight = armGroup;
-      g.add(armGroup);
-    }
-
-    // Pakistani Green Overhead Highway Chowk Gantry
-    for (const sx of [-4.3, 4.3]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 5.4, 8), pillarMat);
-      post.position.set(sx, 2.7, -4.4);
-      g.add(post);
-    }
-    const board = new THREE.Mesh(new THREE.BoxGeometry(9.0, 1.15, 0.26), greenSign);
-    board.position.set(0, 4.85, -4.4);
-    const border = new THREE.Mesh(new THREE.BoxGeometry(9.2, 1.28, 0.20), stripeMat);
-    border.position.set(0, 4.85, -4.38);
-    const lampL = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0x54ff9d }));
-    lampL.position.set(3.4, 4.85, -4.6);
-    const lampR = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffe04a }));
-    lampR.position.set(-3.4, 4.85, -4.6);
-    g.add(board, border, lampL, lampR);
-
-    // FULL-HEIGHT 9.5m LAHORE MUGHAL-ARCH BUILDING FACADE closing off the dead-end of 2-Way T-Junctions!
-    // (No straight road ever peeks behind it — you genuinely see a real Lahore city block facing you!)
-    const wallG = new THREE.Group();
-    const facade = new THREE.Mesh(new THREE.BoxGeometry(17.5, 9.6, 3.6), brickMat);
-    facade.position.set(0, 4.8, 6.4);
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(17.8, 1.1, 3.9), creamMat);
-    plinth.position.set(0, 0.55, 6.4);
-    const cornice = new THREE.Mesh(new THREE.BoxGeometry(18.0, 0.55, 4.0), goldMat);
-    cornice.position.set(0, 9.4, 6.4);
-    // Grand Mughal central arch & glowing jharoka windows
-    const archFrame = new THREE.Mesh(new THREE.BoxGeometry(5.6, 5.2, 0.5), creamMat);
-    archFrame.position.set(0, 3.4, 4.55);
-    const archDark = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4.2, 0.55), kerbB);
-    archDark.position.set(0, 2.9, 4.5);
-    for (const wx of [-5.6, 5.6]) {
-      const win1 = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.4, 0.2), winGlow);
-      win1.position.set(wx, 5.8, 4.58);
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 8), creamMat);
-      dome.position.set(wx, 10.2, 6.4);
-      wallG.add(win1, dome);
-    }
-    const centerDome = new THREE.Mesh(new THREE.SphereGeometry(1.8, 14, 10), goldMat);
-    centerDome.position.set(0, 10.6, 6.4);
-    // Glowing green directional turn chevrons mounted cleanly on the Mughal archway pointing LEFT & RIGHT!
-    const arrMat = new THREE.MeshBasicMaterial({ color: 0x54ff9d });
-    const arrL = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.35, 4), arrMat);
-    arrL.rotation.z = -Math.PI / 2; arrL.position.set(2.4, 2.5, 4.15);
-    const arrR = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.35, 4), arrMat);
-    arrR.rotation.z = Math.PI / 2; arrR.position.set(-2.4, 2.5, 4.15);
-    wallG.add(facade, plinth, cornice, archFrame, archDark, centerDome, arrL, arrR);
-    wallG.name = 'deadEndWall';
-
-    g.add(wallG);
-    g.userData = { lamps: [lampL, lampR], deadEndWall: wallG };
     return g;
   }
 
@@ -384,12 +275,7 @@ export class Track {
     const g = new THREE.Group();
     const k = STREET.buildKerb(this.M, { length: SEGMENT_LENGTH });
     k.position.set(-1.05, 0, 0);
-    const rail = new THREE.Group();
-    rail.visible = false;
-    const wall = new THREE.Group();
-    wall.visible = false;
-    g.add(k, rail, wall);
-    g.userData = { rail, wall };
+    g.add(k);
     return g;
   }
 
@@ -462,6 +348,8 @@ export class Track {
   }
 
   reset(startZ = 0) {
+    while (this.side) this._dropSide();
+    this.junction = this.nextJunction = this.bearing = null;
     for (const s of [...this.segments]) this._recycle(s);
     this._shuffleIdlePool('tram');
     this._shuffleIdlePool('blocker');
@@ -481,7 +369,6 @@ export class Track {
     this.animLamps.length = 0;
     this.activeCrowd.length = 0;
     this.nextZ = startZ;
-    this.heading = 0;
     this.cursorX = 0;
     this.cursorZ = startZ;
     this.lastBeat = null;
@@ -498,7 +385,8 @@ export class Track {
   ensureAhead(playerZ, speed, maxPerCall = 1) {
     const want = playerZ + CONFIG.track.aheadSegments * SEGMENT_LENGTH;
     let guard = 0;
-    while (this.nextZ < want && guard++ < maxPerCall) {
+    while ((this.nextZ < want || this.side?.todo) && guard++ < maxPerCall) {
+      if (this.side?.todo) { this._spawnSide(speed); continue; }
       const desc = this.gen.next({ distance: Math.max(0, this.nextZ), speed });
       this._spawn(desc, this.nextZ, speed);
       this.nextZ += SEGMENT_LENGTH;
@@ -506,17 +394,97 @@ export class Track {
     // recycle behind
     // The opening looks back up the street, so what is behind stays until the run is under way
     const cutoff = playerZ < 30 ? -Infinity : playerZ - CONFIG.track.behindSegments * SEGMENT_LENGTH;
+    if (this.side && !this.side.todo && playerZ > this.junction.z0 + SEGMENT_LENGTH) this._dropSide();
+    if (this.nextJunction && !this.side) {
+      this.junction = this.nextJunction;
+      this.nextJunction = null;
+      const { z0, dir } = this.junction;
+      this.side = { ...emptyRoad(), todo: SIDE_SEGMENTS, prevRows: null, bearing: { from: z0 + SEGMENT_LENGTH, beat: this.roadAt?.(dir) || 'market' } };
+    }
     for (let i = this.segments.length - 1; i >= 0; i--) {
       if (this.segments[i].zStart + SEGMENT_LENGTH < cutoff) { this._recycle(this.segments[i]); if (maxPerCall < 8) break; }
     }
   }
 
-  _spawn(desc, zStart, speed = CONFIG.run.startSpeed) {
-    const beatId = districtAt(zStart, this.gen.seed, this.overrideBeat || undefined);
+  /** The part of Lahore at `z` on the road being run. */
+  districtOf(z) {
+    const b = this.bearing;
+    if (b && z >= b.from && Math.floor(z / DISTRICT) === Math.floor(b.from / DISTRICT)) return b.beat;
+    return districtAt(z, this.gen.seed + (b ? b.from : 0), this.overrideBeat || undefined);
+  }
+
+  /** Run `fn` with the other road's segments and lists in place of this one's. */
+  _onSide(fn) {
+    const mine = {};
+    for (const k of ['segments', ...LISTS]) { mine[k] = this[k]; this[k] = this.side[k]; }
+    try { return fn(); } finally { for (const k in mine) { this.side[k] = this[k]; this[k] = mine[k]; } }
+  }
+
+  /** One more segment of the road round the corner, standing at right angles to this one. */
+  _spawnSide(speed) {
+    const { side, junction: j } = this, n = SIDE_SEGMENTS - side.todo--, z = j.z0 + SEGMENT_LENGTH * (n + 1);
+    const was = [this.cursorX, this.cursorZ, this.gen.prevRows, this.lastBeat, this.bearing], out = CENTRE + SEGMENT_LENGTH * n;
+    [this.cursorX, this.cursorZ, this.gen.prevRows, this.bearing] = [j.seg.originX + j.dir * out, j.seg.originZ + CENTRE, side.prevRows, side.bearing];
+    this._onSide(() => {
+      const seg = this._spawn(this.gen.next({ distance: z, speed }), z, speed, j.dir * Math.PI / 2);
+      for (const npc of this.activeCrowd) npc.visible = false;   // nobody moves them until the runner is on their road
+      return seg;
+    });
+    side.prevRows = this.gen.prevRows;
+    [this.cursorX, this.cursorZ, this.gen.prevRows, this.lastBeat, this.bearing] = was;
+    this._layRoad();
+  }
+
+  /** Clear the road not taken away, a segment at a time. */
+  _dropSide() {
+    if (this.side.segments.length) this._onSide(() => this._recycle(this.segments[0]));
+    if (!this.side.segments.length) this.side = null;
+  }
+
+  /**
+   * Take the corner: the side road becomes the street, and the city swings round until it lies straight ahead.
+   * @returns {{cx:number, cz:number, dir:number}} the corner it swung about
+   */
+  turn() {
+    const j = this.junction, { dir } = j, cx = j.seg.originX, cz = j.seg.originZ + CENTRE;
+    while (this.side.todo) this._spawnSide(CONFIG.run.startSpeed);
+    const old = emptyRoad(), next = this.side, end = j.z0 + SEGMENT_LENGTH;
+    old.segments = this.segments.filter((s) => s.zStart >= end);
+    const gone = new Set(old.segments.map((s) => s.group));
+    this.segments = [...this.segments.filter((s) => s.zStart < end), ...next.segments];
+    for (const k of LISTS) {
+      const on = (e) => gone.has((e.obj || e).parent);
+      old[k] = this[k].filter(on);
+      this[k] = [...this[k].filter((e) => !on(e)), ...next[k]];
+    }
+    // Sky coins hung past the corner went with the old street
+    for (const c of j.seg.capsules) if (c.z > j.z0 + CENTRE) { c.taken = true; c.obj.visible = false; }
+    this.side = old;
+    this.gen.prevRows = next.prevRows;
+    this.bearing = next.bearing;
+    this.lastBeat = null;
+    j.taken = true;
+    this.nextJunction = null;   // it was up the old street
+    for (const s of [...this.segments, ...old.segments]) {
+      const at = { x: s.originX, z: s.originZ };
+      swing(at, cx, cz, dir);
+      s.originX = at.x; s.originZ = at.z;
+      s.group.position.set(at.x, 0, at.z);
+      s.group.rotation.y -= dir * Math.PI / 2;
+    }
+    this.nextZ = end + SIDE_SEGMENTS * SEGMENT_LENGTH;
+    this.cursorX = cx;
+    this.cursorZ = cz + CENTRE + SIDE_SEGMENTS * SEGMENT_LENGTH;
+    this._layRoad();
+    return { cx, cz, dir };
+  }
+
+  _spawn(desc, zStart, speed = CONFIG.run.startSpeed, yaw = 0) {
+    const beatId = this.districtOf(zStart);
     if (beatId !== this.lastBeat) { this.lastBeat = beatId; this.onBeatChange?.(desc.beat); }
 
     const seg = {
-      zStart, originX: this.cursorX, originZ: this.cursorZ, heading: this.heading, rows: desc.rows, beat: beatId, risk: desc.risk, isFork: desc.isFork,
+      zStart, originX: this.cursorX, originZ: this.cursorZ, rows: desc.rows, beat: beatId, risk: desc.risk, isFork: desc.isFork,
       reward: desc.reward, index: desc.index, cells: [], capsules: [], powerups: [], snatches: [], props: [], extras: [],
       group: this.pools.segment.acquire()
     };
@@ -528,23 +496,28 @@ export class Track {
       seg.group.add(obj);
       seg.extras.push({ pool, obj });
     }
-    const h = HEADINGS[this.heading & 3];
     seg.group.position.set(seg.originX, 0, seg.originZ);
-    seg.group.rotation.y = h.yaw;
-    this.cursorX += h.fx * SEGMENT_LENGTH;
-    this.cursorZ += h.fz * SEGMENT_LENGTH;
+    seg.group.rotation.y = yaw;
+    if (!yaw) this.cursorZ += SEGMENT_LENGTH;
+    // The canal runs along one side of its road, so the way out of it is on the other
+    const corner = !yaw && isJunction(zStart) ? (beatId === 'viaduct' ? 1 : sideAt(zStart, this.gen.seed)) : 0;
+    if (corner) this.nextJunction = { z0: zStart, dir: corner, seg, taken: false };
     this.root.add(seg.group);
     const rng = new Rng((this.gen.seed ^ (desc.index * 0x85ebca6b)) >>> 0);
 
     // kerbs / side decks give the three lanes a readable edge
     for (const side of [-1, 1]) {
-      const kerb = this.pools.kerb.acquire();
+      const pool = side === corner ? 'kerbSplit' : 'kerb', kerb = this.pools[pool].acquire();
       kerb.position.set(side * (LANE_X[2] + 2.3), 0, 0);
       kerb.scale.x = side;
-      kerb.userData.rail.visible = (beatId === 'viaduct' || beatId === 'surge');
-      kerb.userData.wall.visible = (beatId === 'seawall' && side === -1);
       seg.group.add(kerb);
-      seg.extras.push({ pool: 'kerb', obj: kerb });
+      seg.extras.push({ pool, obj: kerb });
+    }
+    if (corner) {
+      const pool = corner > 0 ? 'cornerL' : 'cornerR', obj = this.pools[pool].acquire();
+      obj.position.set(0, 0, CENTRE);
+      seg.group.add(obj);
+      seg.extras.push({ pool, obj });
     }
 
     // ---- obstacles and capsules from the authored grid ---------------------
@@ -625,34 +598,17 @@ export class Track {
     }
 
     // ---- capsule lines and power-ups ---------------------------------------
-    this._layCapsules(seg, desc, rng, speed);
-    this._maybePowerup(seg, desc, rng);
-    this._maybeMysteryOrWord(seg, desc, rng);
-    this._maybeChirag(seg, desc, rng);
-    if (!roof) this._spawnRoadsideSnatch(seg, desc, rng);
-
-    // ---- fork gantry -------------------------------------------------------
-    if (false && desc.isFork) { // Turns/forks disabled per user request: pure uninterrupted Lahore street running
-      const gantry = this.pools.fork.acquire();
-      gantry.position.set(0, 0, ROW_SPACING * 2);
-      seg.group.add(gantry);
-      const jTypes = ['T_JUNCTION', 'CROSS_CHOWK', 'T_JUNCTION', 'L_LEFT', 'T_JUNCTION', 'L_RIGHT'];
-      seg.juncType = jTypes[Math.floor(seg.index / 2) % jTypes.length];
-      seg.isThreeWay = (seg.juncType === 'CROSS_CHOWK');
-      seg.openLeft = (seg.juncType !== 'L_RIGHT');
-      seg.openRight = (seg.juncType !== 'L_LEFT');
-      seg.openStraight = seg.isThreeWay;
-      const dw = gantry.getObjectByName('deadEndWall');
-      if (dw) dw.visible = !seg.openStraight;
-      seg.extras.push({ pool: 'fork', obj: gantry });
-      seg.decisionZ = zStart + ROW_SPACING * 4.5;   // generous decision window
-      seg.decided = false;
-      this.animLamps.push(gantry);
-      this.onForkSpawn?.(seg);
+    if (corner) for (let z = 3; z < 15; z += 3) this._capsuleAt(seg, Math.floor(z / ROW_SPACING), 1, zStart + z, 1.0);
+    else {
+      this._layCapsules(seg, desc, rng, speed);
+      this._maybePowerup(seg, desc, rng);
+      this._maybeMysteryOrWord(seg, desc, rng);
+      this._maybeChirag(seg, desc, rng);
+      if (!roof) this._spawnRoadsideSnatch(seg, desc, rng);
     }
 
     // ---- side dressing -----------------------------------------------------
-    this._dress(seg, beatId, rng);
+    this._dress(seg, beatId, rng, corner);
     this._holdFar(seg);
     this.segments.push(seg);
     this._layRoad();
@@ -845,6 +801,7 @@ export class Track {
     } else {
       kind = this._puBag.pop();
     }
+    if (this.rickshawRoad?.() && rng.chance(0.4)) kind = 'rickshaw';   // the speed cameras need someone to catch
     this._puCooldown = (cfg.minCooldownSegments ?? 2) + Math.floor(rng.next() * 2);
     this._placePowerup(seg, spot, kind);
   }
@@ -928,7 +885,7 @@ export class Track {
     for (const c of obj.children) c.visible = (c === want);
   }
 
-  _dress(seg, beatId, rng) {
+  _dress(seg, beatId, rng, corner = 0) {
     const piece = pieceAt(seg.zStart);
     const place = (kind, x, z, ry = 0, scale = 1, y = 0) => {
       // Nothing across the road under the kites or the bike, and only buildings beside the roofs
@@ -942,6 +899,7 @@ export class Track {
       if (p.userData?.isCrowd) {
         p.userData.localBaseZ = z;
         p.userData.worldZ = seg.zStart + z;
+        p.userData.segZ = seg.zStart;
         p.userData.side = x < 0 ? -1 : 1;
         p.userData.baseRotY = ry;
         Object.assign(p.userData, { baseX: x, standY: y, care: 0, stepBack: 0, turned: 0, mood: null });
@@ -964,14 +922,17 @@ export class Track {
       b.userData.phase = (a.userData.phase + Math.PI) % (Math.PI * 2);
     };
     const sideX = 12.1; // Front facades meet the outer edge of the 4.6m concrete sidewalk (~8.3m)
-    const lampSide = rng.chance(0.5) ? -1 : 1;
+    const lampSide = corner ? -corner : rng.chance(0.5) ? -1 : 1;
     place(lampSide < 0 ? 'catenaryL' : 'catenaryR', lampSide * 4.2, 10 + rng.next() * 12, 0, 1, 0.22);
 
     const placeSlot = (side, kind, z) => {
+      if (side === corner && z === CENTRE) return;   // the side road goes here
       const y = (kind.startsWith('protoCross') || kind.startsWith('protoPark')) ? 0 : 0.22;
       place(kind, side * sideX, z, side < 0 ? Math.PI / 2 : -Math.PI / 2, 1, y);
     };
     const isCross = (k) => k.startsWith('protoCross');
+    // A dressed-up side street or a park is 50 m deep, and would lie across the road round the corner
+    const nearCorner = [-1, 0, 1].some((n) => isJunction(seg.zStart + n * SEGMENT_LENGTH));
 
     if (beatId === 'market' || beatId === 'flooded' || beatId === 'seawall' || beatId === 'surge') {
       const banks = {
@@ -1028,7 +989,7 @@ export class Track {
       // Any building of the district on either side, but none that was just seen and never two side streets facing each other
       const all = [...new Set([...banks.L, ...banks.R].flat())];
       const draw = (facing) => {
-        const fit = all.filter((k) => !this._built.includes(k) && !(facing && isCross(k) && isCross(facing)));
+        const fit = all.filter((k) => !this._built.includes(k) && !(nearCorner && (isCross(k) || k === 'protoPark')) && !(facing && isCross(k) && isCross(facing)));
         const k = fit[Math.floor(rng.next() * fit.length)];
         this._built.push(k);
         if (this._built.length > 4) this._built.shift();
@@ -1036,6 +997,7 @@ export class Track {
       };
       const rowL = [], rowR = [];
       for (let s = 0; s < 3; s++) { rowL.push(draw()); rowR.push(draw(rowL[s])); }
+      if (corner) (corner < 0 ? rowL : rowR)[1] = 'protoCross0';   // nobody and nothing stands in the way of it
       const slotZ = [8, 24, 40];
 
       for (let s = 0; s < 3; s++) {
@@ -1096,7 +1058,7 @@ export class Track {
         }
       }
 
-      if (this._gate(seg, rng)) {
+      if (!corner && this._gate(seg, rng)) {
         if (beatId === 'surge') place('neonArch', 0, 28, 0);
         else if (beatId === 'market' || beatId === 'seawall') place('delhiGate', 0, 32, 0);
         else place('footbridge', 0, 28, 0);
@@ -1108,9 +1070,9 @@ export class Track {
       for (let i = 0; i < 4; i++) {
         const z = 6 + i * 11.5;
         place('canalTree', -6.8, z, i * 1.4, 1, 0.15);
-        place('canalTree', 5.2, z + 3, i * 1.9, 1, 0.22);
+        if (!corner || Math.abs(z + 3 - CENTRE) > 9) place('canalTree', 5.2, z + 3, i * 1.9, 1, 0.22);
       }
-      const rightCanal = rng.chance(0.5) ? ['mallGPO', 'protoPark', 'protoTower0'] : ['protoTower1', 'protoCross0', 'chaiDhaba'];
+      const rightCanal = rng.chance(0.5) || nearCorner ? ['mallGPO', 'protoPark', 'protoTower0'] : ['protoTower1', 'protoCross0', 'chaiDhaba'];
       for (let s = 0; s < 3; s++) {
         placeSlot(1, rightCanal[s], 8 + s * 16);
       }
@@ -1118,10 +1080,10 @@ export class Track {
       place('npcShopper2', -5.7, 13.3, Math.PI * 0.85, 1, 0.22);
       place('npcKid', -5.4, 28, Math.PI / 2, 1, 0.22);
       place('npcChaiwala', 5.9, 10, -Math.PI / 2, 1, 0.22);
-      place('npcUncle', 5.8, 21, -Math.PI / 2, 1, 0.22);
+      if (!corner) place('npcUncle', 5.8, 21, -Math.PI / 2, 1, 0.22);
       place('npcShopper0', 5.5, 34, -Math.PI / 2, 1, 0.22);
       place('cd70Red', 4.8, 38, -0.3, 1, 0.22);
-      if (this._gate(seg, rng)) place('footbridge', 0, 28, 0);
+      if (!corner && this._gate(seg, rng)) place('footbridge', 0, 28, 0);
     }
   }
 
@@ -1188,7 +1150,7 @@ export class Track {
   /** Rewrite the road instances. Only runs when the set of segments changes. */
   _layRoad() {
     const counts = [0, 0];
-    for (const s of this.segments) {
+    for (const s of [...this.segments, ...(this.side?.segments || [])]) {
       s.group.updateMatrixWorld(true);
       for (let r = 0; r < ROWS_PER_SEGMENT; r++) {
         const row = s.rows[r] || '...';
@@ -1206,7 +1168,7 @@ export class Track {
 
   _drawCoins(playerZ) {
     let n = 0;
-    for (const c of this.activeCapsules) {
+    for (const c of [...this.activeCapsules, ...(this.side?.activeCapsules || [])]) {
       const o = c.obj;
       if (!o.visible || c.z < playerZ - 8 || c.z > playerZ + COIN_FAR || n >= MAX_COINS) continue;
       o.updateMatrix();
@@ -1219,47 +1181,11 @@ export class Track {
     for (const f of this.coinField) { f.count = n; f.instanceMatrix.needsUpdate = true; }
   }
 
-  /** Cells (obstacle rows) the player crossed between two Z positions. */
-
-  /** Commit a true 90-degree Temple Run turn at a Chowk junction:
-   *  prunes old straight segments past the junction and pivots the world cursor
-   *  90 degrees onto the chosen perpendicular Lahore street!
-   */
-  commitTurn(seg, dir) {
-    const newHeading = dir === 'left' ? turnLeft(seg.heading) : turnRight(seg.heading);
-    const localCenter = seg.decisionZ - seg.zStart;
-    const exitPos = localToWorld(seg.originX, seg.originZ, seg.heading, localCenter, dir === 'left' ? 7 : -7);
-    const newStartZ = seg.decisionZ + 7;
-
-    const keep = [];
-    for (const s of this.segments) {
-      if (s.zStart > seg.zStart) {
-        this._recycle(s);
-      } else {
-        keep.push(s);
-      }
-    }
-    this.segments = keep;
-    seg.decided = true;
-    for (const ex of seg.extras || []) {
-      if (ex.pool === 'fork' && ex.obj?.userData) {
-        if (dir === 'left' && ex.obj.userData.armLeft) ex.obj.userData.armLeft.visible = false;
-        if (dir === 'right' && ex.obj.userData.armRight) ex.obj.userData.armRight.visible = false;
-      }
-    }
-
-    this.heading = newHeading;
-    this.cursorX = exitPos.x;
-    this.cursorZ = exitPos.z;
-    this.nextZ = newStartZ;
-    return { newHeading, originX: exitPos.x, originZ: exitPos.z, zStart: newStartZ };
-  }
-
   /** Floating-origin recentering so coordinates stay near (0,0) across any distance/direction. */
   shiftOrigin(dx, dz) {
     this.cursorX -= dx;
     this.cursorZ -= dz;
-    for (const s of this.segments) {
+    for (const s of [...this.segments, ...(this.side?.segments || [])]) {
       s.originX -= dx;
       s.originZ -= dz;
       s.group.position.x -= dx;
@@ -1311,31 +1237,7 @@ export class Track {
     return this.segments.find((s) => z >= s.zStart && z < s.zStart + SEGMENT_LENGTH) || null;
   }
 
-  /** Fork decision lines the player crossed; the caller applies the choice. */
-  forkCrossings(z0, z1) {
-    const out = [];
-    for (const s of this.segments) {
-      if (s.isFork && s.openStraight && !s.decided && s.decisionZ > z0 && s.decisionZ <= z1) { s.decided = true; out.push(s); }
-    }
-    return out;
-  }
-
-
-  /** Hide straight segments behind an undecided 2-Way T-Junction so the Mughal facade truly ends the road until you turn! */
-  _syncJunctionOcclusion(playerZ) {
-    const blockingFork = this.segments.find((s) => s.isFork && !s.isThreeWay && !s.decided && s.decisionZ > playerZ - 2);
-    for (const s of this.segments) {
-      if (!s.group) continue;
-      if (blockingFork && s.zStart > blockingFork.zStart) {
-        s.group.visible = false;
-      } else {
-        s.group.visible = true;
-      }
-    }
-  }
-
   update(dt, playerZ, speed, freezeTraffic = false) {
-    this._syncJunctionOcclusion(playerZ);
     this._showNear(playerZ);
     this.time = (this.time || 0) + dt;
     // Pedestrians get on with their day until the chase reaches them, then react to it
@@ -1378,7 +1280,7 @@ export class Track {
           if (u.walkOffset > u.walkRange) { u.walkOffset = u.walkRange; u.walkDir = -1; }
           else if (u.walkOffset < -u.walkRange) { u.walkOffset = -u.walkRange; u.walkDir = 1; }
           npc.position.z = u.localBaseZ + u.walkOffset;
-          u.worldZ = (npc.parent?.position.z || 0) + npc.position.z;
+          u.worldZ = u.segZ + npc.position.z;
         }
         if (u.walkSpeed) {
           const way = u.walkDir > 0 ? 0 : Math.PI, turn = way - (u.face ?? way);
@@ -1417,7 +1319,7 @@ export class Track {
         if (u.walkOffset > u.walkRange) { u.walkOffset = u.walkRange; u.walkDir = -1; }
         else if (u.walkOffset < -u.walkRange) { u.walkOffset = -u.walkRange; u.walkDir = 1; }
         npc.position.z = u.localBaseZ + u.walkOffset;
-        u.worldZ = (npc.parent?.position.z || 0) + npc.position.z;
+        u.worldZ = u.segZ + npc.position.z;
         npc.rotation.y = u.walkDir > 0 ? 0 : Math.PI;
         const step = t * 5.2 + u.phase;
         npc._body.position.y = u.baseY + Math.abs(Math.sin(step)) * 0.04;

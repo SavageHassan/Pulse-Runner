@@ -2,22 +2,25 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Generator } from '../src/game/Generator.js';
 import { findCarWall } from '../src/game/carWalls.js';
-import { districtAt } from '../src/game/SetPieces.js';
+import { districtAt, pieceAt } from '../src/game/SetPieces.js';
+import { isJunction } from '../src/game/turns.js';
 
 test('cars never fill all three lanes, across segments too, and the street stays busy', () => {
-  let cars = 0, falls = 0;
+  let cars = 0, falls = 0, streets = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const g = new Generator(seed * 7919);
     let prev = null;
     for (let i = 0; i < 80; i++) {
       const { rows, usedFallback } = g.next({ distance: i * 48, speed: 16 + i * 0.15 });
       assert.equal(findCarWall([...(prev || []), ...rows]), null, `seed ${seed} segment ${i}: ${rows}`);
-      cars += rows.join('').replace(/[^T#]/g, '').length;
-      falls += usedFallback;
       prev = rows;
+      falls += usedFallback;
+      if (isJunction(i * 48) || isJunction(i * 48 + 48) || pieceAt(i * 48)) continue;   // kept clear on purpose
+      streets++;
+      cars += rows.join('').replace(/[^T#]/g, '').length;
     }
   }
-  assert.ok(cars / 4800 > 0.9, `only ${cars / 4800} cars a segment`);
+  assert.ok(cars / streets > 1.3, `only ${cars / streets} cars a segment`);
   assert.ok(falls / 4800 < 0.03, `${falls} empty segments`);
   assert.ok(findCarWall(['#..', '.#.', '..#']) && !findCarWall(['#.#', '...', '#..']));
 });

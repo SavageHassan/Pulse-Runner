@@ -1,5 +1,5 @@
 import { DefaultLoadingManager } from 'three';
-import { kiteSvg, logoSvg, studioCard } from './Brand.js';
+import { kiteSvg, logoSvg, studioCard, STUDIO_LOGO } from './Brand.js';
 
 const TIPS = [
   'A Chacha ahead? Throw a Kite Trap at him and keep running.',
@@ -23,6 +23,11 @@ function city() {
   return `<svg class="city" viewBox="0 0 400 300" preserveAspectRatio="xMidYMax meet"><path d="${back}" fill="#148f8c"/><g id="roofs"><path d="${roofs}" fill="#0b5f66"/><g fill="#ffd976">${[[12, 252], [60, 232], [104, 264], [190, 268], [246, 250], [292, 264], [334, 236], [374, 256]].map(([x, y]) => `<path d="M${x} ${y + 16}v-10q5-8 10 0v10z"/>`).join('')}</g></g>${[-1200, -800, -400, 400, 800, 1200].map((x) => `<use href="#roofs" x="${x}"/>`).join('')}</svg>`;
 }
 
+const sun = () => {
+  const at = (deg) => `${(100 * Math.cos(deg * Math.PI / 180)).toFixed(2)} ${(100 * Math.sin(deg * Math.PI / 180)).toFixed(2)}`;
+  return `<svg class="boot-sun" viewBox="-100 -100 200 200"><path d="${Array.from({ length: 24 }, (_, i) => `M0 0L${at(i * 15)}L${at(i * 15 + 7.5)}z`).join('')}" fill="#fff6d0" fill-opacity=".34"/><circle r="12.400" fill="#fff6d0"/></svg>`;
+};
+
 /** A string of paper flags across the top, as on the street. */
 const flags = () => {
   const y = (x) => 6 + 26 * (1 - ((x - 200) / 200) ** 2), c = ['#e1511d', '#ffd23f', '#7c3aed', '#fff6df', '#ff6a2b'];
@@ -35,11 +40,14 @@ const flags = () => {
  */
 export function runBoot() {
   const $ = (id) => document.getElementById(id), root = $('boot');
-  $('boot-studio').innerHTML = studioCard();
+  // The card is timed from when it appears, so it waits for its picture
+  const logo = new Image();
+  logo.src = STUDIO_LOGO;
+  logo.decode().catch(() => {}).then(() => { $('boot-studio').innerHTML = studioCard(); });
   $('boot-logo').innerHTML = logoSvg();
   $('boot-kite').innerHTML = '<img src="./images/icons/rickshaw.webp" alt="">';
   const sky = $('boot-sky');
-  sky.innerHTML = `<i class="boot-sun"></i>${city()}${flags()}`;
+  sky.innerHTML = `${sun()}${city()}${flags()}`;
 
   // Real progress: files fetched against files known about. It never runs backwards.
   let shown = 0, ready = false, game = null, done = false;
@@ -53,7 +61,8 @@ export function runBoot() {
   show(4);
 
   let tip = Math.floor(Math.random() * TIPS.length);
-  const nextTip = () => { $('boot-tip').textContent = TIPS[tip++ % TIPS.length]; };
+  let slow = false;
+  const nextTip = () => { $('boot-tip').textContent = slow ? 'Slow internet. Everyone is still on the way...' : TIPS[tip++ % TIPS.length]; };
   nextTip();
 
   // Kites drift over the rooftops; tap one to cut it
@@ -108,8 +117,9 @@ export function runBoot() {
     async follow(g) {
       game = g;
       show(12);
-      // shortcut: after 60 s let the player in anyway; stand-ins are drawn for whatever is still missing
-      await Promise.race([g.ready, new Promise((r) => setTimeout(r, 60000))]);
+      const late = setTimeout(() => { slow = true; nextTip(); }, 25000);
+      await g.ready;   // never sooner: anyone still missing would be drawn as blocks
+      clearTimeout(late); slow = false;
       show(100);
       ready = true;
       $('boot-go').classList.add('on');

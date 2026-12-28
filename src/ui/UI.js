@@ -6,8 +6,8 @@ import { MAX_MULTIPLIER, MISSIONS, PER_LEVEL, multiplierOf } from '../game/Missi
 import { leaveBoard, loadBoard, newPlayerId, submitScore } from '../core/Scores.js';
 import { dailyStreak, dayKey } from '../game/Goals.js';
 import { ART_ASSETS } from '../world/ArtAssets.js';
+import { STREETS, streetOf } from '../game/Streets.js';
 import { BOOSTS, BOXES, HORNS, KITES, PACK, PAINTS, RIDES, boostPrice, dealOf, skipPrice, skippable } from '../game/Shop.js';
-import { MENU_ART } from '../world/MenuArt.js';
 import { kiteSvg, logoSvg } from './Brand.js';
 import { shareRun } from './ShareCard.js';
 import { STORY_PANELS } from '../world/StoryArt.js';
@@ -143,14 +143,9 @@ export class UI {
     click('btn-top-revives', () => { this.shopReturn = 'home'; this.bus.emit('ui:openShop'); this.show('shop'); });
     click('btn-top-coins', () => { this.shopReturn = 'home'; this.bus.emit('ui:openShop'); this.show('shop'); });
     click('btn-districts', () => this.show('story'));
-    // Logo and the 4 illustrated bottom nav tiles!
-    const setImg = (id, src) => { const el = $(id); if (el && src) el.src = src; };
     document.getElementById('home-logo').innerHTML = logoSvg();
     document.getElementById('home-sky').innerHTML = [[9, 14, 34, 17, 0], [28, 20, 22, 23, -9], [17, 8, 28, 20, -15]]
       .map(([y0, y1, w, d, wait]) => `<svg viewBox="-42 -52 84 104" style="--y0:${y0}vh;--y1:${y1}vh;--w:${w}px;--d:${d}s;--wait:${wait}s"><g>${kiteSvg(90)}</g></svg>`).join('');
-    setImg('nb-nav-missions', MENU_ART.missions);
-    setImg('nb-nav-runners', MENU_ART.runners);
-    setImg('nb-nav-shop', MENU_ART.shop);
     $('nav-badge-art').innerHTML = renderMedalSvg('marathon_runner', 'gold', 52);
     click('btn-quit', () => this.bus.emit('ui:quit'));
     click('btn-retry', () => this.bus.emit('ui:play'));
@@ -208,7 +203,7 @@ export class UI {
     for (const [k, el] of Object.entries(this.screens)) if (el) el.hidden = k !== name;
     this.hud.hidden = name !== null;
     this.current = name;
-    if (name !== null) this.setForkPrompt(false);
+    if (name !== null) this.setTurn(null);
     if (name === 'cosmetics') {
       if (this._wornRunner) this._viewRunner(this._wornRunner);
       $('cosmetic-grid').querySelector('.view')?.scrollIntoView({ block: 'nearest' });
@@ -221,6 +216,7 @@ export class UI {
       this._resAnimId = 0;
     }
     for (const el of Object.values(this.screens)) if (el) el.hidden = true;
+    $('prize').hidden = true;
     this.hud.hidden = false;
     if (!document.getElementById('lahore-minimap')?.innerHTML) this.updateMiniMap('junction', new Set(['junction']));
     this.current = null;
@@ -295,12 +291,16 @@ export class UI {
     this.el.hint.textContent = text || '';
   }
 
-  setForkPrompt(dist, leftName, rightName, isThreeWay = false) {
-    const el = this.el.fork;
-    if (!el) return;
-    if (dist == null || dist === false || dist > 44 || dist < 0) { el.hidden = true; return; }
-    el.hidden = false;
-    el.innerHTML = `<span class="fork-sign">${svgIcon('turnLeft', 14)} ${leftName || 'LEFT'}</span> <span class="fork-mid">${isThreeWay ? `${svgIcon('arrowUp', 13)} STRAIGHT` : 'TURN ' + dist + 'm'}</span> <span class="fork-sign">${rightName || 'RIGHT'} ${svgIcon('turnRight', 14)}</span>`;
+  /** The sign for a side road coming up; null takes it down. `on` once the swipe has been taken. */
+  setTurn(t) {
+    const el = this.el.fork, key = t ? `${t.dir}${t.name}${t.on}` : '';
+    if (!el || key === this._turnSign) return;
+    this._turnSign = key;
+    el.hidden = !t;
+    if (!t) return;
+    const arrow = svgIcon(t.dir > 0 ? 'turnLeft' : 'turnRight', 30), text = `<span><small>${t.on ? 'TURNING' : `SWIPE ${t.dir > 0 ? 'LEFT' : 'RIGHT'}`}</small>${t.name.toUpperCase()}</span>`;
+    el.className = `fork-prompt${t.on ? ' on' : ''}`;
+    el.innerHTML = t.dir > 0 ? arrow + text : text + arrow;
   }
 
   /**
@@ -368,6 +368,8 @@ export class UI {
       if ($('map-progress')) $('map-progress').textContent = `Explored ${discovered?.size || 1} / ${LAHORE_NODE_LIST.length} Lahore Roads & Chowks | Tap any Chowk to start there`;
       if ($('map-sel-name')) $('map-sel-name').textContent = n.name;
       if ($('map-sel-branches')) $('map-sel-branches').textContent = `Left: ${LAHORE_NODES[n.left]?.short || ''}  |  Right: ${LAHORE_NODES[n.right]?.short || ''}`;
+      const s = streetOf(n.id)?.[1];
+      $('map-sel-known').textContent = s ? `Known for: ${s.known}. ${s.how}` : n.id === 'data' ? 'Known for: free milk. Turn in here for a free shield.' : '';
     };
     const closeBtn = document.querySelector('#screen-map [data-back]');
     if (closeBtn) closeBtn.onclick = () => this.show('home');
@@ -543,7 +545,7 @@ export class UI {
     card.hidden = true;
   }
 
-  showResults({ score, distance, capsules, best, isPB, notes, beatName, crashKind, profile, progressionSummary = null, progressionSnap = null }) {
+  showResults({ score, distance, capsules, best, isPB, notes, catches = [], beatName, crashKind, profile, progressionSummary = null, progressionSnap = null }) {
     this._lastProfile = profile;
     this.setOnlineRank(null);
     this._lastResults = { score, distance, capsules, best, isPB };
@@ -602,6 +604,10 @@ export class UI {
     const scoreCard = $('res-score-card');
     if (scoreCard) scoreCard.classList.toggle('is-pb', !!isPB);
     $('res-pb').hidden = !isPB;
+
+    const got = $('res-catch');
+    got.hidden = !catches.length;
+    got.innerHTML = `<h3>You caught <small>Bars fill up to your next prize</small></h3><ul>${catches.map((c) => `<li><img src="./images/icons/${c.icon}" alt=""><b>+${c.n}</b><span>${c.name}</span>${c.need ? `<i style="--p:${Math.min(100, 100 * c.have / c.need)}%"></i><small>${c.have.toLocaleString()} / ${c.need.toLocaleString()}</small>` : ''}</li>`).join('')}</ul>`;
 
     const ul = $('res-notes');
     ul.textContent = '';
@@ -830,7 +836,8 @@ export class UI {
     const wear = (kind, id, d, art, color, text) => {
       const mine = profile[kind], on = mine.selected === id;
       const foot = on ? `<span class="sh-on">${svgIcon('check', 16)} ${kind === 'kites' ? 'Wearing' : 'Using'}</span>`
-        : mine.owned.includes(id) ? btn(['pick', { kind, id }], kind === 'kites' ? 'Wear' : 'Use', 0, 'alt') : btn(['pick', { kind, id }], cost(d.price), d.price);
+        : mine.owned.includes(id) ? btn(['pick', { kind, id }], kind === 'kites' ? 'Wear' : 'Use', 0, 'alt') : d.price == null ? `<span class="sh-have" style="position:static">${Math.min(profile.streets[id], STREETS[id].need)} / ${STREETS[id].need} ${STREETS[id].unit}</span>`
+        : btn(['pick', { kind, id }], cost(d.price), d.price);
       return card(color, art, d.name, text, foot);
     };
     const pages = {
@@ -843,8 +850,8 @@ export class UI {
           <p class="footnote">Your runner steals it and carries it all the way. Mehki, the Cyber-Bot and Rex don't wear one on their backs.</p>
           <h3 class="sh-h">Rides</h3><div class="sh-grid">${Object.entries(RIDES).map(([id, d]) => wear('rides', id, d, picture(d.icon, 88), d.color, d.text)).join('')}</div>
           <p class="footnote">This is what a Ride Pass gives you.</p>
-          <h3 class="sh-h">Ride paint and lights</h3><div class="sh-grid">${Object.entries(PAINTS).map(([id, d]) => wear('paints', id, d, `<i class="sh-paint" style="--b:${d.body || '#16a34a'};--t:${d.trim || '#ec4899'};--g:${d.glow || 'transparent'};--f:${d.tint || 'none'}">${picture('rickshaw', 72)}</i>`, d.body || '#7cc7ef')).join('')}</div>
-          <p class="footnote">Goes on the cycle and the rickshaw. Every bought paint lights up the road.</p>
+          <h3 class="sh-h">Ride paint and lights</h3><div class="sh-grid">${Object.entries(PAINTS).map(([id, d]) => wear('paints', id, d, `<i class="sh-paint" style="--b:${d.body || '#16a34a'};--t:${d.trim || '#ec4899'};--g:${d.glow || 'transparent'};--f:${d.tint || 'none'}">${picture('rickshaw', 72)}</i>`, d.body || '#7cc7ef', STREETS[id]?.how)).join('')}</div>
+          <p class="footnote">Goes on the cycle and the rickshaw. Every paint but the factory one lights up the road. The last five are won on the street, not bought.</p>
           <h3 class="sh-h">Horns</h3><div class="sh-grid">${Object.entries(HORNS).map(([id, d]) => wear('horns', id, d, svgIcon('horn', 64), '#f59e0b')).join('')}</div>`,
       upgrades: () => `<div class="sh-grid">${POWERUP_IDS.map((id) => {
         const d = POWERUPS[id], lv = profile.upgrades[id] || 1, price = upgradeCost(lv);
@@ -858,16 +865,66 @@ export class UI {
     body.innerHTML = pages[tab]();
   }
 
+  _prizeScene(kind, extra = '') {
+    return `<i class="pz-rays" style="--c:${BOXES[kind].color}"></i><div class="pz-box">${boxPic(kind, 230)}</div><div class="pz-coins">${Array.from({ length: 16 }, (_, i) => `<i style="--a:${(i * 137) % 100 - 50};--d:${(i % 5) * 0.05}s">${picture('coin', 34)}</i>`).join('')}</div>${extra}<div class="pz-out" role="status"></div>`;
+  }
+
+  _prizeOut(prize, label, kitePicture) {
+    return `<div class="pz-art">${prize.kite ? `<img class="sh-kite" src="${kitePicture(prize.kite)}" alt="">` : svgIcon(prize.icon, 110)}</div><b>${prize.text}</b><button type="button" class="sh-buy">${label}</button>`;
+  }
+
   showPrize(kind, prize, kitePicture) {
-    const el = $('prize'), color = BOXES[kind].color;
-    el.innerHTML = `<i class="pz-rays" style="--c:${color}"></i><div class="pz-box">${boxPic(kind, 230)}</div><div class="pz-coins">${Array.from({ length: 16 }, (_, i) => `<i style="--a:${(i * 137) % 100 - 50};--d:${(i % 5) * 0.05}s">${picture('coin', 34)}</i>`).join('')}</div><div class="pz-out" role="status"><div class="pz-art">${prize.kite ? `<img class="sh-kite" src="${kitePicture(prize.kite)}" alt="">` : svgIcon(prize.icon, 110)}</div><b>${prize.text}</b><button type="button" class="sh-buy">Collect</button></div>`;
+    const el = $('prize');
+    el.className = 'prize';
+    el.innerHTML = this._prizeScene(kind);
+    el.querySelector('.pz-out').innerHTML = this._prizeOut(prize, 'Collect', kitePicture);
     el.hidden = false;
     this.bus.emit('sfx', 'rustle');
     const show = () => { if (el.classList.contains('open')) return; el.classList.add('open'); this.bus.emit('sfx', 'rewardUnlock'); el.querySelector('button').focus(); };
-    el.classList.remove('open');
     clearTimeout(this._prizeT);
     this._prizeT = setTimeout(show, 1100);
     el.onclick = () => { if (!el.classList.contains('open')) { clearTimeout(this._prizeT); show(); } else el.hidden = true; };
+  }
+
+  /**
+   * The chests caught in a run, opened one tap at a time or all together.
+   * @param {() => object} open opens one for real and says what was in it
+   * @param {() => void} done called once, after the last
+   */
+  showChests(n, open, done) {
+    const el = $('prize');
+    let left = n, since = 0;
+    clearTimeout(this._prizeT);
+    const reveal = (html, cls) => {
+      el.querySelector('.pz-out').innerHTML = html;
+      el.classList.add('open', ...cls);
+      since = performance.now();
+      this.bus.emit('sfx', 'rewardUnlock');
+      el.querySelector('.pz-out button').focus({ preventScroll: true });
+    };
+    const label = () => (left ? `Next chest (${left} left)` : 'Collect');
+    const closed = () => {
+      el.className = 'prize chests';
+      el.innerHTML = this._prizeScene('truck', `<div class="pz-head"><b>${n > 1 ? `${n} CHESTS CAUGHT!` : 'YOU CAUGHT A CHEST!'}</b>${n > 1 ? `<span>Chest ${n - left + 1} of ${n}</span>` : ''}</div><div class="pz-foot"><button type="button" class="sh-buy">Tap to open</button>${left > 1 ? `<button type="button" class="pz-all">Open all ${left}</button>` : ''}</div>`);
+      el.hidden = false;
+      since = performance.now();
+      this.bus.emit('sfx', 'rustle');
+      el.querySelector('.pz-foot button').focus({ preventScroll: true });
+    };
+    el.onclick = (e) => {
+      if (performance.now() - since < 450) return;   // still tapping from the run
+      if (el.classList.contains('open')) {
+        if (left) return closed();
+        el.hidden = true;
+        return done();
+      }
+      if (!e.target.closest('.pz-all')) { left--; return reveal(this._prizeOut(open(), label()), []); }
+      const got = Array.from({ length: left }, open), coins = got.reduce((s, p) => s + (p.coins || 0), 0), rest = new Map();
+      left = 0;
+      for (const p of got) if (!p.coins) rest.set(p.text, { icon: p.icon, n: (rest.get(p.text)?.n || 0) + 1 });
+      reveal(`<ul class="pz-list">${coins ? `<li>${picture('coin', 44)} ${coins.toLocaleString()} coins</li>` : ''}${[...rest].map(([text, p]) => `<li>${svgIcon(p.icon, 44)} ${text} ×${p.n}</li>`).join('')}</ul><button type="button" class="sh-buy">Collect</button>`, ['all']);
+    };
+    closed();
   }
 
   /** Boosts from the bag that can still be used at the start of this run. */

@@ -194,6 +194,58 @@ function addProtoRooftop(g, w, h, d, trimM, accentM, variant = 0) {
   }
 }
 
+/** The arc of a hanging wire between two points, `sag` metres deep. */
+function wire(a, b, sag, r = 0.025) {
+  const mid = a.clone().lerp(b, 0.5);
+  mid.y -= sag * 2;
+  return new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 8, r, 4);
+}
+
+/** What years of living there add to a plain block, grown from a seed: drainpipes, AC units, a dish, wires and washing on the roof. */
+function addLivedIn(g, w, h, d, seed) {
+  const roll = (n) => hash3(seed, n, w), at = (x, y, z) => new THREE.Vector3(x, y, z);
+  const pipeM = mat(0x8f979c, { roughness: 0.42, metalness: 0.75 }), acM = mat(0xe4e2da, { roughness: 0.46, metalness: 0.25 });
+  const darkM = mat(0x262a2f, { roughness: 0.6, metalness: 0.4 }), wireM = mat(0x1b1d20, { roughness: 0.7 });
+  const front = d / 2;
+
+  for (const s of [-1, 1]) {
+    const x = s * (w / 2 - 0.16);
+    add(g, cyl(0.07, 0.07, h - 0.4, 7), pipeM, { x, y: h / 2, z: front + 0.24 });
+    for (let y = 2.2; y < h; y += 3) add(g, box(0.24, 0.06, 0.26), darkM, { x, y, z: front + 0.16 });
+    // Down the side walls, on brackets
+    for (let y = 5.2, n = 0; y < h - 1; y += 3, n++) {
+      if (roll(n * 7 + s) < 0.45) continue;
+      const z = (roll(n * 5 + s * 3) - 0.5) * d * 0.55, side = s * (w / 2 + 0.36);
+      add(g, box(0.44, 0.62, 0.9), acM, { x: side, y, z });
+      add(g, cyl(0.24, 0.24, 0.05, 12), darkM, { x: side + s * 0.22, y, z: z - 0.12, rz: Math.PI / 2 });
+      add(g, box(0.5, 0.05, 0.7), darkM, { x: side - s * 0.05, y: y - 0.36, z });
+    }
+  }
+
+  // The tangle over the shop fronts
+  for (let i = 0; i < 4; i++) {
+    const y = 3.75 + i * 0.09, x = w * (roll(i + 40) - 0.5) * 0.5;
+    add(g, wire(at(-w / 2, y, front + 0.42), at(x, y + 0.12, front + 0.46), 0.14 + roll(i + 50) * 0.2), wireM);
+    add(g, wire(at(x, y + 0.12, front + 0.46), at(w / 2, y, front + 0.42), 0.14 + roll(i + 60) * 0.2), wireM);
+  }
+
+  // Out along the bowl and back along its other face
+  const bowl = [0, 0.2, 0.4, 0.56, 0.66], rim = (r, drop) => new THREE.Vector2(r, r * r * 0.55 - drop);
+  const dish = new THREE.LatheGeometry([...bowl.map((r) => rim(r, 0.03)), ...bowl.reverse().map((r) => rim(r, 0))], 14);
+  const dx = w * (roll(70) < 0.5 ? -0.36 : 0.36);
+  add(g, dish, acM, { x: dx, y: h + 1.05, z: front - 0.7, rx: 1.05 });
+  add(g, cyl(0.04, 0.05, 0.9, 6), pipeM, { x: dx, y: h + 0.6, z: front - 0.75 });
+
+  const y = h + 1.75, z = front - 0.5, from = -dx * 0.9, to = dx * 0.45, cloth = [0xc8443a, 0xf2ead8, 0x2f7f8f, 0xe0a32e, 0x6a4c93];
+  for (const x of [from, to]) add(g, cyl(0.035, 0.035, 1.7, 6), pipeM, { x, y: h + 1.0, z });
+  add(g, wire(at(from, y, z), at(to, y, z), 0.12, 0.014), wireM);
+  for (let i = 0; i < 4; i++) {
+    const t = (i + 0.7) / 4.4, tall = 0.6 + roll(i + 80) * 0.5;
+    add(g, box(0.5, Math.round(tall * 10) / 10, 0.03), mat(cloth[Math.floor(roll(i + 90) * cloth.length)], { roughness: 0.95 }),
+      { x: from + (to - from) * t, y: y - 0.1 - tall / 2, z, rx: (roll(i + 95) - 0.5) * 0.3 });
+  }
+}
+
 /** Clean Proto-Series sidewalk planter box with manicured low-poly hedge */
 function addProtoPlanter(g, x, z, width = 1.6) {
   const potM = mat(0xd6d3d1, { roughness: 0.82 });
@@ -389,6 +441,7 @@ export function buildFoodStreetHaveli(M, rng, colorIdx = 0) {
   }
 
   addProtoRooftop(g, w, h, d, trimM, accentM, colorIdx);
+  addLivedIn(g, w, h, d, colorIdx + 1);
   addProtoPlanter(g, -w * 0.34, d / 2 + 0.48, 1.8);
   addProtoPlanter(g, w * 0.34, d / 2 + 0.48, 1.8);
   return bakeStatic(g);
@@ -457,6 +510,7 @@ export function buildProtoOfficeTower(M, variant = 0) {
     add(g, sph(0.22, 8), mat(0xef4444, { emissive: 1.6 }), { y: h1 + h2 + 4.35 });
   }
 
+  addLivedIn(g, w, h1, d, variant + 20);
   addProtoPlanter(g, -w * 0.36, d / 2 + 0.55, 2.0);
   addProtoPlanter(g, w * 0.36, d / 2 + 0.55, 2.0);
   return bakeStatic(g);
@@ -654,6 +708,7 @@ export function buildChaiDhaba(M) {
     add(g, box(6.8, 0.72, 0.12, 0.02), assets.shopFascias[0], { y: 3.16, z: d / 2 + 0.18 });
   }
   addProtoRooftop(g, w, h, d, trim, teal, 2);
+  addLivedIn(g, w, h, d, 9);
   addProtoPlanter(g, -3.6, d / 2 + 0.48, 1.8);
   addProtoPlanter(g, 3.6, d / 2 + 0.48, 1.8);
   return bakeStatic(g);
@@ -726,6 +781,7 @@ export function buildAnarkaliBazaar(M) {
     add(g, box(6.8, 0.72, 0.12, 0.02), assets.shopFascias[1], { y: 3.16, z: d / 2 + 0.18 });
   }
   addProtoRooftop(g, w, h, d, trimM, accentM, 1);
+  addLivedIn(g, w, h, d, 14);
   addProtoPlanter(g, -3.5, d / 2 + 0.48, 1.8);
   addProtoPlanter(g, 3.5, d / 2 + 0.48, 1.8);
   return bakeStatic(g);
@@ -737,7 +793,7 @@ export function buildAnarkaliBazaar(M) {
 
 export function buildCanalWaterStrip(M, { length = 48 } = {}) {
   const g = new THREE.Group();
-  const waterMat = mat(0x0d6b7a, { roughness: 0.14, metalness: 0.42, emissive: 0.12, emissiveColor: 0x062c36 });
+  const waterMat = getLahoreAssets().canalWater;
   const bankMat = mat(0x3ba64e, { roughness: 0.84 });
 
   add(g, box(2.6, 0.35, length, 0.02), bankMat, { x: 0, y: 0.12, z: length / 2 });
@@ -751,7 +807,7 @@ export function buildCanalWaterStrip(M, { length = 48 } = {}) {
     const bz = 4 + i * 5.8;
     add(g, cone(0.38, 0.48, 4), mat(col, { emissive: 1.3, roughness: 0.3 }), { x: bx, y: 0.18, z: bz });
   }
-  return bakeStatic(g);
+  return bakeStatic(g, { keep: [waterMat] });
 }
 
 export function buildFairyLitTree(M, rng) {

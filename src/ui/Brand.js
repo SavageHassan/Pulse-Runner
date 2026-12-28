@@ -1,5 +1,6 @@
 export const GAME = 'Pulse Runner';
-export const STUDIO = 'SavageAhsan';
+const STUDIO = 'Disaster Gamer';
+export const STUDIO_LOGO = './images/studio.png';   // drawn in art/disaster-gamer.svg
 
 // Our own letters, drawn as thick strokes in a box 100 high: [width, path]
 const LETTERS = {
@@ -30,17 +31,10 @@ export const kiteSvg = (size = 100) => `<g transform="scale(${size / 100})">
   <path d="M0-52L15 0L0 52L-15 0Z" fill="#ffc21f"/><circle r="8" fill="#fff3d6"/>
   <path d="M0 58l-13 23h26z" fill="#ff662f" stroke="#093236" stroke-width="5" stroke-linejoin="round"/></g>`;
 
-/**
- * The studio card in halves: black on red and white on black, each showing its own side of one slanted cut.
- * Each half is a whole copy, so they can slide apart with the letters still on them.
- */
+/** The studio card. Logo and STUDIO are one piece: a phone busy loading drops late animations, and the word went with them. */
 export function studioCard() {
-  const S = '<svg class="sa-s" viewBox="-12.5 -12.5 95 125"><path d="M70 0H32Q0 0 0 25T32 50H38Q70 50 70 75T38 100H0"/></svg>';
-  const A = '<svg class="sa-a" viewBox="-16 -12.5 118 125"><path d="M-6 122L41-6H45L92 122M16 76H70"/></svg>';
   const chips = Array.from({ length: 12 }, (_, i) => `<i style="--a:${i * 30 + 11}deg;--r:${90 + (i * 53) % 80}px;--z:${5 + (i * 7) % 9}px"></i>`).join('');
-  const name = [...STUDIO].map((c, i) => `<span style="--i:${i}">${c}</span>`).join('');
-  const side = `<div class="sa-ghost">${S}${A}</div><div class="sa-hit">${chips}</div><div class="sa-in"><div class="sa-mark">${S}${A}</div><b>${name}</b><em>STUDIO</em></div>`;
-  return `<div class="sa-half paper whole" aria-hidden="true">${side}</div><div class="sa-half paper" role="img" aria-label="${STUDIO} Studio">${side}</div><div class="sa-half ink" aria-hidden="true">${side}</div><u class="sa-crack"></u>`;
+  return `<div class="sa-in" role="img" aria-label="${STUDIO} Studio"><div class="sa-hit">${chips}</div><div class="sa-lock"><img src="${STUDIO_LOGO}" alt=""><em>STUDIO</em></div></div>`;
 }
 
 /** The wordmark. The pulse runs under PULSE and climbs away as the string of a kite. */

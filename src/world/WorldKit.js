@@ -804,7 +804,9 @@ export function buildCartoonTownBlock(M, rng, tier = 0) {
   g.add(mesh(cyl(0.62, 0.62, 1.3, 10), flatMat(rng.chance(0.5) ? 0x2f86c1 : 0x3a3f47, { roughness: 0.5 }), { x: tx, y: h + 1.35, z: d * 0.18, cast: false }));
   put(1.2, 0.5, 1.2, steelMat, tx, h + 0.45, d * 0.18);
 
-  return bakeStatic(g, { singleMesh: true });
+  bakeStatic(g, { singleMesh: true });
+  g.children[0].geometry.deleteAttribute('aPbr');   // batched with the trees, which have none
+  return g;
 }
 
 /** Atmospheric outer skyline silhouette tower for the city perimeter ring. */

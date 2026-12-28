@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { surfaceDetail, glassRooms, ROOM } from './SurfaceDetail.js';
+import { surfaceDetail, glassRooms, pbrParts, ROOM } from './SurfaceDetail.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
@@ -105,7 +105,7 @@ export function bakeStatic(root, { singleMesh = false, shadow = false, keep = []
   const buckets = new Map();
   const push = (mat, geo) => { if (!buckets.has(mat)) buckets.set(mat, []); buckets.get(mat).push(geo); };
   const mats = sharedMats();
-  const body = !smooth ? mats.matte : (painted ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 }));
+  const body = !smooth ? mats.matte : (painted ||= pbrParts(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.05 })));
 
   root.traverse((obj) => {
     if (!obj.isMesh || !obj.geometry || !obj.material) return;
@@ -114,10 +114,11 @@ export function bakeStatic(root, { singleMesh = false, shadow = false, keep = []
     geo.applyMatrix4(rel.multiplyMatrices(inv, obj.matrixWorld));
     const own = keep.includes(m) || m.map || m.transparent;
     const lamp = !own && (m.emissiveIntensity || 0) > 0.4 && m.emissive?.getHex();
-    const allowed = own ? ['position', 'normal', 'uv'] : ['position', 'normal', 'color'];
+    const allowed = own ? ['position', 'normal', 'uv'] : ['position', 'normal', 'color', 'aPbr'];
     for (const k of Object.keys(geo.attributes)) if (!allowed.includes(k)) geo.deleteAttribute(k);
     if (own) { push(m, geo); return; }
-    if (lamp) {   // every lamp of a prop in one draw, each with its own colour and strength
+    if (lamp) {
+      geo.deleteAttribute('aPbr');   // every lamp of a prop in one draw, each with its own colour and strength
       const n = geo.attributes.position.count, cols = new Float32Array(n * 3);
       _col.copy(m.emissive).multiplyScalar(m.emissiveIntensity);
       for (let i = 0; i < n; i++) _col.toArray(cols, i * 3);
@@ -127,7 +128,14 @@ export function bakeStatic(root, { singleMesh = false, shadow = false, keep = []
     }
     const isGlass = (m.metalness || 0) >= 0.2 && (m.roughness ?? 1) < 0.3;
     if (!m.vertexColors) bakeColors(geo, m.color, isGlass);
-    push(isGlass && !singleMesh && !smooth ? mats.glass : body, geo);
+    const pane = isGlass && !singleMesh && !smooth;
+    if (pane) geo.deleteAttribute('aPbr');
+    else if (!geo.attributes.aPbr) {   // already there on something baked before
+      const look = new Float32Array(geo.attributes.position.count * 2);
+      for (let i = 0; i < look.length; i += 2) { look[i] = Math.max(0.05, m.roughness ?? 0.86); look[i + 1] = m.metalness ?? 0; }
+      geo.setAttribute('aPbr', new THREE.BufferAttribute(look, 2));
+    }
+    push(pane ? mats.glass : body, geo);
   });
 
   root.clear();

@@ -1,7 +1,7 @@
 import { softShadowMaterial } from './SoftShadow.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { loadModel, parseModel } from './loadModel.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { addOutline } from './Outline.js';
@@ -82,17 +82,6 @@ const CHARACTER_SCALE = 0.62;   // ~1.3 m tall mid-stride, inside the 2.3 m lane
 const PURSUER_SCALE = 1.0;       // the Reclaimer is a little bigger than the courier
 
 let loadPromise = null;
-let sharedDraco = null;
-function createGltfLoader() {
-  const loader = new GLTFLoader();
-  if (!sharedDraco) {
-    sharedDraco = new DRACOLoader();
-    sharedDraco.setDecoderPath('./draco/');
-  }
-  loader.setDRACOLoader(sharedDraco);
-  return loader;
-}
-
 /** Decodes an embedded gzip+base64 GLB injected for standalone Canvas builds. */
 async function getEmbeddedGlbBuffer(url) {
   const b64 = typeof globalThis !== 'undefined' && globalThis.__EMBEDDED_GLBS__?.[url];
@@ -115,37 +104,10 @@ async function getEmbeddedGlbBuffer(url) {
   }
 }
 
-/** Loads (and caches) the character glTF. Resolves to null on any failure. */
-async function tryLoad(url, timeoutMs = 12000) {
+/** The glTF at `url`. Null only when it does not exist. */
+async function tryLoad(url, opts) {
   const embedded = await getEmbeddedGlbBuffer(url);
-  if (embedded) {
-    return new Promise((resolve) => {
-      try {
-        createGltfLoader().parse(
-          embedded,
-          '',
-          (gltf) => resolve(gltf),
-          (err) => { log.warn('embedded GLB parse error', url, err?.message || err); resolve(null); }
-        );
-      } catch (err) {
-        log.warn('embedded GLB parse catch', url, err?.message || err);
-        resolve(null);
-      }
-    });
-  }
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
-    const timer = setTimeout(() => { log.warn('tryLoad timeout', url); done(null); }, timeoutMs);
-    try {
-      createGltfLoader().load(
-        url,
-        (gltf) => { clearTimeout(timer); done(gltf); },
-        undefined,
-        (err) => { clearTimeout(timer); log.warn('tryLoad error', url, err?.message || err); done(null); }
-      );
-    } catch (err) { clearTimeout(timer); log.warn('tryLoad catch', url, err?.message || err); done(null); }
-  });
+  return embedded ? parseModel(embedded) : loadModel(url, opts);
 }
 
 /**
@@ -160,8 +122,8 @@ async function modelExists(url) {
   if (typeof globalThis !== 'undefined' && globalThis.__EMBEDDED_GLBS__?.[url]) return true;
   try {
     const res = await fetch(url, { method: 'HEAD' });
-    if (res.status === 405 || res.status === 501) return true;
-    if (!res.ok) return false;
+    if (res.status === 404) return false;
+    if (!res.ok) return true;   // a hiccup, not an answer: the download asks again
     const type = (res.headers.get('content-type') || '').toLowerCase();
     if (type.includes('text/html')) return false;
     const len = Number(res.headers.get('content-length') || 0);
@@ -211,7 +173,7 @@ export function loadCharacterModel() {
     }
     // 2. Local repo player.glb
     if (await modelExists(PLAYER_URL)) {
-      const local = await tryLoad(PLAYER_URL, 4000);
+      const local = await tryLoad(PLAYER_URL);
       if (local) {
         local._url = PLAYER_URL;
         gltfUrlCache.set(PLAYER_URL, Promise.resolve(local));
@@ -222,7 +184,7 @@ export function loadCharacterModel() {
       }
     }
     // 2. Fallback to CC0 Quaternius GLB on public CORS CDN
-    const remote = await tryLoad(CDN_PLAYER_URL, 12000);
+    const remote = await tryLoad(CDN_PLAYER_URL, { tries: 1 });
     if (remote) {
       remote._url = CDN_PLAYER_URL;
       gltfUrlCache.set(CDN_PLAYER_URL, Promise.resolve(remote));
@@ -276,7 +238,7 @@ async function loadRpmAnimPack(packName) {
       const entries = await Promise.all(
         Object.entries(urls).map(async ([clipKey, clipUrl]) => {
           if (!(await modelExists(clipUrl))) return null;
-          const gltf = await tryLoad(clipUrl, 12000);
+          const gltf = await tryLoad(clipUrl);
           const raw = gltf?.animations?.[0];
           if (!raw) return null;
           const c = raw.clone();
@@ -331,7 +293,7 @@ export async function loadCharacterGltfForCosmetic(cosmeticId) {
         return loadCharacterModel();
       }
       const [gltf, packAnims] = await Promise.all([
-        tryLoad(effectiveUrl, 14000),
+        tryLoad(effectiveUrl),
         effectivePack === 'player'
           ? loadCharacterModel().then((pg) => pg?.animations || [])
           : (effectivePack ? loadRpmAnimPack(effectivePack) : Promise.resolve([]))
@@ -352,27 +314,6 @@ export async function loadCharacterGltfForCosmetic(cosmeticId) {
     gltfUrlCache.set(cacheKey, p);
   }
   return gltfUrlCache.get(cacheKey);
-}
-
-function legacyLoad(url) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const done = (v) => { if (!settled) { settled = true; resolve(v); } };
-    // Never let a hanging request block the game from starting.
-    const timer = setTimeout(() => { log.warn('character model load timed out'); done(null); }, 8000);
-    try {
-      new GLTFLoader().load(
-        url,
-        (gltf) => { clearTimeout(timer); log.info('character model loaded'); done(gltf); },
-        undefined,
-        (err) => { clearTimeout(timer); log.warn('character model failed to load', err?.message); done(null); }
-      );
-    } catch (err) {
-      clearTimeout(timer);
-      log.warn('character loader unavailable', err?.message);
-      done(null);
-    }
-  });
 }
 
 /**

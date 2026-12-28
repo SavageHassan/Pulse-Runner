@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { loadModel } from './loadModel.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { softShadowMaterial } from './SoftShadow.js';
 import { bakeStatic, glowOwnColor, mergeByMaterial } from './StaticBake.js';
@@ -106,33 +106,21 @@ export function onCrowdModelsReady(cb) {
   _readyCbs.push(cb);
 }
 
-function loadCrowdUrl(loader, url) {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), 30000);
-    try {
-      loader.load(url, (g) => { clearTimeout(timer); resolve(g); }, undefined, () => { clearTimeout(timer); resolve(null); });
-    } catch { clearTimeout(timer); resolve(null); }
-  });
-}
-
 export function preloadCrowdModels() {
   if (_crowdAssets) return Promise.resolve(_crowdAssets);
   if (_crowdPromise) return _crowdPromise;
   if (typeof atob !== 'function') return Promise.resolve(null);
   const loader = new GLTFLoader();
-  const draco = new DRACOLoader();
-  draco.setDecoderPath('./draco/');
-  loader.setDRACOLoader(draco);
   _crowdPromise = Promise.all([
-    loadCrowdUrl(loader, './models/crowd/man_a.glb'),
-    loadCrowdUrl(loader, './models/crowd/man_b.glb'),
-    loadCrowdUrl(loader, './models/crowd/woman.glb'),
-    loadCrowdUrl(loader, './models/anims/rpm_m_idle.glb'),
-    loadCrowdUrl(loader, './models/anims/rpm_m_run.glb'),
-    loadCrowdUrl(loader, './models/anims/rpm_m_pose.glb'),
-    loadCrowdUrl(loader, './models/anims/rpm_f_idle.glb'),
-    loadCrowdUrl(loader, './models/anims/rpm_f_run.glb'),
-    loadCrowdUrl(loader, './models/anims/rpm_f_pose.glb')
+    loadModel('./models/crowd/man_a.glb'),
+    loadModel('./models/crowd/man_b.glb'),
+    loadModel('./models/crowd/woman.glb'),
+    loadModel('./models/anims/rpm_m_idle.glb'),
+    loadModel('./models/anims/rpm_m_run.glb'),
+    loadModel('./models/anims/rpm_m_pose.glb'),
+    loadModel('./models/anims/rpm_f_idle.glb'),
+    loadModel('./models/anims/rpm_f_run.glb'),
+    loadModel('./models/anims/rpm_f_pose.glb')
   ]).then(async ([sherryG, bilalG, zaraG, mIdleG, mRunG, mPoseG, fIdleG, fRunG, fPoseG]) => {
     if (sherryG?.scene && zaraG?.scene && mIdleG?.animations?.[0] && fIdleG?.animations?.[0]) {
       const men = (c) => c && trimClip(c, sherryG.scene);
